@@ -1,8 +1,7 @@
 ---
 name: writing-utu
-description: Load before writing or reviewing any .utu code (programs, std, Wutu sites, tests). Teaches idiomatic utu, not JS-shaped utu, and how to check it with the CLI.
+description: Load before writing or reviewing any .utu code (programs, std, selfhost compiler, tests). Teaches idiomatic utu, not JS-shaped utu, the low-level parts (mem/vec, @ir, @wat, directives, operator overloads, std:Simd), and how to check it with the CLI. For Wutu sites (html { }, wn, @document CSS) also load writing-wutu.
 ---
-
 # Writing idiomatic utu
 
 Authority: what `bun cli/utu.mjs check FILE` accepts > `docs/language/*.md` > `selfhost/*.utu` > `std/*.utu` > `examples/`. Check every snippet you write.
@@ -38,8 +37,8 @@ main {
 ```
 
 - Statements end at a line break; `;` only joins two on one line.
-- `fn f(…) T => expr` for one-expression bodies; braced bodies need `return`.
-- Methods: `fn T.m |self| (args) R`. A fieldless variant is a value by its bare name: `Dot` (or `Shape.Dot`; a name two enums have needs its enum unless one is expected).
+- `fn f(…) T => expr` for one-expression bodies; braced bodies need `return`, and every `fn` says its result: `fn go(n: I32) Void { … }`.
+- Methods: `fn T.m |self| (args) R`. A fieldless variant of a plain `enum` is a value by its bare name: `Dot` (or `Shape.Dot`; a name two enums have needs its enum unless one is expected). An `enum(U8)`'s variants are always written with it: `Author.Bot`.
 - `main { }` returns nothing (print with `console.log`). Functions JS calls go in `lib { fn … }`. One entry file has one of `main`, `lib`, `html`.
 - Tests sit beside code:
 
@@ -54,7 +53,16 @@ test "clamps" {
     assert score(20, 20) == 100
     assert score(-1, 3) == 0
 }
+
+bench "score" {
+    let a = 20
+    measure {
+        let _ = score(a, a)
+    }
+}
 ```
+
+- A `bench` runs its setup once and times its `measure { … }` block (required).
 
 ### Protocols and mods
 
@@ -85,7 +93,7 @@ main {
 }
 ```
 
-- A struct lists its protocols (`struct Cat[Named]:`); `Array[Named]` then dispatches.
+- A struct lists its protocols (`struct Cat[Named]:`); `Array[Named]` then dispatches. A protocol's methods list types, not names: `| deposit(F64) Void`; the implementation names them: `fn Account[Checking].deposit |c| (amount: F64) Void`.
 - Generic types are mods: `mod Stack[T] { struct &: … fn &.push |s| (v: T) Void … }` (see docs/language/generics.md). A mod promoting a type is Capitalized, one promoting a function (`fn &(…)`) lowercase.
 - One-statement loop bodies drop braces: `for (pets) |p| console.log(p.name())`.
 
@@ -132,8 +140,8 @@ main {
 }
 ```
 
-- `alt` is for enums with data; `match` for numbers, Bool, integer enums (not strings). Default arm is `~>`, never `_ =>`. One arm for several: `A, B => e` (commas, not `|`; such an arm binds nothing).
-- `enum(U8)` gives small integer enums: `d.i32()`, `Dir(n)`, `Dir.count()`, `Dir.name(d)`.
+- `alt` is for enums with data; `match` for numbers, Bool, integer enums (not strings). A plain enum has no `==`: test it with `alt` (or make it `enum(U8)`). Default arm is `~>`, never `_ =>`. Arms on one line end in a comma too: `promote r { |x| => x > 3.0, ~> true, }`. One arm for several: `A, B => e` (commas, not `|`; such an arm binds nothing).
+- `enum(U8)` gives small integer enums: `d.i32()`, `Dir(n)`, `Dir.count()`, `Dir.name(d)`, `==` and `<`. One is a scalar: never `?Dir` (give `match` a `~> fatal` arm instead).
 
 ### Nullables: `promote` / `orelse`, not `if (x != null)`
 
@@ -164,7 +172,7 @@ main {
 
 - `x orelse fatal` when absence is a bug; `orelse default` otherwise; `promote` to branch.
 - `a?.b` is statement-only: as a value it errors ("?. only in a statement"; use `promote`).
-- Expected failures return `Result[T, E]` and propagate with `try` (docs/language/errors.md). Bugs `fatal`/`assert`.
+- Expected failures return `Result[T, E]` (in the prelude, no `using`): `Result[I32, Str].ok(n)` / `.err(msg)`, read with `is_ok() is_err() value() error() value_or(d)` (not `orelse`: a Result is never null), propagate with `try` (docs/language/errors.md). Bugs `fatal`/`assert`.
 
 ### Pipelines, generators, generics, maps, buffers
 
@@ -209,27 +217,91 @@ main {
 ```
 
 - Pipelines (`map filter take skip zip flat_map scan` → `fold sum count any all each collect(T) sort(T) group_by first_where …`, docs/language/iterators.md) compile to one loop, no closures, no intermediate arrays. Prefer them to index loops that push.
+- `count` and `len()` give an I32 (no `.i32()`), `sum` the element's type. `zip(other)` takes an array, not a range; a stage's index is its second capture: `xs map |x, i| { … }`.
 - `collect(T)` / `sort(T)` name the element type. A pipeline must end in a terminal; parenthesize before piping again.
-- Loops: `for (xs) |x|`, `for (0 ..< n) |i|` (exclusive), `0 ... n` (inclusive), `for (xs, 0 ..< n) |x, i|`. Loop captures are read-only.
-- `gn g(…) T { yield … }` generators are expanded inline at the `for`; they are not values.
+- A range starts a pipeline: `(0 ..< n) fold (0) |acc, i| { acc + xs[i] }`; a scalar does not ("Cannot pipe I32").
+- Loops: `for (xs) |x|`, `for (0 ..< n) |i|` (exclusive), `0 ... n` (inclusive), `for (xs, 0 ..< n) |x, i|`, `while (cond) { … }` (parentheses required). A `for` loops over an array, range or generator, not a pipeline: `xs take(4) each |h| { … }`. Loop captures are read-only.
+- `gn g(…) T { yield … }` generators are expanded inline at the `for`; they are not values and start no pipeline (`g(n) sum` is an error): `for (g(n)) |x| total += x`.
 - `$T` makes a generic function, monomorphized per call.
-- `Array[T]` is fixed-length (no `.push`). Build with a pipeline + `collect`, a literal, `Array[T].new(n, fill)`, or `Buffer[T]` (`push`, then `finish()`). In Wutu state, `std:List` `append`/`remove_at` return copies.
+- `Array[T]` is fixed-length (no `.push`): `len get set slice(start, end) copy_from(at, src, start, n)`, `xs[i]`. A pipeline stage has no dot (`xs take(3)`); a method has one (`xs.slice(0, 3)`). Build with a pipeline + `collect`, a literal, `Array[T].new(n, fill)`, or `Buffer[T]` (`push pop len is_empty clear truncate`, `b[i]` to read and write, then `finish()`, a copy that leaves the buffer as it was; no `.get`). An array's element is assigned with `a[i] = v`. In Wutu state, `std:List` `append`/`remove_at` return copies.
 - `StrMap[V]`: `new`, `set`, `get(key, missing)`, `has`, `remove`, `len`, `keys`.
-- Strings: template strings `` `x=${x}` `` (calls `x.str()`), `sep.join(parts)`, `s.split(sep)`, `index_of(part, from)`, `slice`, `trim`, `parse_i32(fallback)`, `parse_f64()`.
+- Strings: template strings `` `x=${x}` `` (calls `x.str()`), `sep.join(parts)`, `s.split(sep)`, `index_of(part, from)` (-1 when absent), `slice`, `trim`, `len()`, `get(i)` (the code unit, an I32: `s.get(i) == ' '`), `parse_i32(fallback)`, `parse_f64()`.
 - A statement drops its value (`p.then(…)`, `m.remove(k)`); `let _ = e` also works.
 - A pipeline's index (`each |x, i|`) is U64: compare with `i.i32()`. A range counter has its ends' type.
 - Searching: `for (xs) |x| { if … { return x } }` then `return null`, not a `found` variable set in a loop. Conditional list parts: build each, then `chain`.
-- `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing.
+- `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing. `min_by`/`max_by` name the type and take a less-than: `(items min_by(Item) |a, b| { a.price < b.price } orelse fatal).value`.
 - Return `?T`, not `""` or `-1`, when "nothing" is a real answer. A state with a few values is an enum, never a `Str`; behaviour goes on it as methods (`fn Page.path |p| () Str`). An enum that crosses JSON or the DOM spells its variants as the wire does, so `@json` and `E.name(v)` need no code.
-- Closures: `cl(…) R` is a JS function (crosses the host boundary per call; for callbacks/DOM). `fun(…) R` is a wasm function pointer from a named fn (no literal form). A `fun` decays to `cl`, never the reverse. Hot paths use pipelines, not closures.
+- A struct field can't be a `fun` ("cannot be stored; use cl"): pass the `fun` as a parameter where it is used, or store a `cl`.
+- Closures capture by reference: a `cl` that does `count += 1` changes the caller's `count`. `cl(…) R` is a JS function (crosses the host boundary per call; for callbacks/DOM). `fun(…) R` is a wasm function pointer from a named fn (no literal form). A `fun` decays to `cl`, never the reverse. Hot paths use pipelines, not closures.
+
+### Control: `defer`, `errdefer`, `loop match`, generic instances
+
+```utu
+using console from std:console
+
+mod Pair[A, B] {
+    struct &:
+        | first: A
+        | second: B
+}
+
+using Pair[Str, I32] |Named|
+
+enum(U8) Light:
+    | Red
+    | Green
+
+fn open_file(ok: Bool) Result[I32, Str] {
+    errdefer console.log("cleanup after failure")
+    defer console.log("leaving open_file")
+    if not ok { return Result[I32, Str].err("no") }
+    return Result[I32, Str].ok(1)
+}
+
+fn cycles(start: Light, n: I32) I32 {
+    let left = n
+    let flips = 0
+    loop match start {
+        Light.Red => {
+            if left == 0 { break }
+            left -= 1
+            flips += 1
+            continue Light.Green
+        },
+        Light.Green => {
+            flips += 1
+            continue Light.Red
+        },
+    }
+    return flips
+}
+
+main {
+    let p = Named { first: "a", second: 1 }
+    console.log(p.second)
+    console.log(open_file(false).is_err())
+    console.log(cycles(Light.Red, 2))
+}
+```
+
+- `defer` runs when its block exits, last first; `errdefer` only when a `Result` function returns an `err`.
+- `loop match x { A => { …; continue B }, … }` is a state machine: `continue V` goes to V's arm, `break` leaves.
+- A struct literal names a type, not a generic instance: `Pair[Str, I32] { … }` does not parse; alias it (`using Pair[Str, I32] |Named|`, then `Named { … }`), or write `& { … }` inside the mod.
+- A line that starts with `{` goes on with the line before: put a bare block's work in a `fn`, or start the block with a statement.
 
 ## Types and numbers
 
-- Conversions by type name: `x.f64()`, `x.i32()`, `x.str()`, `F64(…)`, `Tag(n)`. `to_X` is gone (`x.to_f64()` → "No method I32.to_f64; did you mean f64?").
-- Untyped int literals try I32 → U32 → I64 → U64. Untyped float literals are F32 when the F32 and F64 readings agree, else F64. So `let total = 0.0` is **F32**; write `let total: F64 = 0.0` when F64 is meant (else "total is F32, got F64").
+- Floats as text: `x.str()` (shortest), `x.fixed(2)` ("2.50", on F64 and F32).
+- Conversions by type name: `x.f64()`, `x.i32()`, `x.u32()`, `x.i64()`, `x.str()`, `F64(…)`, `Tag(n)`. `to_X` is gone (`x.to_f64()` → "No method I32.to_f64; did you mean f64?").
+- Untyped int literals try I32 → U32 → I64 → U64. Untyped float literals are F32 when the F32 and F64 readings agree, else F64. So `let total = 0.0` is **F32**; write `let total: F64 = 0.0` when F64 is meant (else "total is F32, got F64"); a fold seed is `fold (F64(0.0))`.
 - Arithmetic is Wasm's: `+ - *` wrap; divide by zero and `I32.MIN / -1` trap; float→int conversions saturate. Not bugs.
-- Only reference types (structs, enums, Str, Array, host refs) are usefully `?T`; scalars are never null. Pipeline lookups (`first_where`, `min_by`) return `?Found[T]` with `.value`.
+- Only reference types (structs, enums with data or plain enums, Str, Array, host refs) can be `?T`; an `enum(U8)` cannot: `?I32` is an error ("I32 cannot be nullable"), even as a generic `?T` with T = I32; check first (`if h.is_empty()`) or return a struct. Pipeline lookups (`first_where`, `min_by`) return `?Found[T]` with `.value`.
 - `Void` (not `void`). Prelude aliases: `S B U I F` = `Str Bool U64 I64 F64`, `V` = Void, `C` = Component.
+- Std modules need a `using` (`Buffer StrMap IntMap List console time`: the compiler's note gives the line); `Array`, `Result`, `Str` and the number types are the prelude's.
+- Strings have no `*`: repeat with a loop into a `Buffer[Str]` and `"".join(…)`.
+- Arrays have no `==`: compare `len()` and elements, or a pipeline's `all`.
+- Bits: `I32.clz(x)`, `I32.ctz(x)`, `I32.popcnt(x)` (and on U32, I64, U64) are functions, not methods.
+- Names: values and functions start lowercase (`let cols = 32`, not `let W`), types and mods with a capital.
 - Logic: `and or not xor`, not `&& || !`. `else if`, not `elif`. `let`, not `const`, in a function.
 
 ## Host interop
@@ -237,61 +309,90 @@ main {
 - `@es/\ js \/` binds JS: `let host_log: fun(Str) Void = @es/\ (s) => console.log(s) \/` (std/console.utu). A body ends at the first `\/` that closes no nested `@name/\`: a regex's `/\s+/` is fine, but a `\/` in one (`/a\/b/`) ends the body; write `[/]`.
 - Typed browser/JS APIs: `using Browser from std:Browser`, `using JS from std:JS` (docs/language/typescript-abi.md). A file with Wutu (`wn`, `html { }`, `@wutu`) has `Browser` without the `using`.
 - `Promise[T]` is a real JS promise: `await p` in any `fn` or closure (needs JSPI: Bun, Node 23+, Chrome 126+); a closure the host calls that awaits is an async JS function. `.then(cl(v) { … })` everywhere. No `async` keyword.
-- Data crossing to JS as structure: `@json/\ encode T v \/`, `@json/\ decode T text \/` (gives `?T`) (docs/language/json.md). A native `Array[T]` is opaque to JS.
+- Data crossing to JS as structure: `let text = @json/\ encode Array[Book] books \/`, `let back = @json/\ decode Array[Book] text \/ orelse fatal` (decode gives `?T`; docs/language/json.md). T is a struct, enum or array of them. A native `Array[T]` is opaque to JS.
+
+## Low-level (compiler, std, hot loops)
+
+selfhost/ and std/ are written with these. Full rules: docs/language/spec.md (Modules, Type declarations, Vectors, Memory arrays, Growable arrays, `@wat`).
+
+```utu
+using console from std:console
+
+mem keys: I32
+vec seen: U8
+const mem table: U8 = [0, 1, 1, 2]
+
+mod Money {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-i64"/> \/
+
+    fn cents(n: I64) & => @ir/\ <ir-ident name="n"/> \/
+    fn &:add |a, b| & => @ir/\ <ir-i64-add><ir-ident name="a"/><ir-ident name="b"/></ir-i64-add> \/
+    fn &.whole |m| () I64 => @ir/\ <ir-ident name="m"/> \/
+}
+
+fn rotl(x: I32, k: I32) I32 => @wat/\ local.get $x local.get $k i32.rotl \/
+
+#inline
+fn sq(x: I32) I32 => x * x
+
+#cache
+fn fib(n: I32) I64 => if n < 2 { n.i64() } else { fib(n - 1) + fib(n - 2) }
+
+fn count_below(p: I32) I32 {
+    let total = 0
+    let i = 0
+    #luge
+    while (i + 4 <= keys.len()) {
+        let x = keys.load_v128(i)
+        total += I32.popcnt(I32x4.bitmask(I32x4.lt(x, I32x4.splat(p))))
+        i += 4
+    }
+    return total
+}
+
+main {
+    keys.copy_from(0, [5, -3, 9, 1, 7, 2, 8, 0], 0, 8)
+    seen.push(1)
+    console.log(count_below(4))
+    console.log(table[3] + seen[0] + sq(3) + rotl(1, 4))
+    console.log(fib(80))
+    console.log((Money.cents(5) + Money.cents(7)).whole())
+}
+```
+
+- **`mem name: T`**: a top-level growable array of scalars, empty at start (`resize(n)` or `push` before indexing), of `U8 I8 U16 I16 I32 U32 I64 U64 F32 F64`, an `enum(U8)` or a distinct type (no `Bool`: store 0/1 in a U8), its own wasm memory (at most 100 per program). `push`, `x[i]`, `x[i] = v`, `len`, `resize`, `reserve`, `clear`. Narrow kinds (`U8 I8 U16 I16`) read as I32. Safe builds trap past `len()`; unsafe builds only past the memory. `export mem` shares it with the host (`copy_in`, `view`).
+- Fill a byte mem from a `Str`: `for (0 ..< s.len()) |i| src.push(s.get(i))`. `src.intern(start, stop)` gives each distinct span a dense id (the same bytes, the same id): key maps by the id; `interned_start(id)`/`interned_size(id)` give the span back.
+- **`vec name: T`**: the same API in a GC array; any number allowed, invisible to the host, no vector loads. Use it beyond 100 mems or when the host never needs it.
+- `const mem`/`const vec` reject writes. Initializers: `[…]`, `@embed/\ file.bin \/`, `@comptime/\ expr \/`.
+- A mem is not a value (no passing, storing, returning), and is not allowed in a `mod`.
+- **Mem vectors and copies**: `load_v128(i)` (the element's lane type: I32 → `I32x4`), `store_v128(i, v)`, `load_splat(i)`, `copy_from(at, xs, start, n)`, `copy_to(at, xs, start, n)`. A file that uses these or names a lane type imports `std:Simd` itself: write no `using` (`using Simd from std:Simd` is an error: std:Simd is nine mods, not one).
+- **`std:Simd`**: `I8x16 U8x16 I16x8 U16x8 I32x4 U32x4 I64x2 F32x4 F64x2` over V128. Arithmetic and bitwise are operators. `lt eq …` give M128; `I32x4.bitmask(m)`, `I32x4.all_true(m)`, `F32x4.select(m, a, b)` (module functions: write the lane type). `x.extract(k)`, `x.replace(k, v)`, `T.shuffle(a, b, [..])` take constant lanes. `T.of(…)` is one `v128.const` when every lane is constant. `x.bits()` / `T.from_bits(v)` reinterpret.
+- **`mod X { type & = @ir/\ … \/ }`** binds `&` to a wasm type (`ir-wasm-scalar`, `ir-wasm-array`, `ir-wasm-extern`, `ir-wasm-I31`). `fn &:add |a, b|` overloads `+` (outside a mod, on a struct: `fn Vec2:add |a, b| Vec2 => …`); the names are `add sub mul div rem eq ne lt le gt ge band bor bxor shl shr ushr neg bnot` (spec.md, Functions). `fn &.m |self|` is a method, `fn f(…)` the mod's function.
+- **`@ir/\ … \/`** is an intrinsic: tags name wasm instructions (`<ir-i64-add>`), operands are `<ir-ident name="p"/>` or `<ir-lit …/>`, and it **expands at each call** (no call is left). A bare `<ir-ident>` is a free reinterpretation. The tags and their operands are checked; a lane argument must be a constant.
+- **`@wat/\ … \/`** is a whole function body in WAT. It **stays a real function**: calls to it are calls. Scalars and V128 only, with no memories, globals, calls or references. Mistakes are reported where they are in the text.
+- **Directives** go on the line above the function or loop:
+  - `#inline` / `#noinline`: force or forbid inlining.
+  - `#cache` (256 entries), `#cache(N)` (a power of 2), `#cache(0)` (unbounded): memoize a pure function. A recursive call hits the cache, so DP is plain recursion. Pure: no read of a global or mem that can change (an array global counts: make the table a local), no host call, no write into an argument (pass an encoding, not a working array), and only pure calls.
+  - `#luge` (loops only): outline the loop so V8 tiers it up mid-run (`-O fast` does this for big outer loops; `--luge` for all).
+  - Anything else is an error: "A function's directives are #inline, #noinline, #cache, and #cache(N)".
+- Check the code you get: `bun cli/utu.mjs wat FILE` (unoptimized, so what you wrote is what you see: no calls left from `@ir`, no extra temporaries); `build --blame` for size.
 
 ## Wutu (sites)
 
-Full reference: docs/language/wutu.md. Examples: examples/wutu-five, examples/wutu-reactive.
-
-- Page: top-level `html { head { … } body { … } }`, reactive by default; an optional `@document { … }` CSS block goes first.
-- Components: `wn name(params) { template }`, or a struct listing `Component`/`C` with `wn C[T].render |t| () { … }`. Insert with `| value` or `|> expr`.
-- Elements `tag.class#id { … }`; inside, `prop: value` is CSS, `name = "v"` an attribute, `.prop = e` a DOM property, `"text"` text.
-- Events `on click { … }` or `on click |e| { … }`; bindings `bind:value = s.text` (`checked number group values files`).
-- Children: `if c { … } else { … }`, `for items |item| key item.id { … }`.
-- In `@reactive` views mutate state, not managed nodes; handlers re-render automatically, and a handler that awaits re-renders again when it settles. Callbacks outside a handler (timers, a `.then`) call `wutu.refresh()`.
-- `@wutu/\ … \/` is the template as an expression; `@style sheet()` installs a `@css` sheet.
-- A template is a `wn`; its `let`s go at the top of its body. Use `fn … Externref { …; return @wutu/\ … \/ }` only when it needs other statements first, and `fn … ?Externref` for a part that may be absent. Repeated markup is a `wn`, not copies.
-- An attribute takes a `Str` (`data-kind = kind.str()`); a `match` works in an attribute value or a hole. Don't name a `wn` parameter `on`.
-- A checkbox or radio reports with `on change`, not `on click`. `bind:value` binds only a `Str`; a select of an enum renders options from the enum and parses its value `on change`.
-- In a Wutu template `for (xs filter |x| { … }) |x|` works; outside it, write `xs filter … each |x| { … }` ("Unfinished pipeline").
-- Sheets: `wn sheet() { @document { … } }`, rendered from the root. A site build minifies all `@document` CSS into `app.HASH.css`, in module order (a module after its imports), so don't rely on order across modules of the same specificity; use `@layer`. A declaration ends at its line's end; a value continues only when the line ends in `,`. Never close two blocks on one line (`} }`). Element-local `prop: value` is for per-element computed values; static CSS goes in the sheet.
-
-### Markup and CSS rules
-
-Apply by default for all Wutu UI output unless the user explicitly asks for legacy behavior. Primary objective: minimize DOM depth and element count while preserving semantics and accessibility.
-
-- Every element carries content or is interactive: no wrapper `div`s. Lay out with grid/subgrid on the content elements themselves (the `li` is the grid, the `button` is the card). Decoration is `::before`/`::after`, counters and backgrounds.
-- No `top/right/bottom/left` nudging when a layout primitive can do it. No `position: relative` or `position: absolute`, in any case (overlays, popovers, fallbacks included).
-- Top-down and contained: grid. Top-down and out of flow (floating UI): anchor positioning with `position: fixed`. Bottom-up and contained: flexbox. Overlap (badges, markers, stacked layers) and known-aspect-ratio compositions: grid.
-- Size and container queries are a last resort.
-- Semantic elements (`main section article nav button` …). `background` images for decoration; `img` only for content.
-- `rem` for sizing; `px` only for borders and hairlines. `clamp()` for fluid type and spacing over breakpoint steps. Logical properties (`margin-inline`, `padding-block`).
-- `gap` over margins. On one layout boundary use margin or padding, not both, unless there is a strong, explicit reason.
-- z-index scale `0, 1, 10, 100` only.
-- Tokens as CSS variables for spacing, radius, color and type; no color literals in component rules. Author colors in `oklch()`/`oklab()`; derive them with `color-mix(in oklab, …)`.
-- Animate `transform` and `opacity`, never `width height top left margin`. `will-change` only while animating. `contain`/`content-visibility` deliberately on large regions. No heavy `filter`, `backdrop-filter` or large blur shadows unless required.
-- No `!important`, except documented utility escape hatches.
-- Prefer cutting-edge CSS. Target Chrome and Safari only unless asked for more.
-- Features worth reaching for. Support was checked in Chrome 151 and Safari 26.5 (Playwright WebKit); re-check after browser updates.
-  - Use these (in both browsers):
-    - Anchor positioning (`anchor-name`, `position-anchor`, `position-area`, `anchor()`, `position-try-fallbacks`, `@position-try`).
-    - Scroll-driven animations (`animation-timeline: scroll()` / `view()`) instead of scroll listeners.
-    - Cross-document view transitions (`@view-transition { navigation: auto }`).
-    - `text-wrap: pretty` for body text (`balance` for headings).
-    - The inline `if()` function (`padding: if(media(width > 40rem): 2rem; else: 1rem)`).
-  - Not these: `initial-letter` (Safari has only the prefixed form), `interpolate-size` and `calc-size()` (Chrome only), `fit-content()` outside grid (neither).
-- No vendor prefixes (`-webkit-` …) unless there is truly no other way.
+Wutu markup, components and CSS rules are in the **writing-wutu** skill; load it too for any `html { }`, `wn`, `@wutu` or `@document`. Reference: docs/language/wutu.md.
 
 ## Tooling
 
 ```
 bun cli/utu.mjs check FILE          # errors only
 bun cli/utu.mjs FILE                # run main / preview an html page (also: run FILE)
-bun cli/utu.mjs test FILE           # run test blocks
-bun cli/utu.mjs bench FILE          # time bench blocks
+bun cli/utu.mjs test FILE           # run test blocks (node cli/utu.mjs test FILE, or node cli/utu.mjs FILE: a failing assert's or trap's line too)
+bun cli/utu.mjs bench FILE          # time bench blocks: bench "name" { setup; measure { timed } }
 bun cli/utu.mjs build FILE -o dir   # NAME.wasm + NAME.mjs, or a prerendered site
 bun cli/utu.mjs format FILES [--check]
 ```
+
+- `format` puts one statement on a line: `{ a; b }` becomes a block of two lines, and `fn f() T { return e }` becomes `fn f() T => e`. Run it rather than matching its layout by hand.
 
 - `-O small` (default), `-O fast`, `-O debug`, `-O smallUnsafe`, `-O fastUnsafe`.
 - `build --blame` writes NAME.blame.json/html: each wasm byte on its source.
@@ -310,3 +411,10 @@ bun cli/utu.mjs format FILES [--check]
 | `let x = 1;` | `let x = 1` | accepted, but not idiomatic: no `;` at line ends |
 | `if (x != null)` on a scalar | `?Found[T]` + `promote`/`orelse` | scalars are never null |
 | index loop that pushes | `xs filter … map … collect(T)` | (unidiomatic, slower) |
+| `n.popcnt()` on I32 | `I32.popcnt(n)` | I32.popcnt is a function, not a method: I32.popcnt(value) |
+| `@ir/\ <ir-i64-add/> \/` | `<ir-i64-add><ir-ident name="a"/><ir-ident name="b"/></ir-i64-add>` | @ir <ir-i64-add> is written wrong here |
+| `x.extract(i)` with a variable `i` | a constant lane, or `store_v128` + a mem read | A lane is a constant, 0 to 3 |
+| `U8(x)`, `x.u8()`, `U8.wrap(x)` | `x` (an I32: a U8 mem keeps its low 8 bits), `x & 255` | U8 is a storage type: use I32 |
+| `p == Phase.Done` on a plain enum | `alt p { Done => true, ~> false }`, or `enum(U8) Phase` | No == for Phase |
+| `fold (0.0)` summing F64 | `fold (F64(0.0))` | f returns F64, got F32 |
+| `#luge` on a function | `#luge` on a `while`/`for`/`loop match` | A function's directives are #inline, #noinline, #cache, and #cache(N) |

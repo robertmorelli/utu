@@ -1,0 +1,15 @@
+// What: utu's zip form of a loop in a Wutu for, to number the rows.
+// Expect: a Wutu for loops over one iterable; its index is the second capture
+let heights: Array[I32] = [30, 70]
+
+html {
+    body {
+        ul {
+            for (heights, 0 ..< 2) |h, i| key i.str() {
+                li {
+                    | h.str()
+                }
+            }
+        }
+    }
+}

@@ -50,6 +50,7 @@ vec mem_array_init: I32
 /// Each declaration's mem rows, sized to the program and unset.
 fn reset_mems() Void {
     mem_method_word.clear()
+    lane_types.clear()
     mem_memory.resize(decl_kind.len())
     mem_len.resize(decl_kind.len())
     mem_helpers.resize(decl_kind.len())
@@ -564,7 +565,10 @@ fn mem_address(s: Storage, m: I32) Void {
 
 /// A safe build traps when index i is outside the mem's length.
 /// An unsafe build's access checks only the capacity.
-fn checked_index(decl: I32, m: I32) Void {
+fn checked_index(decl: I32, m: I32) Void => checked_span(decl, m, 0)
+
+/// The same, of elements i to i + extra (a vector's lanes).
+fn checked_span(decl: I32, m: I32, extra: I32) Void {
     if safe_checks == 0 { return }
     let i = w_pop()
     let op = w_op[i]
@@ -575,6 +579,10 @@ fn checked_index(decl: I32, m: I32) Void {
         w_push(i)
         w_node(Op.LocalTee, vt_i32, t, 0, mt)
     } else if op == Op.I32Const.i32() { w_i32(w_a[i]) } else { w_get(vt_i32, w_a[i]) }
+    if extra > 0 {
+        w_i32(extra)
+        w_i32_op(i32_add, mt)
+    }
     w_leaf(Op.GlobalGet, vt_i32, mem_len[decl], 0)
     w_i32_op(i32_ge_u, mt)
     let trap = w_mark()
@@ -785,7 +793,7 @@ fn check_mem_method(decl: I32, name: I32, args: I32, at: I32, cx: Cx) I32 {
         return error_value()
     }
     let writes = method == MemMethod.Push.i32() or method == MemMethod.Reserve.i32() or method == MemMethod.Resize.i32()
-        or method == MemMethod.Clear.i32()
+        or method == MemMethod.Clear.i32() or method == MemMethod.Store_v128.i32() or method == MemMethod.Copy_from.i32()
     if writes and mem_is_const(decl) {
         report2(Diag.ConstMem, first_child(at), decl_name[decl], word, -1)
         return error_value()
@@ -812,6 +820,19 @@ fn check_mem_method(decl: I32, name: I32, args: I32, at: I32, cx: Cx) I32 {
         return ty_void()
     }
     if method >= MemMethod.Intern.i32() { return call_interner(decl, method, args, at, m, cx) }
+    if method == MemMethod.Copy_from.i32() or method == MemMethod.Copy_to.i32() {
+        let f = generated_mem_fn(decl, method)
+        if f < 0 { return unsupported(at) }
+        return call_with(fn_instance(f, 0), args, 0, m, at, cx)
+    }
+    if method >= MemMethod.Load_v128.i32() and method <= MemMethod.Load_splat.i32() {
+        // (A vec is an array: no vector reads it.)
+        if mem_is_vec(decl) {
+            report(Diag.MemNoMethod, first_child(at), word)
+            return error_value()
+        }
+        return check_mem_vector(decl, method, args, at, m, cx)
+    }
     if method == MemMethod.Copy_in.i32() or method == MemMethod.View.i32() {
         if mem_is_vec(decl) {
             report(Diag.VecHost, first_child(at), word)
@@ -846,6 +867,93 @@ fn check_mem_method(decl: I32, name: I32, args: I32, at: I32, cx: Cx) I32 {
     return unsupported(at)
 }
 
+/// By the index of its name in `Rst.SimdWords`: std:Simd's vector type, or
+/// -2 until found (each build).
+vec lane_types: I32
+
+/// The lane type a mem's vectors are, by its storage: U8x16 of U8, … I64x2 of
+/// I64 and of U64 (wasm has no unsigned 64-bit lane comparisons), F64x2 of F64.
+/// The file that says `load_v128` imports std:Simd (@parse_program_file).
+fn mem_lane_type(s: Storage) I32 {
+    let k = match s.i32() { 0 => 1, 1 => 0, 2 => 3, 3 => 2, 4 => 4, 5 => 5, 8 => 7, 9 => 8, ~> 6, }
+    if lane_types.len() == 0 {
+        lane_types.resize(9)
+        for (0 ..< 9) |i| { lane_types[i] = -2 }
+    }
+    if lane_types[k] == -2 {
+        let name = intern_text(rss(Rst.SimdWords).slice(k * 6, k * 6 + 5))
+        lane_types[k] = ty_error()
+        for (0 ..< decl_kind.len()) |d| {
+            if decl_is(d, Decl.Module) and decl_name[d] == name and file_std[file_of_token(node_first[decl_node[d]])] == 1 { lane_types[k] = named(promoted(d), 0) }
+        }
+    }
+    return lane_types[k]
+}
+
+/// `name.load_v128(i)` (elements i to i + lanes - 1 as a vector),
+/// `name.store_v128(i, v)`, and `name.load_splat(i)` (element i in each lane).
+/// A v128 access says the alignment of the mem's elements (in bits 16 up).
+fn check_mem_vector(decl: I32, method: I32, args: I32, at: I32, m: I32, cx: Cx) I32 {
+    let store = method == MemMethod.Store_v128.i32()
+    let want = if store { 2 } else { 1 }
+    let given = if args >= 0 { child_count(args) } else { 0 }
+    if given != want {
+        report2(Diag.WrongArity, at, -1, want, given)
+        return error_value()
+    }
+    let s = mem_storage(decl)
+    let shift = storage_shift(s)
+    let lane_t = mem_lane_type(s)
+    let mem_id = memory_of(decl)
+    let extra = if method == MemMethod.Load_splat.i32() { 0 } else { (16 >> shift) - 1 }
+    let a = first_child(args)
+    let i32_t = prelude(Prelude.I32)
+    coerce(check_expr(a, i32_t, cx), i32_t, a)
+    if not store {
+        checked_span(decl, m, extra)
+        mem_address(s, m)
+        let code = if extra == 0 { 64775 + shift } else { 64768 + (shift << 16) }
+        w_node(Op.Load, vt_v128, mem_id, code, m)
+        return lane_t
+    }
+    // The value: any vector (its bits are stored).
+    let b = next_sibling(a)
+    let mv = w_mark()
+    let t = check_expr(b, lane_t, cx)
+    if repr(t) != vt_v128 and not ty_is(t, Ty.Error) { mismatch(b, lane_t, t) }
+    let code = 64779 + (shift << 16)
+    // The index is checked against the length at the store: when the value
+    // may change it, index and value are kept in locals first.
+    if w_mark() == mv + 1 and safe_checks == 1 and changes_len(w_stack[mv], mem_len[decl]) {
+        let v = w_pop()
+        let i = w_pop()
+        let ti = new_local(vt_i32)
+        let tv = new_local(vt_v128)
+        let mi = w_mark()
+        w_push(i)
+        w_node(Op.LocalSet, vt_none, ti, 0, mi)
+        let mvs = w_mark()
+        w_push(v)
+        w_node(Op.LocalSet, vt_none, tv, 0, mvs)
+        let ms = w_mark()
+        w_get(vt_i32, ti)
+        checked_span(decl, ms, extra)
+        mem_address(s, ms)
+        w_get(vt_v128, tv)
+        w_node(Op.Store, vt_none, mem_id, code, ms)
+        w_node(Op.Seq, vt_none, 0, 0, m)
+        return ty_void()
+    }
+    let n = w_mark() - mv
+    let vs = Array[I32].new(n, 0)
+    for (0 ..< n) |k| { vs[n - 1 - k] = w_pop() }
+    checked_span(decl, m, extra)
+    mem_address(s, m)
+    for (0 ..< n) |k| { w_push(vs[k]) }
+    w_node(Op.Store, vt_none, mem_id, code, m)
+    return ty_void()
+}
+
 /// The methods a mem has; each is spoken as its name with a lowercase first letter.
 enum(U8) MemMethod:
     | Len
@@ -856,6 +964,11 @@ enum(U8) MemMethod:
     | Clear
     | Copy_in
     | View
+    | Load_v128
+    | Store_v128
+    | Load_splat
+    | Copy_from
+    | Copy_to
     | Intern
     | Interned
     | Interned_start

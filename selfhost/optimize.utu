@@ -247,6 +247,8 @@ fn pure_op(node: I32) Bool {
 /// A numeric instruction that cannot trap (not a division, remainder, or
 /// float-to-integer truncation).
 fn pure_opcode(code: I32) Bool {
+    // (A vector instruction other than a load or store.)
+    if code >= 64768 { return true }
     if code < 69 or code > 196 { return false }
     if code >= 109 and code <= 112 { return false }
     if code >= 127 and code <= 130 { return false }

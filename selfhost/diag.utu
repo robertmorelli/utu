@@ -337,6 +337,7 @@ fn diag_name_for_kind(k: Diag) Str {
     if k == Diag.InvalidDirective { return "invalid-directive" }
     if k == Diag.GpuError { return "gpu-error" }
     if k == Diag.InvalidCache { return "invalid-cache" }
+    if k == Diag.LaneConstant { return "invalid-lane" }
     return "type-mismatch"
 }
 
@@ -393,6 +394,8 @@ fn alt_hint(t: I32) Str {
     let name = type_text(t)
     if is_scalar_name(name) { return dgs(Dgt.UseMatch) }
     if name == "Str" { return dgs(Dgt.UseIf) }
+    // An enum(U8)'s variants carry nothing: it is matched, as a number is.
+    if decl_is(ty_decl(t), Decl.IntEnum) { return `${name} is an integer enum: match it (match v { ${name}.A => …, ~> …, })` }
     return ""
 }
 
@@ -517,7 +520,7 @@ fn diag_text(i: I32) Str {
         Diag.InvalidDefer => return break_rule_text(a),
         Diag.TupleMisplaced => if a >= 1 and a <= 3 { a - 1 } else { 3 },
         Diag.FunInField => {
-            x = type_text(a)
+            x = if a >= 0 { type_text(a) } else { w }
             y = x.slice(3, x.len())
             0
         },
@@ -587,6 +590,7 @@ fn diag_text(i: I32) Str {
         },
         Diag.ModNameCase => if a == 0 { 0 } else { 1 },
         Diag.PromotedFn => if a == 0 { 0 } else if a == 1 { 1 } else { 2 },
+        Diag.LaneConstant => if c == 1 { 1 } else { 0 },
         Diag.AmbiguousMethod => {
             x = decl_text(decl_a[a])
             y = decl_text(decl_a[b])
@@ -667,7 +671,9 @@ fn diag_text(i: I32) Str {
         },
         // What the parser wanted, and what it found; or what @parse_hint saw.
         Diag.ParseError => {
-            if c >= 0 { 0 }
+            // `fn go(n: I32) {`: a braced function says its result.
+            if a >= 1 and tok_kind[a] == Tok.LBrace.i32() and tok_kind[a - 1] == Tok.RParen.i32() and line_starts_fn(a) { 11 }
+            else if c >= 0 { 0 }
             // The lexer stops at a quote or backtick it finds no end for.
             else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 34 { 1 }
             else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 96 { 2 }
@@ -676,6 +682,16 @@ fn diag_text(i: I32) Str {
             else {
                 x = found_text(a)
                 if b >= 0 and semicolon_in_multiline(a - 1) and word_text(b) == dgs(Dgt.TickSemiTick) { 5 }
+                // `const limit: I32 = 9`: a constant global is a let; const is a mem's or a vec's.
+                else if b >= 0 and a >= 1 and tok_text(a - 1) == "const" and tok_kind[a] == Tok.Word.i32() {
+                    y = tok_text(a)
+                    12
+                }
+                // `let count = 0` at the top level: a global says its type.
+                else if b >= 0 and tok_kind[a] == Tok.Eq.i32() and a >= 2 and tok_text(a - 2) == "let" {
+                    y = tok_text(a - 1)
+                    10
+                }
                 else if b >= 0 { 6 }
                 else if tok_kind[a] == Tok.End.i32() { 7 }
                 // A mem is one program's memory: not a module's (made per instance) or a function's.
@@ -695,7 +711,7 @@ fn diag_text(i: I32) Str {
         // b: 0 a pipeline's source, 1 a stage's other array, 2 a flat_map body, 3 bisect with other stages,
         // 4 a range of a type that cannot be counted, 5 sum of non-numbers, 6 bisect over a range not of I32,
         // 7 a source an operator took (word: the operator)
-        Diag.IteratorSource => if b >= 1 and b <= 7 { 7 - b } else if a >= 0 { 7 } else { 8 },
+        Diag.IteratorSource => if b == 8 { 9 } else if b >= 1 and b <= 7 { 7 - b } else if a >= 0 { 7 } else { 8 },
         Diag.ImplicitStructInit => if a >= 0 { 0 } else { 1 },
         Diag.LazyValue => if b == 1 { 0 } else { 1 },
         Diag.BoundMissing => {
@@ -808,7 +824,7 @@ fn diag_text_src(k: Diag) Array[Str] {
         Diag.MemIndex => ["{mem} {w} takes one index"],
         Diag.ConstMem => ["{mem} {w} is const: no {wa}", "{mem} {w} is const"],
         Diag.MemNotValue => ["{mem} {w} is not a value: {w}[i]"],
-        Diag.MemKind => ["{mem} {w} cannot store {x}"],
+        Diag.MemKind => ["{mem} {w} cannot store {x}: U8 I8 U16 I16 I32 U32 I64 U64 F32 F64, an enum(U8), or a distinct type"],
         Diag.NonDefaultable => ["{ta} has no default: Array[{ta}].new(n, fill)"],
         Diag.InvalidModuleArity => ["{w} takes {ia} type arguments, given {ib}"],
         Diag.NotCallable => ["{w} is {x}, not a function", "{ta} is not callable"],
@@ -927,14 +943,14 @@ fn diag_text_src(k: Diag) Array[Str] {
         Diag.ParseError => ["{wc}", "Unclosed string", "Unclosed template string", "Not UTF-8",
             "No \\/ ends this body",
             "Expected ';', got {x} (a \\\\ line's ';' is text)", "Expected {wb}, got {x}", "Unexpected end of file",
-            "Unexpected {x}: a {y} goes at the top level of a file", "Unexpected {x}"],
+            "Unexpected {x}: a {y} goes at the top level of a file", "Unexpected {x}", "A global says its type: let {y}: T = …", "A braced fn says its result type: fn f(…) Void { … }", "A constant global is a let: let {y}: T = … (const is for const mem and const vec)"],
         Diag.Unsupported => ["Not supported yet"],
         Diag.UnknownMember => ["{wc} has no member {w}"],
         Diag.DslPlace => ["@{w} only fills a mem", "@ir body is empty or not well-formed IR", "No DSL @{w}"],
         Diag.AltNotEnum => ["alt on nullable {x}", "alt on {ta}", "alt needs an enum"],
         Diag.IteratorSource => ["A pipeline binds looser than {w}: its source is all of this", "bisect takes a range of I32, not {ta}", "{w} needs numbers, not {ta}",
             "Cannot pipe a range of {ta}", "bisect must be the whole pipeline", "flat_map body gives {ta}, not an array", "{w} takes an array, not {ta}",
-            "Cannot pipe {ta}", "Cannot pipe this"],
+            "Cannot pipe {ta}", "Cannot pipe this", "{w} takes an array, not a range: a stage's |x, i| has the index"],
         Diag.IteratorTerminalInside => ["Nothing can follow {w}"],
         Diag.ClosureParamType => ["{w} needs a type"],
         Diag.ImplicitStructInit => ["&{…} needs a struct type, not {ta}", "&{…} needs a struct type"],
@@ -952,12 +968,22 @@ fn diag_text_src(k: Diag) Array[Str] {
             "#cache {w} is not pure: it calls the host ({node})", "#cache {w} is not pure: it calls {node}, which is not pure",
             "#cache {w} is not pure: it writes into its argument ({node})"],
         Diag.GpuError => ["{w}"],
+        Diag.LaneConstant => ["A lane is a constant, 0 to {ia}", "A shuffle takes [{ib} constants], each 0 to {ia}"],
         ~> ["{kind}"],
     }
 }
 
 /// A token as an error names it: a name, number, or symbol as written (a
 /// long one cut short), and what the others are.
+/// Whether the line holding token `t` starts with `fn`.
+fn line_starts_fn(t: I32) Bool {
+    let first = file_start[file_of_token(t)]
+    let s = tok_start[t]
+    while (s > first and src[s - 1] != 10) { s -= 1 }
+    while (src[s] == 32 or src[s] == 9) { s += 1 }
+    return src[s] == 102 and src[s + 1] == 110 and src[s + 2] == 32
+}
+
 fn found_text(t: I32) Str {
     let kind = tok_kind[t]
     if kind == Tok.End.i32() { return dgs(Dgt.TheEndOfTheFile) }
@@ -1012,6 +1038,7 @@ fn diag_default_label(i: I32) Str {
         Diag.TupleIndex => if b >= 0 { 0 } else { 1 },
         Diag.HostLiteral => if c == 1 { 0 } else if c == 2 { 1 } else { 2 },
         Diag.PromotedFn => if a == 2 { 0 } else { 1 },
+        Diag.LaneConstant => if c == 1 { 1 } else { 0 },
         Diag.ModNameCase => if a == 0 { 0 } else { 1 },
         Diag.InvalidDirective => a,
         Diag.InvalidCache => a,
@@ -1102,6 +1129,7 @@ fn diag_label_src(k: Diag) Array[Str] {
         Diag.InvalidDirective => ["unknown", "no argument", "not a power of 2", "contradicts", "given already"],
         Diag.InvalidCache => ["not a key", "not cacheable", "returns nothing", "a generator", "@wat", "@es", "can change", "the host", "not pure", "writes its argument"],
         Diag.GpuError => ["gpu error"],
+        Diag.LaneConstant => ["not a constant lane", "not constant lanes"],
         ~> ["here"],
     }
 }

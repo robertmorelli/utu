@@ -2161,6 +2161,9 @@ fn bump() I32 {
       assertEq(errors[0].text, text, describe(errors));
       assert(errors[0].message.includes(message), errors[0].message);
     }
+    // A call that is not pure: what, inside it, is not, in a note.
+    const inner = await errorsOf(compiler, ROOT, prelude + '#cache\nfn f() I32 => bump()' + lib);
+    assert(inner[0].notes.some(n => n.startsWith('Inside it, count is read')), JSON.stringify(inner[0].notes));
     // A part of a type that cannot be: said in a note.
     const nested = await errorsOf(compiler, ROOT, prelude + '#cache\nfn f(q: ?Q) I32 => 0' + lib);
     assertEq(nested.length, 1, describe(nested));

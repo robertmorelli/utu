@@ -281,7 +281,43 @@ fn report_unknown(kind: Diag, node: I32, word: I32, seek: Seek) Void {
         diag_note(if m == t { line } else { hs2(Ht.TheModuleIs, line, m) })
         return
     }
+    // `select(…)` for `F32x4.select(…)`: a module's function, named with it.
+    if seek == Seek.Value {
+        let owners = module_fns_named(word)
+        if owners.len() > 0 {
+            diag_note(`${t} is a module's function: ${owners}`)
+            return
+        }
+    }
+    // `Bot` for `Author.Bot`: an integer enum's variants are named with it.
+    let v = int_enum_variant(word)
+    if v >= 0 {
+        diag_note(`Write ${word_text(decl_name[decl_owner[v]])}.${t}: an integer enum's variants are written with its name`)
+        return
+    }
     suggest(node, near_in_scope(word, seek), near_decl)
+}
+
+/// The modules with a function (not a method) named `word`, as calls:
+/// `F32x4.select(…), I32x4.select(…)`, at most three, or "".
+fn module_fns_named(word: I32) Str {
+    let out = ""
+    let n = 0
+    for (0 ..< decl_name.len()) |d| {
+        if n < 3 and decl_name[d] == word and decl_is(d, Decl.Fn) and decl_a[d] < 0 and decl_is(decl_owner[d], Decl.Module) {
+            out = out + (if n > 0 { ", " } else { "" }) + word_text(decl_name[decl_owner[d]]) + "." + word_text(word) + "(…)"
+            n += 1
+        }
+    }
+    return out
+}
+
+/// A variant named `word` of an integer enum, or -1.
+fn int_enum_variant(word: I32) I32 {
+    for (0 ..< decl_name.len()) |d| {
+        if decl_name[d] == word and decl_is(d, Decl.Variant) and decl_is(decl_owner[d], Decl.IntEnum) { return d }
+    }
+    return -1
 }
 
 /// The standard module a file must import (`using`) that `t` names, by

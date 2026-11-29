@@ -5,8 +5,9 @@
 //
 // Operator overloads are intentionally not defined here — SIMD arithmetic
 // requires knowing the lane interpretation (e.g. i32x4:add vs f32x4:add).
-// Use the specific sub-modules (e.g. i32x4, f32x4) for typed SIMD ops.
-// The bitwise ops below are lane-interpretation-independent.
+// The lane types of std/Simd.utu (I32x4, F32x4, …) have them; `v.bits()`
+// and `I32x4.from_bits(v)` go between. The bitwise ops below are
+// lane-interpretation-independent.
 
 mod V128 {
     type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/

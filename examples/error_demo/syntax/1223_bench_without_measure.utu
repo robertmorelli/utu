@@ -1,0 +1,7 @@
+// What: a bench whose body has no measure { … } block.
+// Expect: Expected 'measure', got '}' at the bench's closing brace.
+fn double(x: I32) I32 => x * 2
+
+bench "double" {
+    let y = double(3)
+}

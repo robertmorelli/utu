@@ -69,6 +69,9 @@ host's own (JavaScript's string methods, `Math`).
   a new `Uint8Array` of each value's low eight bits. Four bytes a host call;
   wrap an `ArrayBuffer` first (`new JS.Uint8Array(buf)`). For bytes in place,
   a `mem`'s `copy_in` and `view`.
+- `std:Simd` — 128-bit vectors by lane type, `I8x16` to `F64x2`, each function
+  one SIMD instruction; a file that names one imports them by itself. See
+  [vectors](../docs/language/spec.md#vectors-stdsimd).
 - `std:console` — `using console from std:console;` then `console.log(x)`,
   `warn`, `error`: any value with a `str()` (`console.log(42)`, a Str as is).
 - `std:time` — `using time from std:time;` then `time.now()` (milliseconds,

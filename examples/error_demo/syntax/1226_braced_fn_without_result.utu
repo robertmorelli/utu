@@ -1,0 +1,8 @@
+// What: a braced function with no result type, not even Void.
+// Expect: A braced fn says its result type: fn f(…) Void { … }
+fn go(n: I32) {
+    let x = n
+}
+
+main {
+}

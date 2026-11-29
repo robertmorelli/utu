@@ -486,8 +486,11 @@ async function test(file, { utu, optimize, safe }) {
   const { exports } = await (await selfhost()).instantiateNode(wasm, spec, { root: path.dirname(file) })
     .catch(error => trap(error, file, built, utu));
   const paint = (code, text) => colored(process.stdout) ? `\x1b[${code}m${text}\x1b[0m` : text;
+  // Whether a trap had no line (JavaScriptCore's stacks have no Wasm offsets).
+  let unplaced = false;
   const report = (title, error, times = 1) => {
-    const { title: what, frames, at } = trapText(error, map);
+    const { title: what, frames, at, wasm } = trapText(error, map);
+    if (wasm && !at?.entry?.file) unplaced = true;
     const place = at?.entry?.file ? paint('2', `  at ${placeText(at.entry)}`) : '';
     const where = frames.length ? paint('2', `  in ${frames.map(f => f.fn).join(' ← ')}`) : '';
     console.log(`${paint('31', 'FAIL')} ${title}: ${what}${times > 1 ? ` (${times} times)` : ''}${place}${where}`);
@@ -529,6 +532,7 @@ async function test(file, { utu, optimize, safe }) {
   reportStrays();
   const summary = tests.length ? `${tests.length - failed} passed, ${failed} failed` : 'No tests';
   await written(process.stdout, `${summary}${uncaught ? `, ${uncaught} uncaught error${uncaught > 1 ? 's' : ''}` : ''}\n`);
+  if (unplaced) await written(process.stdout, `${paint('2', "note: no line: this engine's stack has no Wasm offsets; node cli/utu.mjs test shows each one's")}\n`);
   process.exit(failed || uncaught ? 1 : 0);
 }
 

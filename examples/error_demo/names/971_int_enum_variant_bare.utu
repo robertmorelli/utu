@@ -1,0 +1,11 @@
+// What: an integer enum's variant written bare, as a plain enum's may be.
+// Expect: Unknown type Bot, with a note: Write Author.Bot.
+enum(U8) Author:
+    | You
+    | Bot
+
+fn post(a: Author) I32 => a.i32()
+
+main {
+    let n = post(Bot)
+}

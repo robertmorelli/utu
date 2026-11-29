@@ -253,7 +253,9 @@ export function registerJsonTests({ test, assert, assertEq, assertNoErrors, make
 
   test('json: unsupported types and malformed sites are compile errors at the type', async ({ compiler, ROOT }) => {
     const cases = [
-      ['struct A:\n    | x: ?I32\nmain { let a = @json/\\ decode A "{}" \\/; }', '?I32 is not supported', 'A'],
+      // (A field's ?I32 is the field's mistake; one written in @json is @json's.)
+      ['struct A:\n    | x: ?I32\nmain { let a = @json/\\ decode A "{}" \\/; }', 'I32 cannot be nullable', '?I32'],
+      ['main { let a = @json/\\ decode ?I32 "1" \\/; }', '?I32 is not supported', '?I32'],
       ['struct A:\n    | a: A\nmain { let a = @json/\\ decode A "{}" \\/; }', 'A contains itself', 'A'],
       ['main { let a = @json/\\ decode I32 "1" \\/; }', 'works on a struct, enum, or Array', 'I32'],
       ['main { let a = @json/\\ decode Array[Missing] "1" \\/; }', '@json cannot use Missing', 'Array[Missing]'],

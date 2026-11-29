@@ -1,0 +1,12 @@
+// What: a struct with a ?F64 field, encoded with @json.
+// Expect: F64 cannot be nullable, at the field (not an @json error at the encode).
+using console from std:console
+
+struct Book:
+    | title: Str
+    | rating: ?F64
+
+main {
+    let books = [Book { title: "a", rating: null }]
+    console.log(@json/\ encode Array[Book] books \/)
+}

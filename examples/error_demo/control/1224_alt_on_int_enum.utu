@@ -1,0 +1,13 @@
+// What: alt on an integer enum, whose variants carry no data.
+// Expect: alt on Column, with a note to match it.
+enum(U8) Column:
+    | Name
+    | Revenue
+
+fn width(c: Column) I32 => alt c {
+    Name => 1,
+    ~> 0,
+}
+
+main {
+}

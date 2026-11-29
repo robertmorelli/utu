@@ -513,8 +513,12 @@ let fb_count: I32 = 0
 let fb_page_css: Bool = false
 
 /// A line at `depth`. (One ending open, as `x = item.` does, would go on to
-/// the next: its `;` stays.)
-fn fb_add(depth: I32, text: Str) Void => fb_push(indent(depth) + text + (if ends_open(text) { ";" } else { "" }))
+/// the next: its `;` stays. Not CSS's: a declaration ends at its line's end,
+/// `max-width: 75%` too.)
+fn fb_add(depth: I32, text: Str) Void => fb_push(indent(depth) + text + (if ends_open(text) and not fb_css { ";" } else { "" }))
+
+/// Whether fb_block is laying out CSS.
+let fb_css: Bool = false
 
 fn fb_push(line: Str) Void {
     fb_lines = grown_strs(fb_lines, fb_count)
@@ -643,6 +647,13 @@ fn fb_head_css(depth: I32) Void {
 /// break that ends it). In code (`code`), commas between block-level items
 /// also break lines.
 fn fb_block(text: Str, at_depth: I32, code: Bool) Void {
+    let was_css = fb_css
+    fb_css = not code
+    fb_block_lines(text, at_depth, code)
+    fb_css = was_css
+}
+
+fn fb_block_lines(text: Str, at_depth: I32, code: Bool) Void {
     let depth = at_depth
     let current = ""
     let quote = 0

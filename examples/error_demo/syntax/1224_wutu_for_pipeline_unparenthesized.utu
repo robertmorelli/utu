@@ -1,0 +1,15 @@
+// What: a Wutu for over a pipeline without parentheses, so the stage's |c| reads as the loop's.
+// Expect: a pipeline to loop over goes in parentheses: for (xs filter |x| { … }) |x|
+let xs: Array[I32] = [1, 2, 3]
+
+html {
+    body {
+        ul {
+            for xs filter |c| { c > 1 } |c| key c.str() {
+                li {
+                    | c.str()
+                }
+            }
+        }
+    }
+}

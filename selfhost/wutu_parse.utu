@@ -1044,12 +1044,42 @@ fn parse_tif(text: Str) I32 {
 }
 
 /// `for e |x| { … }`, the cursor on `for`.
+/// Whether an iterable ends in a word after a space (`xs filter`): a pipeline
+/// stage, as no other expression puts two side by side.
+fn ends_in_stage(s: Str) Bool {
+    let e = s.trim_end().len()
+    let k = e
+    while (k > 0 and is_word_byte(s.get(k - 1))) { k -= 1 }
+    if k == e or k == 0 or s.get(k - 1) != 32 { return false }
+    return s.slice(0, k).trim().len() > 0
+}
+
+/// Whether `(a, b)` lists two iterables: a comma outside any bracket inside
+/// its parentheses (and no `|`: a stage's `|a, b|` lists captures).
+fn zips(s: Str) Bool {
+    let t = s.trim()
+    if t.len() < 2 or t.get(0) != 40 or t.get(t.len() - 1) != 41 or t.index_of("|", 0) >= 0 { return false }
+    let depth = 0
+    for (1 ..< t.len() - 1) |i| {
+        let c = t.get(i)
+        if c == 40 or c == 91 or c == 123 { depth += 1 }
+        else if c == 41 or c == 93 or c == 125 { depth -= 1 }
+        else if c == 34 or c == 96 { return false }
+        else if c == 44 and depth == 0 { return true }
+    }
+    return false
+}
+
 fn parse_tfor(text: Str) I32 {
     let start = wp_at
     wp_at += 3
     // (The loop's body joins the iterable's pipeline: parentheses that only
     // hide its own `|…|` go.)
     let iterable = unparenthesized(wp_expression_until(text, "|", wps(Wpt.WhatToIterateThenItem)))
+    // `for xs filter |x| { … } |x|`: the stage's `|x|` would be the loop's.
+    if ends_in_stage(iterable) { wutu_fail(wps(Wpt.ParenthesizePipeline), wx_from) }
+    // `for (xs, 0 ..< n) |x, i|`: utu's zip of a loop; a Wutu for's |x, i| has the index.
+    if zips(iterable) { wutu_fail(wps(Wpt.WutuForOneIterable), wx_from) }
     let n = new_tnode(3, start)
     tn_text[n] = intern_text(iterable)
     tn_from[n] = wx_from
@@ -1235,6 +1265,10 @@ fn parse_telement(text: Str) I32 {
         if ti_kind[i] == 3 and word_text(ti_a[i]) == "values" and not (tag == "select" and has_attribute_item(n, wps(Wpt.Multiple))) {
             wutu_fail(wps(Wpt.BindValuesIsAMultipleSelect), ti_at[i])
         }
+        // (A checkbox is on or off: bind:group is a radio group's one value.)
+        if ti_kind[i] == 3 and word_text(ti_a[i]) == "group" and attribute_text(n, "type") == "\"checkbox\"" {
+            wutu_fail(wps(Wpt.BindGroupIsRadios), ti_at[i])
+        }
         i = ti_next[i]
     }
     if tn_first[n] >= 0 and has_attribute_item(n, wps(Wpt.DataWutuUnmanaged)) {
@@ -1252,6 +1286,16 @@ fn raw_text_error(tag: Str) Str {
 }
 
 /// Whether element n has an attribute item named `name`.
+/// The value written for attribute `name` (with its quotes), or "".
+fn attribute_text(n: I32, name: Str) Str {
+    let i = tn_items[n]
+    while (i >= 0) {
+        if ti_kind[i] == 1 and word_text(ti_a[i]) == name and ti_b[i] >= 0 { return word_text(ti_b[i]).trim() }
+        i = ti_next[i]
+    }
+    return ""
+}
+
 fn has_attribute_item(n: I32, name: Str) Bool {
     let i = tn_items[n]
     while (i >= 0) {
@@ -1776,6 +1820,8 @@ enum(U8) Wpt:
     | AConditionBefore
     | WhatToIterateThenItem
     | ExpectedItemOrItemIndexAfter
+    | ParenthesizePipeline
+    | WutuForOneIterable
     | Global
     | AKeyBefore
     | ExpectedAnHTMLTagClassOnly
@@ -1788,6 +1834,7 @@ enum(U8) Wpt:
     | AScriptSTextIsCode
     | Multiple
     | BindValuesIsAMultipleSelect
+    | BindGroupIsRadios
     | DataWutuUnmanaged
     | StyleNoscriptIframeXmpNoembedNoframes
     | An
@@ -1975,6 +2022,8 @@ fn wps_src(t: Wpt) Str {
         Wpt.AConditionBefore => "a condition before {",
         Wpt.WhatToIterateThenItem => "what to iterate, then |item|",
         Wpt.ExpectedItemOrItemIndexAfter => "expected |item| or |item, index| after iterable",
+        Wpt.ParenthesizePipeline => "a pipeline to loop over goes in parentheses: for (xs filter |x| { … }) |x|",
+        Wpt.WutuForOneIterable => "a Wutu for loops over one iterable; its index is the second capture: for xs |x, i| key … { … }",
         Wpt.Global => "global",
         Wpt.AKeyBefore => "a key before {",
         Wpt.ExpectedAnHTMLTagClassOnly => "expected an HTML tag (class-only heads do not create elements)",
@@ -1987,6 +2036,7 @@ fn wps_src(t: Wpt) Str {
         Wpt.AScriptSTextIsCode => "a script's text is code, so Wutu writes it only as written: script { \"…\" }",
         Wpt.Multiple => "multiple",
         Wpt.BindValuesIsAMultipleSelect => "bind:values is a multiple select's: select { multiple; bind:values = … }",
+        Wpt.BindGroupIsRadios => "bind:group is a radio group's (one Str); a checkbox binds bind:checked, or .checked = … with on change",
         Wpt.DataWutuUnmanaged => "data-wutu-unmanaged",
         Wpt.StyleNoscriptIframeXmpNoembedNoframes => "style noscript iframe xmp noembed noframes plaintext",
         Wpt.An => "an ",

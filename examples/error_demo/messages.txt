@@ -293,6 +293,21 @@ ok
  9 │ using console from std:console
 --- exit 1
 
+=== utu check examples/error_demo/control/1224_alt_on_int_enum.utu
+ ERROR  alt on Column
+        alt-not-enum · examples/error_demo/control/1224_alt_on_int_enum.utu:7:32
+
+ 5 │     | Revenue
+ 6 │
+ 7 │ fn width(c: Column) I32 => alt c {
+   │                                ━
+   │                                ╰─ Column
+ 8 │     Name => 1,
+ 9 │     ~> 0,
+
+  note  Column is an integer enum: match it (match v { Column.A => …, ~> …, })
+--- exit 1
+
 === utu check examples/error_demo/control/12_optional_chain_non_nullable.utu
  ERROR  Expected nullable, got Point
         not-nullable · examples/error_demo/control/12_optional_chain_non_nullable.utu:11:17
@@ -709,6 +724,8 @@ ok
    │                ╰─ Level
  9 │         Low => "low",
 10 │         High => "high",
+
+  note  Level is an integer enum: match it (match v { Level.A => …, ~> …, })
 --- exit 1
 
 === utu check examples/error_demo/control/37_alt_on_str.utu
@@ -1466,6 +1483,8 @@ ok
    │                   ╰─ here
  6 │     console.log(doubled[0]);
  7 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/02_unfinished_filter_return.utu
@@ -1478,6 +1497,8 @@ ok
    │            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    │            ╰─ here
  5 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/03_unfinished_map_statement.utu
@@ -1491,6 +1512,8 @@ ok
    │     ╰─ here
  8 │     console.log(0);
  9 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/04_unfinished_take.utu
@@ -1504,6 +1527,8 @@ ok
    │               ╰─ here
  6 │     console.log(top.len());
  7 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/05_unfinished_scan.utu
@@ -1517,6 +1542,8 @@ ok
    │                  ╰─ here
  5 │     console.log(totals[2]);
  6 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/06_unfinished_zip.utu
@@ -1530,6 +1557,8 @@ ok
    │                 ╰─ here
  7 │     console.log(pairs[0]);
  8 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/07_unfinished_range_source.utu
@@ -1543,6 +1572,8 @@ ok
    │                 ╰─ here
  5 │ }
  6 │ using console from std:console
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/08_terminal_then_stage.utu
@@ -1600,6 +1631,18 @@ ok
  9 │ }
 
   note  a method generator cannot consume itself
+--- exit 1
+
+=== utu check examples/error_demo/iterators/1186_zip_over_range.utu
+ ERROR  zip takes an array, not a range: a stage's |x, i| has the index
+        iterator-source · examples/error_demo/iterators/1186_zip_over_range.utu:5:20
+
+ 3 │ main {
+ 4 │     let xs = ["a", "b"]
+ 5 │     let n = xs zip((0 ..< 2)) |s, i| { i } sum
+   │                    ━━━━━━━━━
+   │                    ╰─ here
+ 6 │ }
 --- exit 1
 
 === utu check examples/error_demo/iterators/11_captures_map_three.utu
@@ -2154,6 +2197,8 @@ ok
    │                          ╰─ here
  6 │ }
  7 │ using console from std:console
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/50_generator_pass_through_transform.utu
@@ -2443,6 +2488,8 @@ ok
    │                   ╰─ here
  5 │     console.log(tripled.len());
  6 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/76_await_for_generator_two_captures.utu
@@ -2494,6 +2541,8 @@ ok
    │     ━━━━━━━━━━━━━━━━━━━━━━━━━━━
    │     ╰─ here
  5 │ }
+
+  note  End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }
 --- exit 1
 
 === utu check examples/error_demo/iterators/80_break_in_generator_body.utu
@@ -4672,6 +4721,34 @@ ok
 14 │ }
 --- exit 1
 
+=== utu check examples/error_demo/names/971_int_enum_variant_bare.utu
+ ERROR  Unknown type Bot
+        unknown-type · examples/error_demo/names/971_int_enum_variant_bare.utu:10:18
+
+ 8 │
+ 9 │ main {
+10 │     let n = post(Bot)
+   │                  ━━━
+   │                  ╰─ no such type
+11 │ }
+
+  note  Write Author.Bot: an integer enum's variants are written with its name
+--- exit 1
+
+=== utu check examples/error_demo/names/972_module_function_bare.utu
+ ERROR  Unknown function sqrt
+        unknown-function · examples/error_demo/names/972_module_function_bare.utu:4:13
+
+ 2 │ // Expect: Unknown function sqrt, with a note naming F32.sqrt and F64.sqrt.
+ 3 │ main {
+ 4 │     let x = sqrt(2.0)
+   │             ━━━━
+   │             ╰─ not defined
+ 5 │ }
+
+  note  sqrt is a module's function: F32.sqrt(…), F64.sqrt(…)
+--- exit 1
+
 === utu check examples/error_demo/names/97_empty_test_name.utu
  ERROR  Empty test name
         test-name · examples/error_demo/names/97_empty_test_name.utu:3:6
@@ -4794,7 +4871,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/05_mem_of_str.utu
- ERROR  mem names cannot store Str
+ ERROR  mem names cannot store Str: U8 I8 U16 I16 I32 U32 I64 U64 F32 F64, an enum(U8), or a distinct type
         mem-kind · examples/error_demo/platform/05_mem_of_str.utu:3:1
 
  1 │ // What: a mem that stores Str (mems hold only scalars)
@@ -4807,7 +4884,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/06_vec_of_struct.utu
- ERROR  vec points cannot store Point
+ ERROR  vec points cannot store Point: U8 I8 U16 I16 I32 U32 I64 U64 F32 F64, an enum(U8), or a distinct type
         mem-kind · examples/error_demo/platform/06_vec_of_struct.utu:7:1
 
  5 │     | y: I32
@@ -5053,6 +5130,32 @@ ok
 14 │     Browser.document.body.append(app);
 --- exit 1
 
+=== utu check examples/error_demo/platform/1324_bind_group_checkbox.utu
+ ERROR  bind:group is a radio group's (one Str); a checkbox binds bind:checked, or .checked = … with on change
+        dsl-error · examples/error_demo/platform/1324_bind_group_checkbox.utu:13:13
+
+11 │             type = "checkbox"
+12 │             value = "music"
+13 │             bind:group = state.picks
+   │             ━
+   │             ╰─ here
+14 │         }
+15 │     }
+--- exit 1
+
+=== utu check examples/error_demo/platform/1325_wutu_for_zip.utu
+ ERROR  a Wutu for loops over one iterable; its index is the second capture: for xs |x, i| key … { … }
+        dsl-error · examples/error_demo/platform/1325_wutu_for_zip.utu:8:17
+
+ 6 │     body {
+ 7 │         ul {
+ 8 │             for (heights, 0 ..< 2) |h, i| key i.str() {
+   │                 ━
+   │                 ╰─ here
+ 9 │                 li {
+10 │                     | h.str()
+--- exit 1
+
 === utu check examples/error_demo/platform/13_mem_embed_size_mismatch.utu
  ERROR  odd_size.bin is 5 bytes, not a whole number of 4-byte I32s
         mem-embed · examples/error_demo/platform/13_mem_embed_size_mismatch.utu:3:18
@@ -5245,7 +5348,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/27_es_untyped_let.utu
- ERROR  Expected ':', got '='
+ ERROR  A global says its type: let now: T = …
         parse-error · examples/error_demo/platform/27_es_untyped_let.utu:3:9
 
  1 │ // What: @es bound to a let with no type annotation
@@ -6012,15 +6115,16 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/55_json_nullable_scalar_field.utu
- ERROR  ?I32 is not supported: only reference types (Str, structs, enums, arrays) can be null
-        dsl-error · examples/error_demo/platform/55_json_nullable_scalar_field.utu:9:27
+ ERROR  I32 cannot be nullable
+        invalid-nullable-type · examples/error_demo/platform/55_json_nullable_scalar_field.utu:6:12
 
+ 4 │ struct Pro
+ 5 │     | name: Str
+ 6 │     | age: ?I32
+   │            ━━━━
+   │            ╰─ here
  7 │
  8 │ fn load(text: Str) ?Profile {
- 9 │     return @json/\ decode Profile text \/;
-   │                           ━━━━━━━
-   │                           ╰─ here
-10 │ }
 --- exit 1
 
 === utu check examples/error_demo/platform/56_json_unsupported_field_type.utu
@@ -8160,6 +8264,69 @@ FAIL after tests: boom
    │     ╰─ unfinished protocol
 --- exit 1
 
+=== utu check examples/error_demo/syntax/1223_bench_without_measure.utu
+ ERROR  Expected 'measure', got '}'
+        parse-error · examples/error_demo/syntax/1223_bench_without_measure.utu:7:1
+
+ 5 │ bench "double" {
+ 6 │     let y = double(3)
+ 7 │ }
+   │ ━
+   │ ╰─ 'measure'?
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1224_wutu_for_pipeline_unparenthesized.utu
+ ERROR  a pipeline to loop over goes in parentheses: for (xs filter |x| { … }) |x|
+        dsl-error · examples/error_demo/syntax/1224_wutu_for_pipeline_unparenthesized.utu:8:17
+
+ 6 │     body {
+ 7 │         ul {
+ 8 │             for xs filter |c| { c > 1 } |c| key c.str() {
+   │                 ━
+   │                 ╰─ here
+ 9 │                 li {
+10 │                     | c.str()
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1225_global_without_type.utu
+ ERROR  A global says its type: let count: T = …
+        parse-error · examples/error_demo/syntax/1225_global_without_type.utu:3:11
+
+ 1 │ // What: a top-level let with no type, as a local may be.
+ 2 │ // Expect: A global says its type: let count: T = …
+ 3 │ let count = 0
+   │           ━
+   │           ╰─ ':'?
+ 4 │
+ 5 │ main {
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1226_braced_fn_without_result.utu
+ ERROR  A braced fn says its result type: fn f(…) Void { … }
+        parse-error · examples/error_demo/syntax/1226_braced_fn_without_result.utu:3:15
+
+ 1 │ // What: a braced function with no result type, not even Void.
+ 2 │ // Expect: A braced fn says its result type: fn f(…) Void { … }
+ 3 │ fn go(n: I32) {
+   │               ━
+   │               ╰─ unexpected
+ 4 │     let x = n
+ 5 │ }
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1227_top_level_const.utu
+ ERROR  A constant global is a let: let all_digits: T = … (const is for const mem and const vec)
+        parse-error · examples/error_demo/syntax/1227_top_level_const.utu:3:7
+
+ 1 │ // What: a constant global written with const, as JavaScript writes it.
+ 2 │ // Expect: A constant global is a let: let all_digits: T = … (const is for const mem and const vec)
+ 3 │ const all_digits: I32 = 0x3FE
+   │       ━━━━━━━━━━
+   │       ╰─ 'mem'?
+ 4 │
+ 5 │ main {
+--- exit 1
+
 === utu check examples/error_demo/syntax/12_js_arrow_return_type.utu
  ERROR  No -> before a return type
         foreign-syntax · examples/error_demo/syntax/12_js_arrow_return_type.utu:3:24
@@ -8190,7 +8357,7 @@ FAIL after tests: boom
 --- exit 1
 
 === utu check examples/error_demo/syntax/14_missing_return_type.utu
- ERROR  Unexpected '{'
+ ERROR  A braced fn says its result type: fn f(…) Void { … }
         parse-error · examples/error_demo/syntax/14_missing_return_type.utu:5:21
 
  3 │ using console from std:console;
@@ -10158,6 +10325,8 @@ ok
    │                    ━━
    │                    ╰─ not defined
 10 │ using console from std:console
+
+  note  mk is a module's function: cell.mk(…)
 --- exit 1
 
 === utu check examples/error_demo/types/12_array_literal_mixed.utu
@@ -10418,6 +10587,81 @@ ok
 
   fix   Write let best: F64
  6 │     let best: F64 = -1.0
+--- exit 1
+
+=== utu check examples/error_demo/types/1369_storage_type_converted.utu
+ ERROR  U8 is a storage type: use I32
+        storage-type · examples/error_demo/types/1369_storage_type_converted.utu:8:16
+
+ 6 │
+ 7 │ main {
+ 8 │     bytes.push(U8(7))
+   │                ━━
+   │                ╰─ here
+ 9 │     console.log(U8.wrap(300))
+10 │ }
+
+ ERROR  U8 is a storage type: use I32
+        storage-type · examples/error_demo/types/1369_storage_type_converted.utu:9:17
+
+ 7 │ main {
+ 8 │     bytes.push(U8(7))
+ 9 │     console.log(U8.wrap(300))
+   │                 ━━
+   │                 ╰─ here
+10 │ }
+--- exit 1
+
+=== utu check examples/error_demo/types/1370_fun_field_in_generic_mod.utu
+ ERROR  fun(T, T) Bool cannot be stored; use cl(T, T) Bool
+        fun-in-field · examples/error_demo/types/1370_fun_field_in_generic_mod.utu:5:17
+
+ 3 │ mod Heap[T] {
+ 4 │     struct &:
+ 5 │         | less: fun(T, T) Bool
+   │                 ━━━━━━━━━━━━━━
+   │                 ╰─ here
+ 6 │ }
+--- exit 1
+
+=== utu check examples/error_demo/types/1371_nullable_scalar_field_with_json.utu
+ ERROR  F64 cannot be nullable
+        invalid-nullable-type · examples/error_demo/types/1371_nullable_scalar_field_with_json.utu:7:15
+
+ 5 │ struct Book:
+ 6 │     | title: Str
+ 7 │     | rating: ?F64
+   │               ━━━━
+   │               ╰─ here
+ 8 │
+ 9 │ main {
+--- exit 1
+
+=== utu check examples/error_demo/types/1372_result_orelse.utu
+ ERROR  Expected nullable, got Result[I32, Str]
+        not-nullable · examples/error_demo/types/1372_result_orelse.utu:6:13
+
+ 4 │
+ 5 │ main {
+ 6 │     let n = parse("ab") orelse fatal
+   │             ━━━━━━━━━━━
+   │             ╰─ never null
+ 7 │ }
+
+  note  A Result is not null: read it with try, .value(), .value_or(d) or .is_ok()
+--- exit 1
+
+=== utu check examples/error_demo/types/1373_vec_of_bool.utu
+ ERROR  vec seen cannot store Bool: U8 I8 U16 I16 I32 U32 I64 U64 F32 F64, an enum(U8), or a distinct type
+        mem-kind · examples/error_demo/types/1373_vec_of_bool.utu:3:1
+
+ 1 │ // What: a vec of Bool, which is no storage kind.
+ 2 │ // Expect: vec seen cannot store Bool, with the kinds it can.
+ 3 │ vec seen: Bool
+   │ ━━━━━━━━━━━━━━
+   │ ╰─ here
+ 4 │
+ 5 │ main {
 --- exit 1
 
 === utu check examples/error_demo/types/13_if_else_branches.utu
@@ -11084,7 +11328,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/488_js_method_without_import.utu
- ERROR  No method F64.toFixed
+ ERROR  No method F64.toFixed; did you mean fixed?
         unknown-method · examples/error_demo/types/488_js_method_without_import.utu:5:17
 
  3 │ main {
@@ -11095,7 +11339,8 @@ ok
  6 │ }
  7 │ using console from std:console
 
-  note  JavaScript's methods come with using JS from std:JS;
+  fix   Use fixed
+ 5 │     console.log(n.fixed(2));
 --- exit 1
 
 === utu check examples/error_demo/types/48_unknown_operator_unknown_operand.utu

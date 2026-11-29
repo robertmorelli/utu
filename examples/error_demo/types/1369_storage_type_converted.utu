@@ -1,0 +1,10 @@
+// What: converts with a storage type, as a call and as a module, which once compiled to a trap.
+// Expect: U8 is a storage type: use I32 (each place).
+using console from std:console
+
+mem bytes: U8
+
+main {
+    bytes.push(U8(7))
+    console.log(U8.wrap(300))
+}

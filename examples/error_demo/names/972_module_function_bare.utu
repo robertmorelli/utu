@@ -1,0 +1,5 @@
+// What: a module's function called bare, as a free function.
+// Expect: Unknown function sqrt, with a note naming F32.sqrt and F64.sqrt.
+main {
+    let x = sqrt(2.0)
+}

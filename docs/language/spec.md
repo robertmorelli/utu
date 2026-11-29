@@ -584,6 +584,38 @@ V128                 // SIMD
 Bool                 // boolean
 ```
 
+### Vectors (`std:Simd`)
+
+A vector is a `V128` read as lanes, one type per reading: `I8x16 U8x16 I16x8
+U16x8 I32x4 U32x4 I64x2 F32x4 F64x2`. A file that names one, or a mem's
+`load_v128`, `store_v128` or `load_splat`, imports them by itself. Each
+function is one WebAssembly instruction; signed and unsigned lanes differ as
+`I32` and `U32` do (`U32x4.lt` is `i32x4.lt_u`).
+
+```
+let x = buf.load_v128(i)                    // an I32 mem's elements i to i + 3: an I32x4
+let m = I32x4.lt(x, I32x4.splat(p))         // an M128: all-ones lanes where x < p
+let k = I32x4.bitmask(m)                    // a bit per lane: 0 to 15
+let y = x.swizzle(perm.load_v128(k * 16))   // bytes of x by a U8x16 of indices
+let z = I32x4.select(m, x, y)               // x's lanes where m is set, y's elsewhere
+x + y   x - y   x * y   -x   x & y   x | y   x ^ y   ~x
+I32x4.shl(x, 3)   I32x4.shr(x, 3)           // shr is arithmetic for I…, logical for U…
+I32x4.min(x, y)   I32x4.max(x, y)   I32x4.abs(x)
+I32x4.eq lt le gt ge ne (x, y)              // M128
+I32x4.all_true(m)   M128.any_true(m)
+x.extract(2)   x.replace(2, v)              // the lane is a constant
+I32x4.of(1, 2, 3, 4)                        // one v128.const when each is a constant
+I32x4.shuffle(x, y, [0, 5, 2, 7])           // lanes of x (0 to 3) and y (4 to 7), constants
+x.bits()   I8x16.from_bits(v)               // the same 128 bits, another reading
+I16x8.narrow(a, b)   I32x4.extend_low(h)    // saturate to narrower lanes; widen half
+F32x4.pmin(a, b)   F32x4.sqrt(a)   a / b   I8x16.popcnt(c)
+```
+
+Float `min`/`max` give NaN when either lane is NaN, and order -0 below +0;
+`pmin(a, b)` is `b < a ? b : a` lane by lane, one instruction on x86. A lane
+that is not a constant in range, or a shuffle's lanes, are reported where
+they are written.
+
 Reference types: `Externref`, `I31`, `Array[T]`, `Str`, structs and enums, function pointers `fun(T1, T2) R`, closures `cl(T1, T2) R`.
 
 Nullable: prefix with `?` — e.g. `?T1`, `?I32`.
@@ -859,9 +891,11 @@ src.clear()            // len = 0
 Element kinds: `U8 I8 U16 I16 I32 U32 I64 U64 F32 F64`, an integer enum (stored
 as its declared integer), or a distinct type (stored as its base). Element `i` is at byte
 `i * size` of its own memory, so a read is one load with no base pointer.
-Reads and writes are **not** checked against `len`: an index past the end of the
-memory traps, and anything below it is an ordinary load or store. Memories only
-grow (doubling), up to 4 GiB each.
+A safe build (`-O small`, `fast`, `debug`) checks each read and write against
+`len()`: past it, the access traps. An unsafe build (`smallUnsafe`,
+`fastUnsafe`) does not: an index past the end of the memory traps, and
+anything below it is an ordinary load or store. Memories only grow
+(doubling), up to 4 GiB each.
 
 An initializer fills a mem when the module is instantiated, from a data
 segment, and sets its length:
@@ -896,6 +930,23 @@ A view is a `JS.Uint8Array`, `JS.Float32Array`, and so on for the element kind,
 and stops seeing the memory once the mem grows.
 To copy bytes to and from an `Array[I32]` instead, use `std:Bytes`
 (`Bytes.from_js(view)`, `Bytes.to_js(bytes)`).
+
+Vectors of a mem's elements ([`std:Simd`](#vectors-stdsimd)), and copies
+to and from an `Array`:
+
+```
+let x = buf.load_v128(i)       // elements i to i + 15/8/4/2: the lane type of the element (I32: I32x4)
+buf.store_v128(i, v)           // any vector's 128 bits there
+let s = buf.load_splat(i)      // element i in every lane
+buf.copy_from(at, xs, start, n)   // buf[at ..< at + n] = xs[start ..< start + n], growing len to at + n
+buf.copy_to(at, xs, start, n)     // xs[start ..< start + n] = buf[at ..< at + n]
+```
+
+Vectors read and write any index (not only multiples of their lanes); a
+safe build checks the last element against the length. A U64 mem's vectors
+are `I64x2` (wasm compares 64-bit lanes only signed). The array of
+`copy_from` and `copy_to` holds the mem's element type (`Array[I32]` for the
+narrow kinds); a `vec` has them too, but no vectors.
 
 A byte mem (`U8`, `I8`) interns spans of itself in place, without copying:
 
@@ -936,9 +987,9 @@ It has a mem's element kinds, initializers, methods, and `const`, except
 `copy_in` and `view`, and it is never exported. Element `i` is `array[i]`.
 Its capacity (`cap()`) is the array's length: its initial contents' count,
 and when it must grow, the larger of what is needed and twice what it was
-(the elements are copied to the new array). Wasm checks each access against
-the capacity: past it, an access traps; past `len()` but within it, an
-access reads or writes whatever is there.
+(the elements are copied to the new array). A safe build traps
+past `len()`, as a mem's does; an unsafe one only past the capacity (Wasm's
+check), and between the two reads or writes whatever is there.
 
 An index or stored value is evaluated before the array is read, so
 `v[f()] = g()` reaches the array as `f` and `g` left it, though they push to `v`.

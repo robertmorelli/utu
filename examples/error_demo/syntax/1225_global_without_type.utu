@@ -1,0 +1,6 @@
+// What: a top-level let with no type, as a local may be.
+// Expect: A global says its type: let count: T = …
+let count = 0
+
+main {
+}

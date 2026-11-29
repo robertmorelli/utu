@@ -41,4 +41,7 @@ mod F32 {
         let format: fun(F32) Str = @es/\ (v) => { for (let p = 1; p < 10; p++) { const s = Number(v.toPrecision(p)); if (Math.fround(s) === v) return String(s); } return String(v); } \/
         return format(self)
     }
+
+    // Decimal text with `digits` after the point, as F64's fixed (of its value as an F64).
+    fn &.fixed |self| (digits: I32) Str => self.f64().fixed(digits)
 }

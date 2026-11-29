@@ -41,6 +41,13 @@ mod F64 {
         return format(self)
     }
 
+    // Decimal text with `digits` after the point (0 to 100), rounded, as
+    // JavaScript's toFixed spells it: 2.5.fixed(2) is "2.50". Ships only when used.
+    fn &.fixed |self| (digits: I32) Str {
+        let format: fun(F64, I32) Str = @es/\ (v, d) => v.toFixed(d) \/
+        return format(self, digits)
+    }
+
     // ── Math ────────────────────────────────────────────────────────────────
     // Each ships only when used: the host's Math, one call each.
 

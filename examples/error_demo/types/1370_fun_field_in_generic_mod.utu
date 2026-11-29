@@ -1,0 +1,9 @@
+// What: a generic mod's struct stores a fun of its type parameter.
+// Expect: fun(T, T) Bool cannot be stored; use cl(T, T) Bool (the type as written, not unknown).
+mod Heap[T] {
+    struct &:
+        | less: fun(T, T) Bool
+}
+
+main {
+}

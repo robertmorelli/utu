@@ -643,7 +643,8 @@ fn validate_tuple_type(node: I32) Void {
 /// A struct field holds no `fun` (use `cl`).
 fn validate_field_type(node: I32) Void {
     let t = next_sibling(first_child(node))
-    if is_kind(t, Node.Func_type) { report2(Diag.FunInField, t, -1, type_of(t, 0), 0) }
+    // (As written: a module's `fun(T, T) Bool` has no instance here.)
+    if is_kind(t, Node.Func_type) { report2(Diag.FunInField, t, intern_text(node_text(t)), -1, 0) }
 }
 
 /// A global's initializer is a literal (maybe negated).

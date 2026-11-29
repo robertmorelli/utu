@@ -1,5 +1,5 @@
 // What: a struct with a ?I32 field decoded by @json
-// Expect: ?I32 is not supported: only reference types (Str, structs, enums, arrays) can be null
+// Expect: I32 cannot be nullable, at the field (@json leaves it to the field)
 
 struct Profile:
     | name: Str

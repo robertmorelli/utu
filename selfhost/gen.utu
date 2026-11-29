@@ -7,6 +7,8 @@
 //! - A byte mem's interner (`src.intern(a, b)`, `src.interned()`, …): an
 //!   open-addressing table of FNV-1a hashes over hidden mems, the one stage 0
 //!   writes, so ids are the same.
+//! - A mem's `copy_from` and `copy_to` (to and from an `Array`): a loop of
+//!   its own reads and writes, made for the mems their file names them of.
 //! - A `@comptime` mem's evaluation: a function that runs the expression into
 //!   an exported mem the host reads after running a build of the program
 //!   made for it (compile with `Target.Comptime`).
@@ -70,14 +72,22 @@ fn generate_sources() Void {
     comptime_text_end.clear()
     comptime_text_node.clear()
     gen_owner.clear()
+    mem_method(-1)
     let files = file_root.len()
     for (0 ..< files) |owner| {
         if is_own_file(owner) and file_root[owner] >= 0 {
             let start = src.len()
             let first = comptime_text_start.len()
             let item = first_child(file_root[owner])
+            let scanned = false
             while (item >= 0) {
-                if is_kind(item, Node.Mem_decl) { generate_for_mem(item) }
+                if is_kind(item, Node.Mem_decl) {
+                    if not scanned { copied_mems(file_root[owner]) }
+                    scanned = true
+                    let copies = false
+                    for (0 ..< copy_names.len()) |k| { if copy_names[k] == word_of(first_child(item)) { copies = true } }
+                    generate_for_mem(item, copies)
+                }
                 item = next_sibling(item)
             }
             if src.len() > start {
@@ -98,13 +108,25 @@ fn generate_sources() Void {
 }
 
 /// A mem declaration's generated source: its interner when it holds bytes,
-/// and its `@comptime` evaluation when it has one.
-fn generate_for_mem(item: I32) Void {
+/// `copy_from` and `copy_to` when its file says `NAME.copy_from` or
+/// `NAME.copy_to`, and its
+/// `@comptime` evaluation when it has one.
+fn generate_for_mem(item: I32, copies: Bool) Void {
     let name = word_of(first_child(item))
     let elem = next_sibling(first_child(item))
     let w = word_of(elem)
     let byte_mem = w == Kw.count() or w == Kw.count() + 1
     if byte_mem { gen_template(interner_template(), name) }
+    if copies {
+        // fn __mem_NAME_copy_from(at: I32, a: Array[E], start: I32, count: I32) Void,
+        // and copy_to: E the element type as written (I32 for the narrow kinds).
+        let e = if builtin_type(w) { "I32" } else { "" }
+        for (0 ..< 2) |k| {
+            gen_template(gns(if k == 0 { Gnt.MemCopyFrom } else { Gnt.MemCopyMid }), name)
+            if e.len() > 0 { gen_text(e) } else { gen_span(tok_start[node_first[elem]], tok_end[node_last[elem] - 1]) }
+        }
+        gen_template(gns(Gnt.MemCopyEnd), name)
+    }
     let init = last_child(item)
     // (An empty body is reported, and generates nothing.)
     if init != elem and is_kind(init, Node.Dsl_expr) and word_of(first_child(init)) == known_word(Known.Comptime)
@@ -166,6 +188,19 @@ fn representation_word(w: I32) I32 {
 /// generates, so word ids agree between the two compilers.
 fn interner_template() Str {
     return gns(Gnt.VecSlotsI32VecStartsI32)
+}
+
+/// The names before `.copy_from` and `.copy_to` in a file (its root node):
+/// the mems whose copies are made.
+vec copy_names: I32
+
+fn copied_mems(root: I32) Void {
+    copy_names.clear()
+    let from = mem_method_word[MemMethod.Copy_from.i32()]
+    let to = mem_method_word[MemMethod.Copy_to.i32()]
+    for ((node_first[root] + 2) ..< node_last[root]) |t| {
+        if (tok_word[t] == from or tok_word[t] == to) and tok_kind[t - 1] == Tok.Dot.i32() { copy_names.push(tok_word[t - 2]) }
+    }
 }
 
 /// The generated function `__mem_NAME_METHOD` of a mem, or -1.
@@ -285,6 +320,9 @@ enum(U8) Gnt:
     | BracketEndSpaceEqSpaceOpen
     | ComptimeClearForValuesVComptime
     | Mem
+    | MemCopyFrom
+    | MemCopyMid
+    | MemCopyEnd
 
 fn gns_src(t: Gnt) Str {
     return match t {
@@ -295,6 +333,9 @@ fn gns_src(t: Gnt) Str {
         Gnt.BracketEndSpaceEqSpaceOpen => "] = (",
         Gnt.ComptimeClearForValuesVComptime => ");\n    __comptime_$.clear();\n    for (values) |v| { __comptime_$.push(v); };\n    return values.len();\n}\n",
         Gnt.Mem => "__mem_",
+        Gnt.MemCopyFrom => "\nfn __mem_$_copy_from(at: I32, a: Array[",
+        Gnt.MemCopyMid => "], start: I32, count: I32) Void {\n    if at + count > $.len() { $.resize(at + count) }\n    for (0 ..< count) |k| { $[at + k] = a[start + k] }\n}\nfn __mem_$_copy_to(at: I32, a: Array[",
+        Gnt.MemCopyEnd => "], start: I32, count: I32) Void {\n    for (0 ..< count) |k| { a[start + k] = $[at + k] }\n}\n",
     }
 }
 

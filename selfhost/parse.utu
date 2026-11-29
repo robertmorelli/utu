@@ -1387,10 +1387,11 @@ fn bench_decl(p: Parser) I32 {
     advance(p)
     string_lit(p)
     expect(p, Tok.LBrace)
-    while (not is_kw(p, Kw.Measure)) { statement(p) }
+    // (A bench's `}` before its `measure { … }` is a missing measure.)
+    while (not is_kw(p, Kw.Measure) and not is(p, Tok.RBrace)) { statement(p) }
     let measure = mark()
     let start = p.pos
-    advance(p)
+    expect_kw(p, Kw.Measure)
     block(p)
     node(p, Node.Measure_decl, measure, start)
     expect(p, Tok.RBrace)

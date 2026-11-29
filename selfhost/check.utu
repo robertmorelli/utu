@@ -1233,11 +1233,18 @@ let memo_mode: I32 = 0
 /// write into an argument.
 let memo_culprit: I32 = -1
 let memo_why: I32 = 0
+/// The first (innermost) culprit and its why, under the calls that reached it.
+let memo_root: I32 = -1
+let memo_root_why: I32 = 0
 
 /// False, with `n` the culprit, for `why`.
 fn memo_unsafe(n: I32, why: I32) Bool {
     memo_culprit = n
     memo_why = why
+    if memo_root < 0 {
+        memo_root = n
+        memo_root_why = why
+    }
     return false
 }
 
@@ -3346,9 +3353,13 @@ fn vt_class(vt: I32) I32 {
     return if vt_is_ref(vt) { 6 } else { -1 }
 }
 
+/// While @check_own_ir runs.
+let checking_own_ir: Bool = false
+
 /// Check each `@ir` body of the program's own once, its parameters for
 /// arguments, though nothing calls it.
 fn check_own_ir() Void {
+    checking_own_ir = true
     for (0 ..< user_ir_fi.len()) |k| {
         let fi = user_ir_fi[k]
         let params = fi_params[fi]
@@ -3368,6 +3379,7 @@ fn check_own_ir() Void {
             w_resize_stack(m)
         }
     }
+    checking_own_ir = false
     cur_locals.clear()
 }
 
@@ -3416,7 +3428,7 @@ fn ir_bool(x: I32, decls: I32, fi: I32) Bool {
         return intrinsic_array_fi(fi) and intrinsic_array_elem(fi) == bool_t
     }
     let op = tag_opcode(tag)
-    if (op >= 69 and op <= 102) or op == 64851 { return true }
+    if (op >= 69 and op <= 102) or op == 64851 or simd_all_true(op) { return true }
     if op < 113 or op > 115 { return false }
     let c = x_child[x]
     while (c >= 0) {
@@ -3435,8 +3447,9 @@ fn ir_mistyped(x: I32, want: I32, got: I32) Bool {
     return false
 }
 
-/// The value type a plain instruction's operands take.
-fn opcode_operand(op: I32) I32 {
+/// The value type a plain instruction's operand `k` takes.
+fn opcode_operand(op: I32, k: I32) I32 {
+    if op >= 64768 { return simd_operand(op - 64768, k) }
     if op <= 79 { return vt_i32 }
     if op <= 90 { return vt_i64 }
     if op <= 96 { return vt_f32 }
@@ -3453,13 +3466,177 @@ fn opcode_operand(op: I32) I32 {
     return vt_v128
 }
 
-/// How many operands a plain instruction takes.
+/// How many operands a plain instruction takes (a lane counts as one).
 fn opcode_arity(op: I32) I32 {
+    if op >= 64768 { return simd_arity(op - 64768) }
     if op == 69 or op == 80 or (op >= 103 and op <= 105) or (op >= 121 and op <= 123) { return 1 }
     if (op >= 139 and op <= 145) or (op >= 153 and op <= 159) or (op >= 167 and op <= 191) { return 1 }
-    if (op >= 64512 and op <= 64519) or op == 64845 or op == 64851 { return 1 }
-    if op == 64850 { return 3 }
+    if op >= 64512 and op <= 64519 { return 1 }
     return 2
+}
+
+//! == Vector instructions
+//!
+//! Each is 0xFD00 + n; by n, its operands and result. A lane instruction's
+//! lane (operand 1) is a constant: the argument for it, put after the opcode.
+
+/// The scalar a splat (0x0F to 0x14) takes, or a lane instruction's
+/// lanes are: i32, i32, i32, i64, f32, f64 by shape.
+fn simd_shape_vt(shape: I32) I32 => if shape <= 2 { vt_i32 } else if shape == 3 { vt_i64 } else if shape == 4 { vt_f32 } else { vt_f64 }
+
+/// The shape (0 i8x16 to 5 f64x2) of lane instruction n (0x15 to 0x22).
+fn simd_lane_shape(n: I32) I32 => if n <= 0x17 { 0 } else if n <= 0x1A { 1 } else if n <= 0x1C { 2 } else if n <= 0x1E { 3 } else if n <= 0x20 { 4 } else { 5 }
+
+/// Lane instruction n's lanes: 16, 8, 4, 2, 4, 2.
+fn simd_lanes(n: I32) I32 {
+    let shape = simd_lane_shape(n)
+    return if shape == 0 { 16 } else if shape == 1 { 8 } else if shape == 3 or shape == 5 { 2 } else { 4 }
+}
+
+fn simd_is_lane(n: I32) Bool => n >= 0x15 and n <= 0x22
+
+/// Whether lane instruction n replaces a lane (rather than reads one).
+fn simd_replaces(n: I32) Bool => n == 0x17 or n == 0x1A or n == 0x1C or n == 0x1E or n == 0x20 or n == 0x22
+
+/// An `all_true` or `bitmask` (n & 31 of 3, 4), a shift (11 to 13), in the integer rows 0x60 to 0xDF.
+fn simd_row(n: I32, lo: I32, hi: I32) Bool => n >= 0x60 and n < 0xE0 and (n & 31) >= lo and (n & 31) <= hi
+
+fn simd_all_true(op: I32) Bool => op >= 64768 and simd_row(op - 64768, 3, 3)
+
+/// Whether n takes one vector and gives one.
+fn simd_unary(n: I32) Bool {
+    if n == 0x4D or n == 0x5E or n == 0x5F or (n >= 0x60 and n <= 0x62) or (n >= 0x67 and n <= 0x6A) { return true }
+    if n == 0x74 or n == 0x75 or n == 0x7A or n == 0x94 or (n >= 0x7C and n <= 0x81) { return true }
+    if (n >= 0x87 and n <= 0x8A) or (n >= 0xA7 and n <= 0xAA) or (n >= 0xC7 and n <= 0xCA) { return true }
+    if n == 0xA0 or n == 0xA1 or n == 0xC0 or n == 0xC1 or n == 0xE0 or n == 0xE1 or n == 0xE3 { return true }
+    return n == 0xEC or n == 0xED or n == 0xEF or n >= 0xF8
+}
+
+fn simd_arity(n: I32) I32 {
+    if n == 0x52 or (simd_is_lane(n) and simd_replaces(n)) { return 3 }
+    if (n >= 0x0F and n <= 0x14) or n == 0x53 or simd_unary(n) or simd_row(n, 3, 4) { return 1 }
+    return 2
+}
+
+fn simd_operand(n: I32, k: I32) I32 {
+    if n >= 0x0F and n <= 0x14 { return simd_shape_vt(n - 0x0F) }
+    if k == 1 and simd_row(n, 11, 13) { return vt_i32 }
+    if k == 2 and simd_is_lane(n) { return simd_shape_vt(simd_lane_shape(n)) }
+    return vt_v128
+}
+
+fn simd_result(n: I32) I32 {
+    if n == 0x53 or simd_row(n, 3, 4) { return vt_i32 }
+    if simd_is_lane(n) and not simd_replaces(n) { return simd_shape_vt(simd_lane_shape(n)) }
+    return vt_v128
+}
+
+/// The lane an `@ir` lane operand `c` names: its argument, a constant from
+/// 0 to `lanes - 1`; else reported at the call, and 0.
+fn ir_lane(c: I32, decls: I32, args: Array[I32], lanes: I32) I32 {
+    let i = if x_tag[c] == known_word(Known.IrIdent) { param_index(c, decls) } else { -1 }
+    let a = if i >= 0 { args[i] } else { -1 }
+    if a >= 0 and w_op[a] == Op.I32Const.i32() and w_a[a] >= 0 and w_a[a] < lanes { return w_a[a] }
+    // (Checking an @ir body of the program's own: its parameters are no constants.)
+    if checking_own_ir { return 0 }
+    report2(Diag.LaneConstant, if call_site.len() > 0 { call_site[0] } else { -1 }, -1, lanes - 1, -1)
+    return 0
+}
+
+/// `<ir-shuffle lanes="L">` of two vectors and an array of L constant
+/// lanes (each 0 to 2L - 1): `i8x16.shuffle`, its sixteen bytes in w_aux.
+/// `<ir-lanes lanes="L">` of L scalars: a `v128.const` when each is a
+/// constant, else a splat of the first and a `replace_lane` of each other.
+/// 1: done; 0: neither; -1: failed.
+fn translate_simd(x: I32, tag: I32, decls: I32, args: Array[I32], locals: Array[I32], direct: Bool, fi: I32) I32 {
+    let shuffle = tag == known_word(Known.IrShuffle)
+    if not shuffle and tag != known_word(Known.IrLanes) { return 0 }
+    let la = x_attr(x, known_word(Known.Lanes))
+    let lanes = 0
+    if la >= 0 { for (attr_start[la] ..< attr_end[la]) |i| { lanes = if src[i] >= 48 and src[i] <= 57 and lanes < 100 { lanes * 10 + src[i] - 48 } else { 100 } } }
+    if (lanes != 2 and lanes != 4 and lanes != 8 and lanes != 16) or x_children(x) != (if shuffle { 3 } else { lanes }) {
+        ir_malformed(x)
+        return -1
+    }
+    let m = w_mark()
+    let width = 16 / lanes
+    let at = w_aux.len()
+    for (0 ..< 4) |i| { w_aux.push(0) }
+    if shuffle {
+        let c = x_child[x]
+        for (0 ..< 2) |k| {
+            if not translate(c, decls, args, locals, direct, fi) { return -1 }
+            let got = ir_vt(c, decls, fi, w_stack[w_mark() - 1])
+            if got != vt_v128 and got != vt_unreachable {
+                ir_mistyped(x, vt_v128, got)
+                return -1
+            }
+            c = x_next[c]
+        }
+        let i = if x_tag[c] == known_word(Known.IrIdent) { param_index(c, decls) } else { -1 }
+        if i < 0 {
+            ir_failed = c
+            return -1
+        }
+        let arr = args[i]
+        let ok = w_op[arr] == Op.ArrayNewFixed.i32() and w_count[arr] == lanes
+        for (0 ..< if ok { lanes } else { 0 }) |k| {
+            let v = w_kid(arr, k)
+            if w_op[v] != Op.I32Const.i32() or w_a[v] < 0 or w_a[v] >= 2 * lanes { ok = false }
+        }
+        if not ok and not checking_own_ir { report3(Diag.LaneConstant, if call_site.len() > 0 { call_site[0] } else { -1 }, -1, 2 * lanes - 1, lanes, 1) }
+        for (0 ..< 16) |b| {
+            let lane = if ok { w_a[w_kid(arr, b / width)] } else { 0 }
+            aux_byte(at, b, lane * width + b % width)
+        }
+        w_node(Op.Plain, vt_v128, 64781, at << 8, m)
+        return 1
+    }
+    let c = x_child[x]
+    let vt = -1
+    let constant = true
+    while (c >= 0) {
+        if not translate(c, decls, args, locals, direct, fi) { return -1 }
+        let got = ir_vt(c, decls, fi, w_stack[w_mark() - 1])
+        let lane_vt = if vt >= 0 { vt } else if lanes >= 8 or got == vt_i32 { vt_i32 } else if got == vt_f32 and lanes == 4 { vt_f32 }
+            else if lanes == 4 { vt_i32 } else if got == vt_f64 { vt_f64 } else { vt_i64 }
+        if got != lane_vt and got != vt_unreachable {
+            ir_mistyped(x, lane_vt, got)
+            return -1
+        }
+        vt = lane_vt
+        let op = w_op[w_stack[w_mark() - 1]]
+        if op != Op.I32Const.i32() and op != Op.I64Const.i32() and op != Op.F32Const.i32() and op != Op.F64Const.i32() { constant = false }
+        c = x_next[c]
+    }
+    let shape = if lanes == 16 { 0 } else if lanes == 8 { 1 } else if vt == vt_i32 { 2 } else if vt == vt_i64 { 3 } else if vt == vt_f32 { 4 } else { 5 }
+    if constant {
+        for (0 ..< lanes) |k| {
+            let v = w_stack[m + k]
+            for (0 ..< width) |b| {
+                let word = if b < 4 { w_a[v] } else { w_b[v] }
+                aux_byte(at, k * width + b, word >> ((b % 4) * 8))
+            }
+        }
+        w_resize_stack(m)
+        w_leaf(Op.V128Const, vt_v128, at, 0)
+        return 1
+    }
+    let values = Array[I32].new(lanes, 0)
+    for (0 ..< lanes) |k| { values[lanes - 1 - k] = w_pop() }
+    w_push(values[0])
+    w_node(Op.Plain, vt_v128, 64768 + 0x0F + shape, 0, m)
+    let replace = if shape == 0 { 0x17 } else if shape == 1 { 0x1A } else { 0x1C + (shape - 2) * 2 }
+    for (1 ..< lanes) |k| {
+        w_push(values[k])
+        w_node(Op.Plain, vt_v128, 64768 + replace, k << 8, m)
+    }
+    return 1
+}
+
+/// Byte b of the v128 in w_aux at `at` (four little-endian words) is `value`'s low byte.
+fn aux_byte(at: I32, b: I32, value: I32) Void {
+    w_aux[at + b / 4] = w_aux[at + b / 4] | ((value & 255) << ((b % 4) * 8))
 }
 
 /// By function instance, for @expand: its parameter declarations (-1: not
@@ -3582,6 +3759,8 @@ fn translate(x: I32, decls: I32, args: Array[I32], locals: Array[I32], direct: B
     }
     let data = translate_data(x, decls, args, locals, direct, fi)
     if data != 0 { return data > 0 }
+    let simd = translate_simd(x, tag, decls, args, locals, direct, fi)
+    if simd != 0 { return simd > 0 }
     let opcode = tag_opcode(tag)
     if opcode < 0 {
         ir_failed = x
@@ -3590,16 +3769,23 @@ fn translate(x: I32, decls: I32, args: Array[I32], locals: Array[I32], direct: B
     let m = w_mark()
     let c = x_child[x]
     let n = 0
-    let want = opcode_operand(opcode)
+    let lane = 0
+    let lanes = if simd_is_lane(opcode - 64768) { simd_lanes(opcode - 64768) } else { 0 }
     while (c >= 0) {
-        if not translate(c, decls, args, locals, direct, fi) { return false }
-        let got = ir_vt(c, decls, fi, w_stack[w_mark() - 1])
-        if got != want and got != vt_unreachable { return ir_mistyped(x, want, got) }
+        if n == 1 and lanes > 0 {
+            lane = ir_lane(c, decls, args, lanes)
+        } else {
+            if not translate(c, decls, args, locals, direct, fi) { return false }
+            let want = opcode_operand(opcode, n)
+            let got = ir_vt(c, decls, fi, w_stack[w_mark() - 1])
+            if got != want and got != vt_unreachable { return ir_mistyped(x, want, got) }
+        }
         n += 1
         c = x_next[c]
     }
     if n != opcode_arity(opcode) { return ir_malformed(x) }
-    w_node(Op.Plain, opcode_result(opcode), opcode, 0, m)
+    // (A lane goes in b, past the flags: see emit_own.)
+    w_node(Op.Plain, opcode_result(opcode), opcode, lane << 8, m)
     return true
 }
 
@@ -3644,7 +3830,7 @@ fn opcode_result(op: I32) I32 {
     if op == 191 { return vt_f64 }
     if op >= 64512 and op <= 64515 { return vt_i32 }
     if op >= 64516 and op <= 64519 { return vt_i64 }
-    if op == 64851 { return vt_i32 }
+    if op >= 64768 { return simd_result(op - 64768) }
     return vt_v128
 }
 

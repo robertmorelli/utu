@@ -1,0 +1,16 @@
+// What: bind:group on a checkbox, binding an Array[Str] of the checked values.
+// Expect: bind:group is a radio group's (one Str); a checkbox binds bind:checked
+struct State:
+    | picks: Array[Str]
+
+let state: State = State { picks: [] }
+
+html {
+    body {
+        input {
+            type = "checkbox"
+            value = "music"
+            bind:group = state.picks
+        }
+    }
+}

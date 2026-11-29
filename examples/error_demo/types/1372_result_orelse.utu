@@ -1,0 +1,7 @@
+// What: a Result read with orelse, as a nullable would be.
+// Expect: Expected nullable, got Result[I32, Str], with a note on how a Result is read.
+fn parse(s: Str) Result[I32, Str] => Result[I32, Str].ok(s.len())
+
+main {
+    let n = parse("ab") orelse fatal
+}

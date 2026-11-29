@@ -1,0 +1,6 @@
+// What: a vec of Bool, which is no storage kind.
+// Expect: vec seen cannot store Bool, with the kinds it can.
+vec seen: Bool
+
+main {
+}

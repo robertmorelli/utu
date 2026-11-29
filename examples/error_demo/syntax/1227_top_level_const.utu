@@ -1,0 +1,6 @@
+// What: a constant global written with const, as JavaScript writes it.
+// Expect: A constant global is a let: let all_digits: T = … (const is for const mem and const vec)
+const all_digits: I32 = 0x3FE
+
+main {
+}

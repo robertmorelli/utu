@@ -1,7 +1,8 @@
 // std/M128.utu — M128 bitmask type module
 // & is a 128-bit SIMD mask value (same wasm representation as V128).
 // Used for lane-selection in SIMD operations.
-// Supports bitwise ops; interpreted as four 32-bit lanes of all-zeros/all-ones.
+// Supports bitwise ops; lanes of all-zeros/all-ones, as std/Simd.utu's
+// comparisons make them (I32x4.lt), and its select, bitmask and all_true read them.
 
 mod M128 {
     type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/

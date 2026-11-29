@@ -211,10 +211,18 @@ fn check_cache_fn(item: I32, d: I32) Void {
     }
     memo_mode = 1
     memo_culprit = -1
+    memo_root = -1
     let pure = memo_safe_fn(decl)
     memo_mode = 0
     if pure { return }
     report2(Diag.InvalidCache, if memo_culprit >= 0 { memo_culprit } else { d }, w, CacheRule.State.i32() + memo_why - 1, -1)
+    // A call that is not pure: what, inside it, is not.
+    if memo_why == 3 and memo_root >= 0 and memo_root != memo_culprit {
+        let what = node_text(memo_root)
+        diag_note(if memo_root_why == 1 { `Inside it, ${what} is read, and a global or mem can change between calls` }
+            else if memo_root_why == 2 { `Inside it, ${what} calls the host` }
+            else { `Inside it, ${what} writes into an argument` })
+    }
 }
 
 /// An instance's result and parameter types.

@@ -24,6 +24,10 @@ mod U32 {
     //   bnot a = a xor 0xFFFFFFFF
     fn &:neg  |a| & => @ir/\ <ir-u32-sub><ir-lit kind="int" type-name="U32" value="0"/><ir-ident name="a"/></ir-u32-sub> \/;
     fn &:bnot |a| & => @ir/\ <ir-u32-xor><ir-ident name="a"/><ir-lit kind="int" type-name="I32" value="-1"/></ir-u32-xor> \/;
+    // Leading zeros, trailing zeros, and one bits: each as a U32.
+    fn clz(x: &) & => @ir/\ <ir-i32-clz><ir-ident name="x"/></ir-i32-clz> \/;
+    fn ctz(x: &) & => @ir/\ <ir-i32-ctz><ir-ident name="x"/></ir-i32-ctz> \/;
+    fn popcnt(x: &) & => @ir/\ <ir-i32-popcnt><ir-ident name="x"/></ir-i32-popcnt> \/;
 
     // Conversions are one wasm instruction each. Float → int saturates (NaN → 0), like Rust `as`.
     fn &.i32 |self| () I32 => @ir/\ <ir-i32-or><ir-ident name="self"/><ir-lit kind="int" type-name="I32" value="0"/></ir-i32-or> \/;

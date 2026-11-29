@@ -1,0 +1,6 @@
+// What: zip over a range, to number the elements.
+// Expect: zip takes an array, not a range: a stage's |x, i| has the index
+main {
+    let xs = ["a", "b"]
+    let n = xs zip((0 ..< 2)) |s, i| { i } sum
+}

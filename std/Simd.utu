@@ -1,0 +1,410 @@
+// std/Simd.utu — vectors of lanes: 128-bit SIMD values (wasm v128), one type
+// per lane interpretation. Each is a V128 underneath (`v.bits()`,
+// `I32x4.from_bits(b)`); a mem's `load_v128(i)` gives the one of its element.
+// Signed and unsigned lanes are different types, as I32 and U32 are: lt, min,
+// shr and extract of a U32x4 are the unsigned instructions. Comparisons give an
+// M128 of all-ones and all-zero lanes, which `select`, `bitmask` and `all_true`
+// read. A lane (`v.extract(2)`) and a shuffle's lanes are constants. Each
+// function is one instruction (`of` with constants is one v128.const). A
+// file that names one of these types, or a mem's load_v128, store_v128 or
+// load_splat, imports them by itself.
+
+mod I8x16 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: I32) & => @ir/\ <ir-i8x16-splat><ir-ident name="x"/></ir-i8x16-splat> \/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32, i: I32, j: I32, k: I32, l: I32, m: I32, n: I32, o: I32, p: I32) & => @ir/\ <ir-lanes lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/><ir-ident name="i"/><ir-ident name="j"/><ir-ident name="k"/><ir-ident name="l"/><ir-ident name="m"/><ir-ident name="n"/><ir-ident name="o"/><ir-ident name="p"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) I32 => @ir/\ <ir-i8x16-extract-lane-s><ir-ident name="v"/><ir-ident name="lane"/></ir-i8x16-extract-lane-s> \/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\ <ir-i8x16-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i8x16-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-i8x16-add><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-i8x16-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-sub> \/
+    fn &:neg |a| & => @ir/\ <ir-i8x16-neg><ir-ident name="a"/></ir-i8x16-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+    fn shl(v: &, n: I32) & => @ir/\ <ir-i8x16-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shl> \/
+    fn shr(v: &, n: I32) & => @ir/\ <ir-i8x16-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shr-s> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-i8x16-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-i8x16-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-i8x16-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-lt-s> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-i8x16-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-le-s> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-i8x16-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-gt-s> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-i8x16-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ge-s> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-i8x16-min-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-min-s> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-i8x16-max-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-max-s> \/
+    fn abs(v: &) & => @ir/\ <ir-i8x16-abs><ir-ident name="v"/></ir-i8x16-abs> \/
+    fn popcnt(v: &) & => @ir/\ <ir-i8x16-popcnt><ir-ident name="v"/></ir-i8x16-popcnt> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i8x16-bitmask><ir-ident name="m"/></ir-i8x16-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i8x16-all-true><ir-ident name="m"/></ir-i8x16-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 15: 16 constants, each 0 to 31.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I16x8, b: I16x8) & => @ir/\ <ir-i8x16-narrow-i16x8-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-narrow-i16x8-s> \/
+}
+
+mod U8x16 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: I32) & => @ir/\ <ir-i8x16-splat><ir-ident name="x"/></ir-i8x16-splat> \/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32, i: I32, j: I32, k: I32, l: I32, m: I32, n: I32, o: I32, p: I32) & => @ir/\ <ir-lanes lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/><ir-ident name="i"/><ir-ident name="j"/><ir-ident name="k"/><ir-ident name="l"/><ir-ident name="m"/><ir-ident name="n"/><ir-ident name="o"/><ir-ident name="p"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) I32 => @ir/\ <ir-i8x16-extract-lane-u><ir-ident name="v"/><ir-ident name="lane"/></ir-i8x16-extract-lane-u> \/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\ <ir-i8x16-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i8x16-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-i8x16-add><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-i8x16-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-sub> \/
+    fn &:neg |a| & => @ir/\ <ir-i8x16-neg><ir-ident name="a"/></ir-i8x16-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+    fn shl(v: &, n: I32) & => @ir/\ <ir-i8x16-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shl> \/
+    fn shr(v: &, n: I32) & => @ir/\ <ir-i8x16-shr-u><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shr-u> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-i8x16-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-i8x16-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-i8x16-lt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-lt-u> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-i8x16-le-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-le-u> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-i8x16-gt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-gt-u> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-i8x16-ge-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ge-u> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-i8x16-min-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-min-u> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-i8x16-max-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-max-u> \/
+    fn popcnt(v: &) & => @ir/\ <ir-i8x16-popcnt><ir-ident name="v"/></ir-i8x16-popcnt> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i8x16-bitmask><ir-ident name="m"/></ir-i8x16-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i8x16-all-true><ir-ident name="m"/></ir-i8x16-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 15: 16 constants, each 0 to 31.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I16x8, b: I16x8) & => @ir/\ <ir-i8x16-narrow-i16x8-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-narrow-i16x8-u> \/
+}
+
+mod I16x8 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: I32) & => @ir/\ <ir-i16x8-splat><ir-ident name="x"/></ir-i16x8-splat> \/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32) & => @ir/\ <ir-lanes lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) I32 => @ir/\ <ir-i16x8-extract-lane-s><ir-ident name="v"/><ir-ident name="lane"/></ir-i16x8-extract-lane-s> \/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\ <ir-i16x8-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i16x8-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-i16x8-add><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-i16x8-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-sub> \/
+    fn &:mul |a, b| & => @ir/\ <ir-i16x8-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-mul> \/
+    fn &:neg |a| & => @ir/\ <ir-i16x8-neg><ir-ident name="a"/></ir-i16x8-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+    fn shl(v: &, n: I32) & => @ir/\ <ir-i16x8-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shl> \/
+    fn shr(v: &, n: I32) & => @ir/\ <ir-i16x8-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shr-s> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-i16x8-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-i16x8-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-i16x8-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-lt-s> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-i16x8-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-le-s> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-i16x8-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-gt-s> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-i16x8-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ge-s> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-i16x8-min-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-min-s> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-i16x8-max-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-max-s> \/
+    fn abs(v: &) & => @ir/\ <ir-i16x8-abs><ir-ident name="v"/></ir-i16x8-abs> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i16x8-bitmask><ir-ident name="m"/></ir-i16x8-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i16x8-all-true><ir-ident name="m"/></ir-i16x8-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 7: 8 constants, each 0 to 15.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I32x4, b: I32x4) & => @ir/\ <ir-i16x8-narrow-i32x4-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-narrow-i32x4-s> \/
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: I8x16) & => @ir/\ <ir-i16x8-extend-low-i8x16-s><ir-ident name="v"/></ir-i16x8-extend-low-i8x16-s> \/
+    fn extend_high(v: I8x16) & => @ir/\ <ir-i16x8-extend-high-i8x16-s><ir-ident name="v"/></ir-i16x8-extend-high-i8x16-s> \/
+}
+
+mod U16x8 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: I32) & => @ir/\ <ir-i16x8-splat><ir-ident name="x"/></ir-i16x8-splat> \/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32) & => @ir/\ <ir-lanes lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) I32 => @ir/\ <ir-i16x8-extract-lane-u><ir-ident name="v"/><ir-ident name="lane"/></ir-i16x8-extract-lane-u> \/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\ <ir-i16x8-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i16x8-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-i16x8-add><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-i16x8-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-sub> \/
+    fn &:mul |a, b| & => @ir/\ <ir-i16x8-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-mul> \/
+    fn &:neg |a| & => @ir/\ <ir-i16x8-neg><ir-ident name="a"/></ir-i16x8-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+    fn shl(v: &, n: I32) & => @ir/\ <ir-i16x8-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shl> \/
+    fn shr(v: &, n: I32) & => @ir/\ <ir-i16x8-shr-u><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shr-u> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-i16x8-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-i16x8-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-i16x8-lt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-lt-u> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-i16x8-le-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-le-u> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-i16x8-gt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-gt-u> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-i16x8-ge-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ge-u> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-i16x8-min-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-min-u> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-i16x8-max-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-max-u> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i16x8-bitmask><ir-ident name="m"/></ir-i16x8-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i16x8-all-true><ir-ident name="m"/></ir-i16x8-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 7: 8 constants, each 0 to 15.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I32x4, b: I32x4) & => @ir/\ <ir-i16x8-narrow-i32x4-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-narrow-i32x4-u> \/
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: U8x16) & => @ir/\ <ir-i16x8-extend-low-i8x16-u><ir-ident name="v"/></ir-i16x8-extend-low-i8x16-u> \/
+    fn extend_high(v: U8x16) & => @ir/\ <ir-i16x8-extend-high-i8x16-u><ir-ident name="v"/></ir-i16x8-extend-high-i8x16-u> \/
+}
+
+mod I32x4 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: I32) & => @ir/\ <ir-i32x4-splat><ir-ident name="x"/></ir-i32x4-splat> \/
+    fn of(a: I32, b: I32, c: I32, d: I32) & => @ir/\ <ir-lanes lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) I32 => @ir/\ <ir-i32x4-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-i32x4-extract-lane> \/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\ <ir-i32x4-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i32x4-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-i32x4-add><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-i32x4-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-sub> \/
+    fn &:mul |a, b| & => @ir/\ <ir-i32x4-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-mul> \/
+    fn &:neg |a| & => @ir/\ <ir-i32x4-neg><ir-ident name="a"/></ir-i32x4-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+    fn shl(v: &, n: I32) & => @ir/\ <ir-i32x4-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shl> \/
+    fn shr(v: &, n: I32) & => @ir/\ <ir-i32x4-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shr-s> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-i32x4-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-i32x4-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-i32x4-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-lt-s> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-i32x4-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-le-s> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-i32x4-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-gt-s> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-i32x4-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ge-s> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-i32x4-min-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-min-s> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-i32x4-max-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-max-s> \/
+    fn abs(v: &) & => @ir/\ <ir-i32x4-abs><ir-ident name="v"/></ir-i32x4-abs> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i32x4-bitmask><ir-ident name="m"/></ir-i32x4-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i32x4-all-true><ir-ident name="m"/></ir-i32x4-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 3: 4 constants, each 0 to 7.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: I16x8) & => @ir/\ <ir-i32x4-extend-low-i16x8-s><ir-ident name="v"/></ir-i32x4-extend-low-i16x8-s> \/
+    fn extend_high(v: I16x8) & => @ir/\ <ir-i32x4-extend-high-i16x8-s><ir-ident name="v"/></ir-i32x4-extend-high-i16x8-s> \/
+}
+
+mod U32x4 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: U32) & => @ir/\ <ir-i32x4-splat><ir-ident name="x"/></ir-i32x4-splat> \/
+    fn of(a: U32, b: U32, c: U32, d: U32) & => @ir/\ <ir-lanes lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) U32 => @ir/\ <ir-i32x4-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-i32x4-extract-lane> \/
+    fn &.replace |v| (lane: I32, x: U32) & => @ir/\ <ir-i32x4-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i32x4-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-i32x4-add><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-i32x4-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-sub> \/
+    fn &:mul |a, b| & => @ir/\ <ir-i32x4-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-mul> \/
+    fn &:neg |a| & => @ir/\ <ir-i32x4-neg><ir-ident name="a"/></ir-i32x4-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+    fn shl(v: &, n: I32) & => @ir/\ <ir-i32x4-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shl> \/
+    fn shr(v: &, n: I32) & => @ir/\ <ir-i32x4-shr-u><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shr-u> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-i32x4-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-i32x4-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-i32x4-lt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-lt-u> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-i32x4-le-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-le-u> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-i32x4-gt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-gt-u> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-i32x4-ge-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ge-u> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-i32x4-min-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-min-u> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-i32x4-max-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-max-u> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i32x4-bitmask><ir-ident name="m"/></ir-i32x4-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i32x4-all-true><ir-ident name="m"/></ir-i32x4-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 3: 4 constants, each 0 to 7.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: U16x8) & => @ir/\ <ir-i32x4-extend-low-i16x8-u><ir-ident name="v"/></ir-i32x4-extend-low-i16x8-u> \/
+    fn extend_high(v: U16x8) & => @ir/\ <ir-i32x4-extend-high-i16x8-u><ir-ident name="v"/></ir-i32x4-extend-high-i16x8-u> \/
+}
+
+mod I64x2 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: I64) & => @ir/\ <ir-i64x2-splat><ir-ident name="x"/></ir-i64x2-splat> \/
+    fn of(a: I64, b: I64) & => @ir/\ <ir-lanes lanes="2"><ir-ident name="a"/><ir-ident name="b"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) I64 => @ir/\ <ir-i64x2-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-i64x2-extract-lane> \/
+    fn &.replace |v| (lane: I32, x: I64) & => @ir/\ <ir-i64x2-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i64x2-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-i64x2-add><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-i64x2-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-sub> \/
+    fn &:mul |a, b| & => @ir/\ <ir-i64x2-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-mul> \/
+    fn &:neg |a| & => @ir/\ <ir-i64x2-neg><ir-ident name="a"/></ir-i64x2-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+    fn shl(v: &, n: I32) & => @ir/\ <ir-i64x2-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i64x2-shl> \/
+    fn shr(v: &, n: I32) & => @ir/\ <ir-i64x2-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i64x2-shr-s> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-i64x2-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-i64x2-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-i64x2-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-lt-s> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-i64x2-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-le-s> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-i64x2-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-gt-s> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-i64x2-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-ge-s> \/
+    fn abs(v: &) & => @ir/\ <ir-i64x2-abs><ir-ident name="v"/></ir-i64x2-abs> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i64x2-bitmask><ir-ident name="m"/></ir-i64x2-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i64x2-all-true><ir-ident name="m"/></ir-i64x2-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 1: 2 constants, each 0 to 3.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="2"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: I32x4) & => @ir/\ <ir-i64x2-extend-low-i32x4-s><ir-ident name="v"/></ir-i64x2-extend-low-i32x4-s> \/
+    fn extend_high(v: I32x4) & => @ir/\ <ir-i64x2-extend-high-i32x4-s><ir-ident name="v"/></ir-i64x2-extend-high-i32x4-s> \/
+}
+
+mod F32x4 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: F32) & => @ir/\ <ir-f32x4-splat><ir-ident name="x"/></ir-f32x4-splat> \/
+    fn of(a: F32, b: F32, c: F32, d: F32) & => @ir/\ <ir-lanes lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) F32 => @ir/\ <ir-f32x4-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-f32x4-extract-lane> \/
+    fn &.replace |v| (lane: I32, x: F32) & => @ir/\ <ir-f32x4-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-f32x4-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-f32x4-add><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-f32x4-sub><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-sub> \/
+    fn &:mul |a, b| & => @ir/\ <ir-f32x4-mul><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-mul> \/
+    fn &:div |a, b| & => @ir/\ <ir-f32x4-div><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-div> \/
+    fn &:neg |a| & => @ir/\ <ir-f32x4-neg><ir-ident name="a"/></ir-f32x4-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-f32x4-eq><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-f32x4-ne><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-f32x4-lt><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-lt> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-f32x4-le><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-le> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-f32x4-gt><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-gt> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-f32x4-ge><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-ge> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-f32x4-min><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-min> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-f32x4-max><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-max> \/
+    // pmin/pmax: b < a ? b : a and a < b ? b : a, one instruction each (min/max propagate NaN).
+    fn pmin(a: &, b: &) & => @ir/\ <ir-f32x4-pmin><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-pmin> \/
+    fn pmax(a: &, b: &) & => @ir/\ <ir-f32x4-pmax><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-pmax> \/
+    fn sqrt(v: &) & => @ir/\ <ir-f32x4-sqrt><ir-ident name="v"/></ir-f32x4-sqrt> \/
+    fn abs(v: &) & => @ir/\ <ir-f32x4-abs><ir-ident name="v"/></ir-f32x4-abs> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i32x4-bitmask><ir-ident name="m"/></ir-i32x4-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i32x4-all-true><ir-ident name="m"/></ir-i32x4-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 3: 4 constants, each 0 to 7.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+}
+
+mod F64x2 {
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-v128"/> \/
+
+    fn splat(x: F64) & => @ir/\ <ir-f64x2-splat><ir-ident name="x"/></ir-f64x2-splat> \/
+    fn of(a: F64, b: F64) & => @ir/\ <ir-lanes lanes="2"><ir-ident name="a"/><ir-ident name="b"/></ir-lanes> \/
+    fn &.extract |v| (lane: I32) F64 => @ir/\ <ir-f64x2-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-f64x2-extract-lane> \/
+    fn &.replace |v| (lane: I32, x: F64) & => @ir/\ <ir-f64x2-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-f64x2-replace-lane> \/
+    fn &.bits |v| () V128 => @ir/\ <ir-ident name="v"/> \/
+    fn from_bits(v: V128) & => @ir/\ <ir-ident name="v"/> \/
+
+    fn &:add |a, b| & => @ir/\ <ir-f64x2-add><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-add> \/
+    fn &:sub |a, b| & => @ir/\ <ir-f64x2-sub><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-sub> \/
+    fn &:mul |a, b| & => @ir/\ <ir-f64x2-mul><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-mul> \/
+    fn &:div |a, b| & => @ir/\ <ir-f64x2-div><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-div> \/
+    fn &:neg |a| & => @ir/\ <ir-f64x2-neg><ir-ident name="a"/></ir-f64x2-neg> \/
+    fn &:band |a, b| & => @ir/\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \/
+    fn &:bor |a, b| & => @ir/\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \/
+    fn &:bxor |a, b| & => @ir/\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \/
+    fn &:bnot |a| & => @ir/\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \/
+
+    fn eq(a: &, b: &) M128 => @ir/\ <ir-f64x2-eq><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-eq> \/
+    fn ne(a: &, b: &) M128 => @ir/\ <ir-f64x2-ne><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-ne> \/
+    fn lt(a: &, b: &) M128 => @ir/\ <ir-f64x2-lt><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-lt> \/
+    fn le(a: &, b: &) M128 => @ir/\ <ir-f64x2-le><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-le> \/
+    fn gt(a: &, b: &) M128 => @ir/\ <ir-f64x2-gt><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-gt> \/
+    fn ge(a: &, b: &) M128 => @ir/\ <ir-f64x2-ge><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-ge> \/
+    fn min(a: &, b: &) & => @ir/\ <ir-f64x2-min><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-min> \/
+    fn max(a: &, b: &) & => @ir/\ <ir-f64x2-max><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-max> \/
+    // pmin/pmax: b < a ? b : a and a < b ? b : a, one instruction each (min/max propagate NaN).
+    fn pmin(a: &, b: &) & => @ir/\ <ir-f64x2-pmin><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-pmin> \/
+    fn pmax(a: &, b: &) & => @ir/\ <ir-f64x2-pmax><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-pmax> \/
+    fn sqrt(v: &) & => @ir/\ <ir-f64x2-sqrt><ir-ident name="v"/></ir-f64x2-sqrt> \/
+    fn abs(v: &) & => @ir/\ <ir-f64x2-abs><ir-ident name="v"/></ir-f64x2-abs> \/
+    fn bitmask(m: M128) I32 => @ir/\ <ir-i64x2-bitmask><ir-ident name="m"/></ir-i64x2-bitmask> \/
+    fn all_true(m: M128) Bool => @ir/\ <ir-i64x2-all-true><ir-ident name="m"/></ir-i64x2-all-true> \/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \/
+    // Lane k is lane lanes[k] of a, or of b past 1: 2 constants, each 0 to 3.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\ <ir-shuffle lanes="2"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \/
+}

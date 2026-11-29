@@ -672,7 +672,11 @@ fn w_node(op: Op, vt: I32, a: I32, b: I32, mark: I32) I32 {
     if count > 0 {
         let end_ = first + count
         if end_ > w_kids.len() { reserve_kids(end_) }
-        for (0 ..< count) |i| { w_kids[first + i] = w_stack[mark + i] }
+        // (From n - count, which is mark: V8 before 14.8.125 on arm64 reads a
+        // parameter's whole register as an index, and a caller may leave its
+        // upper half set; the first copy, i = 0, crashed. V8 bug 496301615.)
+        let from = n - count
+        for (0 ..< count) |i| { w_kids[first + i] = w_stack[from + i] }
         w_kids_top = end_
     }
     if mark > n { w_resize_stack(mark) } else { w_stack_top = mark }
@@ -2397,7 +2401,12 @@ fn emit_own(node: I32) Void {
         Op.I64Const => { op1(66); leb_s64(true, a, b) },
         Op.F32Const => { op1(67); put_u32le(true, a) },
         Op.F64Const => { op1(68); put_u32le(true, a); put_u32le(true, b) },
-        Op.Plain => { if a < 256 { op1(a) } else { op1(a >> 8); leb_u(true, a & 255) } },
+        Op.Plain => {
+            if a < 256 { op1(a) } else { op1(a >> 8); leb_u(true, a & 255) }
+            // A vector lane, or a shuffle's sixteen bytes (in w_aux), in b past its flags.
+            if a >= 64789 and a <= 64802 { op1(b >> 8) }
+            else if a == 64781 { for (0 ..< 4) |i| { put_u32le(true, w_aux[(b >> 8) + i]) } }
+        },
         Op.Load => { memory_access(a, b) },
         Op.Store => { memory_access(a, b) },
         Op.MemoryCopy => { op1(252); leb_u(true, 10); leb_u(true, memory_index[a]); leb_u(true, memory_index[b]) },
@@ -2463,8 +2472,9 @@ fn emit_casts(node: I32) Void {
 /// A load or store (opcode `code`) of memory m, and its memarg: the
 /// alignment (with bit 6 set when a memory index follows), the memory, offset 0.
 fn memory_access(m: I32, code: I32) Void {
-    op1(code)
-    let align = natural_align(code)
+    // (A v128 load or store says its mem's alignment, in bits 16 up.)
+    if code < 256 { op1(code) } else { op1(253); leb_u(true, code & 255) }
+    let align = if code >= 65536 { code >> 16 } else { natural_align(code) }
     let mi = memory_index[m]
     if mi == 0 { leb_u(true, align) } else { leb_u(true, align | 64); leb_u(true, mi) }
     leb_u(true, 0)
@@ -2472,6 +2482,9 @@ fn memory_access(m: I32, code: I32) Void {
 
 /// The natural alignment (log2 of the access size) of a load or store opcode.
 fn natural_align(opcode: I32) I32 {
+    // v128.load8_splat to load64_splat; v128.load and store (0: a mem's
+    // elements are aligned to their size, not to 16).
+    if opcode >= 64768 { return if opcode >= 64775 and opcode <= 64778 { opcode - 64775 } else { 0 } }
     // i32.load 40, i64.load 41, f32.load 42, f64.load 43, then the narrow
     // loads (8: 44 45 48 49 52 53; 16: 46 47 50 51 54 55; 32: 52 53 in i64),
     // stores 54..62.

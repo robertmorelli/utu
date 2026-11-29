@@ -516,6 +516,7 @@ fn check_promote(node: I32, expect: I32, cx: Cx) I32 {
     if is_dynamic(et) { et = dynamic_nullable(et) }
     if not ty_is(et, Ty.Nullable) {
         report2(Diag.NotNullable, e, -1, et, -1)
+        if is_result_type(et) { result_not_null_note() }
         return error_since(m)
     }
     let inner = ty_a[et]
@@ -570,6 +571,7 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
     if is_dynamic(at) { at = dynamic_nullable(at) }
     if not ty_is(at, Ty.Nullable) {
         report2(Diag.NotNullable, a, -1, at, -1)
+        if is_result_type(at) { result_not_null_note() }
         return error_since(m)
     }
     let t = ty_a[at]
@@ -749,6 +751,9 @@ fn check_try(node: I32, expected: I32, cx: Cx) I32 {
 //! `_error`, its fields 0, 1, and 2.
 
 /// Whether `t` is std's `Result[T, E]`.
+/// `r orelse d` or `promote r` of a Result: how a Result is read.
+fn result_not_null_note() Void => diag_note("A Result is not null: read it with try, .value(), .value_or(d) or .is_ok()")
+
 fn is_result_type(t: I32) Bool {
     let decl = if t >= 0 { ty_decl(t) } else { -1 }
     // (A struct of no module is not one.)

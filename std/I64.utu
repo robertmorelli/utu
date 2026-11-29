@@ -28,6 +28,10 @@ mod I64 {
     fn abs(v: &) & { return if v < 0 { -v } else { v } }
     fn &:neg  |a| & => @ir/\ <ir-i64-sub><ir-lit kind="int" type-name="I64" value="0"/><ir-ident name="a"/></ir-i64-sub> \/;
     fn &:bnot |a| & => @ir/\ <ir-i64-xor><ir-ident name="a"/><ir-lit kind="int" type-name="I64" value="-1"/></ir-i64-xor> \/;
+    // Leading zeros, trailing zeros, and one bits: each as a I64.
+    fn clz(x: &) & => @ir/\ <ir-i64-clz><ir-ident name="x"/></ir-i64-clz> \/;
+    fn ctz(x: &) & => @ir/\ <ir-i64-ctz><ir-ident name="x"/></ir-i64-ctz> \/;
+    fn popcnt(x: &) & => @ir/\ <ir-i64-popcnt><ir-ident name="x"/></ir-i64-popcnt> \/;
 
     // Conversions are one wasm instruction each. Float → int saturates (NaN → 0), like Rust `as`.
     fn &.i32 |self| () I32 => @ir/\ <ir-i32-wrap><ir-ident name="self"/></ir-i32-wrap> \/;

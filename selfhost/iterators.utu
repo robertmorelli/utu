@@ -476,6 +476,7 @@ fn check_iterator(node: I32, expect: I32, cx: Cx) I32 {
     let before = diag_kind.len()
     if not is_terminal(end_op) {
         report(Diag.IteratorUnfinished, node, end_op)
+        diag_note("End it: … each |x| { … }, … collect(T), or … fold (z) |acc, x| { … }")
         t = error_value()
     } else if end_op == Kw.Bisect.i32() {
         t = check_bisect(node, input, n, cx)
@@ -1128,6 +1129,14 @@ fn check_chain(p: Pipe, k: I32, value: I32, vt: I32, cx: Cx) Void {
 /// its type, or -1 when it is not an array (reported).
 fn other_array(p: Pipe, k: I32, expect: I32, cx: Cx) I32 {
     let param = stage_param(stage_node(p, k))
+    let bare = param
+    while (is_kind(bare, Node.Paren_expr)) { bare = first_child(bare) }
+    if is_kind(bare, Node.Range_expr) {
+        report2(Diag.IteratorSource, param, stage_op(p, k), -1, 8)
+        w_leaf(Op.Unreachable, vt_unreachable, 0, 0)
+        p.result_type = ty_error()
+        return -1
+    }
     let ot = type_only(param, expect, cx)
     if not is_array_type(ot) {
         if not ty_is(ot, Ty.Error) {

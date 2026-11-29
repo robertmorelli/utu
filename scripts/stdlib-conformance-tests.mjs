@@ -140,13 +140,11 @@ function integerCases({ type, signed, bigint, div, rem, shr, ushr }) {
     ['neg', unary(type, '5', '-a'), neg],
     ['bnot', unary(type, '0', '~a'), bnot],
   ];
-  if (type === 'I32') {
-    cases.push(
-      ['clz', callUnary(type, 'clz', '16'), 27],
-      ['ctz', callUnary(type, 'ctz', '16'), 4],
-      ['popcnt', callUnary(type, 'popcnt', '0xF0F0'), 8],
-    );
-  }
+  cases.push(
+    ['clz', callUnary(type, 'clz', '16'), word(bigint ? 59 : 27)],
+    ['ctz', callUnary(type, 'ctz', '16'), word(4)],
+    ['popcnt', callUnary(type, 'popcnt', '0xF0F0'), word(8)],
+  );
   return typedCases(type, type, cases, null, type);
 }
 

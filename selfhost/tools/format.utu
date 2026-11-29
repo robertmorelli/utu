@@ -35,7 +35,8 @@ fn fu_parse(source: Str) I32 {
 
 //! == The tree's shape
 //!
-//! Two parses are compared by their nodes' kinds and every token's text. A
+//! Two parses are compared by their nodes' kinds and every token's text but
+//! `;` (a line break, which the nodes say). A
 //! function's body `{ return e }` is its `=> e`; a `@wutu` literal is checked
 //! by format_wutu_source; a `wn` or `html` body (one token) by its Wutu tree
 //! and its text but whitespace and `;`.
@@ -58,6 +59,8 @@ fn returned_expr(n: I32, parent: I32) I32 {
 }
 
 fn shape_token(t: I32, comment: Bool) Void {
+    // (A `;` is a line break, which the tree's nodes say: one dropped changes nothing.)
+    if tok_kind[t] == Tok.Semi.i32() { return }
     let end = if comment { trimmed_end(tok_start[t], tok_end[t]) } else { tok_end[t] }
     for (tok_start[t] ..< end) |b| { fu_shape.push(src[b]) }
     fu_shape.push(-1)
@@ -410,7 +413,13 @@ fn layout_utu(source: Str) Str {
                 lu_flush()
             }
         } else if c == 59 and lu_parens == 0 {
-            lu_line = lu_line.trim_end() + ";"
+            // A `;` between two statements on a line becomes the line break
+            // (no `;` at a line's end); one already at its end, or before a
+            // `}`, stays.
+            let k = i
+            while (k < n and (source.get(k) == 32 or source.get(k) == 9)) { k += 1 }
+            let ends_line = k >= n or source.get(k) == 10 or source.get(k) == 13 or source.get(k) == 125 or text_at(source, k, "//")
+            if ends_line { lu_line = lu_line.trim_end() + ";" } else { lu_line = lu_line.trim_end() }
             i = lu_trailer(i)
             lu_flush()
         } else if c == 44 and lu_braces.len() > 0 and lu_braces[lu_braces.len() - 1] == lu_parens and not in_captures(lu_line) and not between_patterns(lu_line, source, i) {

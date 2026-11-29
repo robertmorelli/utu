@@ -272,6 +272,7 @@ enum(U8) Diag:
     | InvalidDirective    // a: @DirectiveRule broken (word: the directive's name; b: #cache's argument)
     | InvalidCache        // a: @CacheRule broken (word: the function's name; b: the type, for a type's rule)
     | GpuError            // GPU (`gp` / `pipeline`) compile-time error; word holds the message
+    | LaneConstant        // a vector lane not a constant in range (a: the last lane), or a shuffle's lanes (b: how many, c: 1)
 
 /// A diagnostic: its kind, the node it is about, a word, and up to three
 /// more arguments (types, counts, declarations) its message is made from
@@ -2655,7 +2656,8 @@ fn walk_owner_name(node: I32) I32 {
     let decl = lookup(word)
     if ambiguous(decl, node) { return -1 }
     if decl < 0 or not is_type_decl(decl) {
-        if not builtin_type(word) { report_unknown(Diag.UnknownType, node, word, Seek.Type) }
+        // (`U8(x)`, `U8.f`: a storage type is no value's, and has no functions.)
+        if builtin_type(word) { report(Diag.StorageType, node, word) } else { report_unknown(Diag.UnknownType, node, word, Seek.Type) }
         return -1
     }
     if decl_is(decl, Decl.Alias) {
@@ -2706,6 +2708,8 @@ enum(U8) Rst:
     | Browser
     | WnAndHtmlBuildOnStd
     | UsingBrowserFromStdBrowser
+    | UsingSimd
+    | SimdWords
     | ImportStdBrowser
     | BrowserHTMLElement
     | BrowserDocumentFragment
@@ -2739,6 +2743,8 @@ fn rss_src(t: Rst) Str {
         Rst.Browser => "Browser",
         Rst.WnAndHtmlBuildOnStd => "wn and html { } build on std:Browser, which the file does not import",
         Rst.UsingBrowserFromStdBrowser => "using Browser from std:Browser\n\n",
+        Rst.UsingSimd => "using I8x16 from std:Simd\nusing U8x16 from std:Simd\nusing I16x8 from std:Simd\nusing U16x8 from std:Simd\nusing I32x4 from std:Simd\nusing U32x4 from std:Simd\nusing I64x2 from std:Simd\nusing F32x4 from std:Simd\nusing F64x2 from std:Simd\n\n",
+        Rst.SimdWords => "I8x16 U8x16 I16x8 U16x8 I32x4 U32x4 I64x2 F32x4 F64x2 load_v128 store_v128 load_splat",
         Rst.ImportStdBrowser => "import std:Browser",
         Rst.BrowserHTMLElement => "Browser.HTMLElement",
         Rst.BrowserDocumentFragment => "Browser.DocumentFragment",

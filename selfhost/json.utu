@@ -409,7 +409,13 @@ fn fields_holder_of(node: I32) I32 => if is_kind(node, Node.Variant) { variant_f
 
 fn field_name(field: I32) Str => word_text(word_of(first_child(field)))
 
-fn field_type_text(field: I32) Str => without_spaces(node_text(next_sibling(first_child(field))))
+/// A field's type as written; a `?F64` one (no type: reported at the field)
+/// reads as F64, so the field's mistake is the one reported.
+fn field_type_text(field: I32) Str {
+    let t = without_spaces(node_text(next_sibling(first_child(field))))
+    let inner = t.slice(1, t.len())
+    return if t.len() > 1 and t.get(0) == 63 and is_json_scalar(inner) and inner != "Str" { inner } else { t }
+}
 
 /// The element type of `Array[T]`, or `T` of `?T`.
 fn inner_type(type: Str) Str {

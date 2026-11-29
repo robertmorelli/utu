@@ -46,7 +46,11 @@ export async function formatCommand(files, { check }) {
     }
     if (source === formatted) continue;
     if (check) {
-      console.error(`${name}: needs formatting`);
+      // Where it first differs, and how that line is written: enough to see the rule.
+      const was = source.split('\n'), now = formatted.split('\n');
+      let k = 0;
+      while (k < was.length && was[k] === now[k]) k++;
+      console.error(`${name}:${k + 1}: needs formatting\n  - ${(was[k] ?? '').trim()}\n  + ${(now[k] ?? '').trim()}`);
       process.exitCode = 1;
     } else {
       await fs.writeFile(name, formatted);
