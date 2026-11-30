@@ -1,0 +1,7 @@
+// What: a pipeline stage with no capture starting its own line, read as a call.
+// Expect: Unknown function take, with a note that a stage on its own line needs its capture.
+main {
+    let xs = [1, 2, 9]
+    let t = xs map |x| { x * 2 } collect(I32)
+    take(3) sum
+}

@@ -1,0 +1,6 @@
+// What: a range starting a pipeline without its parentheses.
+// Expect: A range is written in parentheses: (0 ..< n), then a pipeline's stages
+main {
+    let n = 4
+    let all = 0 ..< n map |i| { i * 2 } collect(I32)
+}

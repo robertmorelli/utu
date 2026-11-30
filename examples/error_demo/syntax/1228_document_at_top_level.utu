@@ -1,0 +1,15 @@
+// What: a page's @document CSS written at the file's top level.
+// Expect: @document goes inside html { @document { … } head { … } body { … } }, or in a wn sheet()
+@document {
+    p {
+        color: red
+    }
+}
+
+html {
+    body {
+        p {
+            "x"
+        }
+    }
+}

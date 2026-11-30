@@ -35,6 +35,8 @@ mod I32 {
     fn popcnt(x: &) & => @ir/\ <ir-i32-popcnt><ir-ident name="x"/></ir-i32-popcnt> \/;
 
     // Conversions are one wasm instruction each. Float → int saturates (NaN → 0), like Rust `as`.
+    // Itself: so `x.i32()` reads one way for every number type (a generic body).
+    fn &.i32 |self| () & => @ir/\ <ir-ident name="self"/> \/;
     fn &.i64 |self| () I64 => @ir/\ <ir-i64-extend-s><ir-ident name="self"/></ir-i64-extend-s> \/;
     fn &.u64 |self| () U64 => @ir/\ <ir-u64-extend-s><ir-ident name="self"/></ir-u64-extend-s> \/;
     fn &.u32 |self| () U32 => @ir/\ <ir-u32-or><ir-ident name="self"/><ir-lit kind="int" type-name="U32" value="0"/></ir-u32-or> \/;

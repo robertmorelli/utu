@@ -1,0 +1,8 @@
+// What: a ?Found printed (unwrapped with orelse) without its .value.
+// Expect: No method Found[I32].str, with a note to read .value.
+using console from std:console
+
+main {
+    let xs = [1, 2, 9]
+    console.log(xs first_where(I32) |x| { x > 5 } orelse fatal)
+}

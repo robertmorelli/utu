@@ -1,5 +1,9 @@
 // A branch of an if/else expression holding one expression: `{ value; }`.
 const IF_VALUE_BRANCH = /(?<=\b(?:if\b[^{};]*|else\s*))\{[^{};]*;?\s*\}/g;
+// A struct literal, `Column { label: "Name", numeric: false }`: one value, no block.
+const STRUCT_LITERAL = /\b[A-Z]\w*(?:\[[^\]{}]*\])?\s*\{[^{};]*\}/g;
+// A pipeline stage's body, `map |x| { x * 2 }`: part of one expression.
+const STAGE_BODY = /\|[^|{}]*\|\s*\{[^{};]*\}/g;
 
 // Author-facing source checks. Never inspect generated Wutu/iterator expansions.
 export function compressedSourceWarnings(source, file) {
@@ -52,7 +56,8 @@ export function compressedSourceWarnings(source, file) {
     }
     // An if/else used as a value (`if c { a; } else { b; }`) is one expression,
     // so its single-expression branches do not count as packed statements.
-    const boundaries = () => (code.replace(IF_VALUE_BRANCH, ' ').match(/[{};]/g) ?? []).length;
+    // A struct literal is one value too.
+    const boundaries = () => (code.replace(STRUCT_LITERAL, ' ').replace(STAGE_BODY, ' ').replace(IF_VALUE_BRANCH, ' ').match(/[{};]/g) ?? []).length;
     if (long && code.trim().length > 100 && boundaries() >= 5) {
       const col = line.search(/\S/) + 1;
       warnings.push({

@@ -1,0 +1,5 @@
+// What: a float written with an exponent and no point.
+// Expect: A float has its point: 1.0e3
+main {
+    let x = 1e3
+}

@@ -25,6 +25,8 @@ mod F64 {
     fn max(a: &, b: &) & => @ir/\ <ir-f64-max><ir-ident name="a"/><ir-ident name="b"/></ir-f64-max> \/;
 
     // Conversions are one wasm instruction each. Float → int saturates (NaN → 0), like Rust `as`.
+    // Itself: so `x.f64()` reads one way for every number type (a generic body).
+    fn &.f64 |self| () & => @ir/\ <ir-ident name="self"/> \/;
     fn &.f32 |self| () F32 => @ir/\ <ir-f32-demote><ir-ident name="self"/></ir-f32-demote> \/;
     fn &.i32 |self| () I32 => @ir/\ <ir-i32-trunc-s-sat-f64><ir-ident name="self"/></ir-i32-trunc-s-sat-f64> \/;
     fn &.u32 |self| () U32 => @ir/\ <ir-u32-trunc-u-sat-f64><ir-ident name="self"/></ir-u32-trunc-u-sat-f64> \/;

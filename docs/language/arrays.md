@@ -36,4 +36,4 @@ never pay for it.
 A native literal lowers to one `array.new_fixed` instruction. A declaration
 slot lowers to one generated import that builds the JS array.
 
-`.{a, b}` is reserved for tuples, which are not supported yet.
+`.{a, b}` is a tuple (spec.md, Multiple results): a function's several results, read by `let .{x, y} = …`; it is no array (no `t[0]`).

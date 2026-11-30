@@ -1,0 +1,10 @@
+// What: a mod written inside another mod.
+// Expect: Unexpected 'mod': a mod goes at the top level of a file
+mod outer {
+    mod Inner[T] {
+        fn id(x: T) T => x
+    }
+}
+
+main {
+}

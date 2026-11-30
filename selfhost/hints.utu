@@ -281,6 +281,17 @@ fn report_unknown(kind: Diag, node: I32, word: I32, seek: Seek) Void {
         diag_note(if m == t { line } else { hs2(Ht.TheModuleIs, line, m) })
         return
     }
+    // `box.showModal()` in a for's handler, `dialog as box` after the for: the loop's body is built where
+    // it is, before box is made (its name, renamed, is the one said).
+    if t.starts_with("__wutu_") and t.index_of("_node", 0) > 0 {
+        diag_note("An element named with `as` is used here before it is made: name it before the for that uses it (a for's body is built where it stands)")
+        return
+    }
+    // `take(3) sum` on its own line: a stage goes on with the pipeline above only after its capture.
+    if seek == Seek.Value and iterator_form(word) >= 0 {
+        diag_note(`${t} is a pipeline stage: one on its own line goes on with the pipeline above only when it has a capture (map |x| …); put it at the end of the line before`)
+        return
+    }
     // `select(…)` for `F32x4.select(…)`: a module's function, named with it.
     if seek == Seek.Value {
         let owners = module_fns_named(word)
@@ -343,6 +354,11 @@ fn suggest_member(owner: I32, at: I32, space: Space) Void {
 fn method_note(t: I32, word: I32) Void {
     if diag_fresh == 0 or suggested(diag_kind.len() - 1).len() > 0 { return }
     let m = word_text(word)
+    // `found.str()`, `${found}`: the element is its value.
+    if type_text(t).starts_with("Found[") {
+        diag_note("A Found holds what was found: read it with .value")
+        return
+    }
     if is_array_type(t) and (m == "push" or m == "append" or m == hs(Ht.Pop) or m == hs(Ht.Insert)) {
         diag_note(hs(Ht.AnArraySLengthIsFixed))
         return
@@ -665,6 +681,14 @@ fn parse_hint(file: I32, t: I32, wanted: I32) Void {
             parse_says(hs(Ht.ProtocolMembersBeginWithFollowedBy))
             return
         }
+    }
+    // `new.len()`: a keyword used as a name (a parameter `new: Str`), then read as itself.
+    let dot = tok_before(file, t)
+    let named = tok_before(file, dot)
+    if tok_is(dot, Tok.Dot) and tok_is(named, Tok.Word) and is_expression_keyword(intern_text(tok_text(named))) {
+        parse_says(`'${tok_text(named)}' is a keyword, so it cannot name a value: rename it`)
+        diag_focus(named, named, hs(Ht.AKeyword))
+        return
     }
     let first = line_first(file, t)
     // The line of the error.

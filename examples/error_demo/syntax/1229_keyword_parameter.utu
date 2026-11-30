@@ -1,0 +1,6 @@
+// What: a parameter named new, a keyword, used as a value.
+// Expect: 'new' is a keyword, so it cannot name a value: rename it
+fn changed(old: Str, new: Str) Bool => new.len() != old.len()
+
+main {
+}

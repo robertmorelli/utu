@@ -247,8 +247,11 @@ fn diag_message(i: I32) Str {
     if comptime_parse_site(i) >= 0 { return dgs1(Dgt.ComptimeTakesOneExpression, diag_text(i)) }
     let k = comptime_site(i)
     if k < 0 { return diag_text(i) }
-    let line = 4
+    // (Its line in the @comptime body, after the 3 the generated program puts first: the first says nothing.)
+    let line = 1
     for (comptime_text_start[k] ..< tok_start[node_first[diag_node[i]]]) |b| { if src[b] == 10 { line += 1 } }
+    line -= 3
+    if line <= 1 { return "@comptime: " + diag_text(i) }
     return dgs2(Dgt.ComptimeLine, diag_text(i), int_text(line))
 }
 
@@ -650,7 +653,7 @@ fn diag_text(i: I32) Str {
             }
         },
         // One number: the list of it.
-        Diag.MemInitializer => if a == 1 { if not is_kind(node, Node.Literal) and not is_kind(node, Node.Unary_expr) { 0 } else { 1 } } else { 2 },
+        Diag.MemInitializer => if a == 2 { 3 } else if a == 1 { if not is_kind(node, Node.Literal) and not is_kind(node, Node.Unary_expr) { 0 } else { 1 } } else { 2 },
         Diag.MemEmbed => {
             x = bytes_text(dsl_text_start(node), dsl_text_end(node))
             if b > 0 { y = storage_name(Storage(c)) }
@@ -673,6 +676,13 @@ fn diag_text(i: I32) Str {
         Diag.ParseError => {
             // `fn go(n: I32) {`: a braced function says its result.
             if a >= 1 and tok_kind[a] == Tok.LBrace.i32() and tok_kind[a - 1] == Tok.RParen.i32() and line_starts_fn(a) { 11 }
+            // `let xs = 0 ..< n map …`: a range is written in parentheses.
+            else if tok_kind[a] == Tok.DotDotLt.i32() or tok_kind[a] == Tok.DotDotDot.i32() { 15 }
+            // `1e3`: an int then a word; a float is written with its point.
+            else if a >= 1 and tok_kind[a] == Tok.Word.i32() and tok_kind[a - 1] == Tok.Int.i32() and tok_end[a - 1] == tok_start[a] and src[tok_start[a]] == 101 {
+                y = tok_text(a - 1) + ".0" + tok_text(a)
+                14
+            }
             else if c >= 0 { 0 }
             // The lexer stops at a quote or backtick it finds no end for.
             else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 34 { 1 }
@@ -694,8 +704,11 @@ fn diag_text(i: I32) Str {
                 }
                 else if b >= 0 { 6 }
                 else if tok_kind[a] == Tok.End.i32() { 7 }
+                // `@document { … }` at the top level: it is a page's, inside html or a wn.
+                else if x == "'@'" and tok_text(a + 1) == "document" { 13 }
                 // A mem is one program's memory: not a module's (made per instance) or a function's.
-                else if x == dgs(Dgt.Mem) or x == dgs(Dgt.Vec) {
+                // (A mod is too: modules do not nest.)
+                else if x == dgs(Dgt.Mem) or x == dgs(Dgt.Vec) or x == "'mod'" {
                     y = x.slice(1, 4)
                     8
                 } else { 9 }
@@ -932,7 +945,7 @@ fn diag_text_src(k: Diag) Array[Str] {
         Diag.ProtoMissing => ["{da} lacks {wc}.{w}"],
         Diag.ProtoSignature => ["{wa}[{wb}].{w} does not match the protocol", "{wa}[{wb}].{w} does not match the protocol: wants {x}"],
         Diag.MemElementRange => ["{wc} is no {x}", "{wc} does not fit {x}"],
-        Diag.MemInitializer => ["{mem} {w} takes a list, @embed, or @comptime", "{mem} {w} takes a list, @embed, or @comptime: [{node}]", "{mem} {w}: numbers only"],
+        Diag.MemInitializer => ["{mem} {w} takes a list, @embed, or @comptime", "{mem} {w} takes a list, @embed, or @comptime: [{node}]", "{mem} {w}: numbers only", "{mem} {w}: numbers only, each a variant's (the first variant is 0)"],
         Diag.MemEmbed => ["{x} is {ia} bytes, not a whole number of {ib}-byte {y}s", "@embed cannot read {x}"],
         Diag.MemView => ["view() needs using JS from std:JS"],
         Diag.MemNoMethod => ["{x} {y} has no method {w}"],
@@ -943,7 +956,7 @@ fn diag_text_src(k: Diag) Array[Str] {
         Diag.ParseError => ["{wc}", "Unclosed string", "Unclosed template string", "Not UTF-8",
             "No \\/ ends this body",
             "Expected ';', got {x} (a \\\\ line's ';' is text)", "Expected {wb}, got {x}", "Unexpected end of file",
-            "Unexpected {x}: a {y} goes at the top level of a file", "Unexpected {x}", "A global says its type: let {y}: T = …", "A braced fn says its result type: fn f(…) Void { … }", "A constant global is a let: let {y}: T = … (const is for const mem and const vec)"],
+            "Unexpected {x}: a {y} goes at the top level of a file", "Unexpected {x}", "A global says its type: let {y}: T = …", "A braced fn says its result type: fn f(…) Void { … }", "A constant global is a let: let {y}: T = … (const is for const mem and const vec)", "@document goes inside html { @document { … } head { … } body { … } }, or in a wn sheet() rendered in head", "A float has its point: {y}", "A range is written in parentheses: (0 ..< n), then a pipeline's stages"],
         Diag.Unsupported => ["Not supported yet"],
         Diag.UnknownMember => ["{wc} has no member {w}"],
         Diag.DslPlace => ["@{w} only fills a mem", "@ir body is empty or not well-formed IR", "No DSL @{w}"],
@@ -1129,7 +1142,7 @@ fn diag_label_src(k: Diag) Array[Str] {
         Diag.InvalidDirective => ["unknown", "no argument", "not a power of 2", "contradicts", "given already"],
         Diag.InvalidCache => ["not a key", "not cacheable", "returns nothing", "a generator", "@wat", "@es", "can change", "the host", "not pure", "writes its argument"],
         Diag.GpuError => ["gpu error"],
-        Diag.LaneConstant => ["not a constant lane", "not constant lanes"],
+        Diag.LaneConstant => ["not a constant lane in range", "not constant lanes in range"],
         ~> ["here"],
     }
 }

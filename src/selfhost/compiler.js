@@ -23,7 +23,7 @@ import { compressedSourceWarnings, unknownIslandWarnings } from './source-warnin
 import { abiFromJson } from '../bindings/schema.js';
 
 /** How a file joins the program. */
-export const ROLE = { entry: 0, import: 1, prelude: 2 };
+export const ROLE = { entry: 0, import: 1, prelude: 2, generated: 3 };
 
 /** What a build is for: a module's exports, its tests, @comptime values, or its benches. */
 export const TARGET = { normal: 0, test: 1, comptime: 2, bench: 3, analysis: 4 };
@@ -394,12 +394,27 @@ function addFile(utu, files, byKey, key, source, role) {
   const file = utu.file_add(bytes.length, role);
   if (key.startsWith('std:')) utu.file_mark_std?.(file);
   new Uint8Array(utu.src.buffer).set(bytes, utu.file_offset(file));
+  keepAligned(utu, files, file);
   files.push({ key, role, text, offset: utu.file_offset(file), bytes });
   byKey.set(key, file);
   files.parsing = true;
   utu.file_parse(file);
   files.parsing = false;
+  // (Parsing it may have made generated files: a Wutu file's `using Browser`.)
+  keepAligned(utu, files, utu.file_count());
   return file;
+}
+
+/**
+ * Entries up to file `n` (not including it), so `files[i]` stays the
+ * compiler's file i: one the compiler generated (a `using` it wrote) is a
+ * placeholder, of no text and role generated, that no own-file filter takes.
+ */
+function keepAligned(utu, files, n) {
+  while (files.length < n) {
+    const i = files.length;
+    files.push({ key: `<generated ${i}>`, role: ROLE.generated, text: '', offset: utu.file_offset(i), bytes: new Uint8Array(0) });
+  }
 }
 
 /** By compiler: the files of the program it is loading (see @tooDeep). */

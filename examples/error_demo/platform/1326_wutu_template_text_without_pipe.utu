@@ -1,0 +1,11 @@
+// What: a template string written as an element's text, without the | that inserts a value.
+// Expect: a template string is a value: insert it with |
+let n: I32 = 2
+
+html {
+    body {
+        p {
+            `${n} selected`
+        }
+    }
+}

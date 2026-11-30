@@ -65,7 +65,7 @@ const VIEW_COMMANDS = new Set(['display', 'display:tests', 'display:benches', 'd
 
 async function main() {
   const [command, fileArg, ...rest] = process.argv.slice(2);
-  if (!command || command === '-h' || command === '--help') usage(0);
+  if (!command || command === '-h' || command === '--help' || command === 'help') usage(0);
   // `utu build --help`: that command's options (not after `--`: the program's).
   const own = process.argv.slice(3);
   if ((own.includes('--') ? own.slice(0, own.indexOf('--')) : own).some(a => a === '-h' || a === '--help')) commandUsage(command);
@@ -89,6 +89,8 @@ async function main() {
   const [{ MODES }, { loadNodeCompiler }] = await Promise.all([import('../src/selfhost/compiler.js'), selfhost()]);
   // (Own names only: `utu constructor` is no command.)
   if (!Object.hasOwn(commands, command)) {
+    // `utu -O fast main.utu`: an option before the file, which says the command.
+    if (command.startsWith('-')) fail(`Unknown command ${command}: options go after the file (utu run FILE ${command} …)`, 'unknown-command');
     const near = closest(command, [...Object.keys(commands), 'lsp', 'grep', ...VIEW_COMMANDS]);
     fail(`Unknown command ${command}${near ? `; did you mean ${near}?` : ''}`, 'unknown-command',
       [], near && fileArg ? `utu ${near} ${[fileArg, ...rest].join(' ')}` : null);
@@ -213,7 +215,9 @@ async function buildOrExit(utu, file, options) {
     fail(`cannot read ${displayPath(error.path)}: ${FS_REASONS[error.code]}`, 'read-failed');
   });
   if (deepens && result.diagnostics.some(d => d.code === 'nested-too-deeply')) throw new TooDeep();
-  if (result.diagnostics.length) await report(utu, result, result.diagnostics);
+  // (`quiet`: a second build of one program, whose warnings the first said.)
+  const said = options.quiet ? result.diagnostics.filter(d => d.severity !== 'warning') : result.diagnostics;
+  if (said.length) await report(utu, result, said);
   if (!result.wasm) process.exit(1);
   return result;
 }
@@ -248,7 +252,8 @@ async function viewCommand(command, given) {
       if (value === undefined || value.startsWith('-')) fail(`${arg} needs a file`, 'missing-output', [], `utu graph ${files[0] ?? '<file.utu>'} ${arg} <out.html>`);
       if (out !== undefined) fail(`Two outputs: ${out}, ${value}`, 'unknown-option');
       out = value;
-    } else if (arg === '--noln' && sections.has(command)) noLines = true;
+    // (Every display takes it, as the usage says; plain display has no numbers to leave out.)
+    } else if (arg === '--noln' && command.startsWith('display')) noLines = true;
     else if (arg.startsWith('-') && arg !== '-') fail(`Unknown option ${arg}`, 'unknown-option');
     else files.push(arg);
   }
@@ -284,7 +289,8 @@ async function viewCommand(command, given) {
   if (command === 'graph') {
     const { renderGraphHtml } = await import('../src/selfhost/graphs.js');
     const target = path.resolve(out ?? `${path.basename(file, '.utu')}.graph.html`);
-    await fs.writeFile(target, renderGraphHtml(utu, built.files, file));
+    await fs.writeFile(target, renderGraphHtml(utu, built.files, file))
+      .catch(error => fail(`Cannot write ${displayPath(target)}: ${error.code === 'ENOENT' ? 'no such directory' : error.code === 'EISDIR' ? 'it is a directory' : error.message}`, 'write-failed'));
     console.error(`wrote ${target}`);
     return;
   }
@@ -350,7 +356,7 @@ function written(stream, text) {
 async function check(file, { utu }) {
   // Both builds: what the program exports, and its tests.
   await buildOrExit(utu, file, { target: 'normal' });
-  await buildOrExit(utu, file, { target: 'test' });
+  await buildOrExit(utu, file, { target: 'test', quiet: true });
   console.log('ok');
 }
 
@@ -361,13 +367,19 @@ function usesWutu(spec) {
 }
 
 function siteApp(file, { out, title, mode }) {
-  return { entry: file, out: path.resolve(out ?? 'dist/wutu'), title: title ?? path.basename(path.dirname(file)), mode };
+  return { entry: file, out: path.resolve(out ?? 'dist/wutu'), title: title ?? path.basename(path.dirname(file)), titleGiven: title, mode };
 }
 
 async function run(file, options) {
   const { utu, optimize, safe, argv, profile, interval = 0.25, out } = options;
   // Pages run in a browser with rebuild and reload as they change.
-  if (/^html[ \t]*\{/m.test(readFileSync(file, 'utf8')) || options.port !== undefined || options.title !== undefined || out !== undefined && !profile) {
+  const source = readFileSync(file, 'utf8');
+  const previewing = options.port !== undefined || options.title !== undefined || out !== undefined && !profile;
+  // (A program of no page nor Wutu has no preview: its options say a mistake, not a page.)
+  if (previewing && !/^html[ \t]*\{/m.test(source) && !/\bwn\b|@wutu|@reactive/.test(source)) {
+    fail(`--port, --title and --out preview a page; ${path.basename(file)} has none (run it without them)`, 'unknown-option');
+  }
+  if (/^html[ \t]*\{/m.test(source) || previewing) {
     return (await import('./site.mjs')).serveCommand(siteApp(file, options), { port: options.port ?? 4176 });
   }
   // Profiled, on the stack a plain run has, so --profile changes no output but at
@@ -802,6 +814,8 @@ function virtualGlue(source) {
 /** A standalone executable: bun compiles the loader, the glue, and the module. */
 async function buildExe(file, { utu, optimize, safe, out }) {
   const { wasm, spec } = await buildOrExit(utu, file, { optimize, safe });
+  // A page runs in a browser: an executable has no document to draw it on.
+  if (usesWutu(spec)) fail(`${displayPath(file)} is a page: build-exe makes a program for the terminal (use utu build for a site)`, 'not-executable');
   const { glueSource, loaderSource, moduleFunctions } = await import('../src/selfhost/loader.js');
   // The executable calls main: without one it would do nothing (utu run says so too).
   if (!moduleFunctions(wasm).includes('main')) {

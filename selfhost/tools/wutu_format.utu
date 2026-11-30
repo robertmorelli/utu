@@ -664,11 +664,13 @@ fn fb_block_lines(text: Str, at_depth: I32, code: Bool) Void {
     let i = 0
     // In CSS, where the statement starts: a line indented past its line goes on with it.
     let first = 0
+    // (A value's rows of strings, `grid-template-areas`, one deeper each: rows the line before began.)
+    let rows = false
     while (i < n) {
         let c = text.get(i)
         // Where the next character is.
         let next = i + 1
-        if not code and not is_js_space(c) and current.trim().len() == 0 { first = i }
+        if not code and not is_js_space(c) and current.trim().len() == 0 and not rows { first = i }
         if quote != 0 {
             current = current + text.slice(i, i + 1)
             if c == 92 and i + 1 < n {
@@ -725,7 +727,8 @@ fn fb_block_lines(text: Str, at_depth: I32, code: Bool) Void {
                     depth += 1
                 } else if c == 125 {
                     if nb > 0 { nb -= 1 }
-                    fb_flush(depth, current)
+                    fb_flush(if rows { depth + 1 } else { depth }, current)
+                    rows = false
                     depth -= 1
                     current = "}"
                     // (What is written right after it, `}app`, stays with it: a line break there would end it.)
@@ -734,26 +737,35 @@ fn fb_block_lines(text: Str, at_depth: I32, code: Bool) Void {
                         current = ""
                     }
                 } else if c == 59 and parens == 0 {
-                    fb_flush(depth, current)
+                    fb_flush(if rows { depth + 1 } else { depth }, current)
+                    rows = false
                     current = ""
                 } else if c == 10 and parens == 0 and current.trim().len() > 0 and ends_line(current, text, i + 1, code)
                         and (code or indent_at(text, next_token(text, i + 1)) <= indent_at(text, first)) {
-                    fb_flush(depth, current)
+                    fb_flush(if rows { depth + 1 } else { depth }, current)
+                    rows = false
+                    current = ""
+                } else if c == 10 and not code and parens == 0 and current.trim().len() > 0 and code_at(text, next_token(text, i + 1)) == 34 {
+                    // A row of strings on its own line stays one: the grid's map.
+                    fb_push(indent(if rows { depth + 1 } else { depth }) + current.trim())
+                    rows = true
                     current = ""
                 } else if c == 44 and code and nb > 0 and braces[nb - 1] == parens and not in_captures(current) and not between_patterns(current, text, i + 1) {
                     // (An item's `,` ends its line: no `;` after it.)
                     fb_push(indent(depth) + current.trim() + ",")
                     current = ""
                 } else if is_js_space(c) {
-                    if current.len() > 0 and not current.ends_with(" ") { current = current + " " }
+                    // (A line break inside `( … )` joins with no space by the brackets: `card("a", "b")`.)
+                    if current.len() > 0 and not current.ends_with(" ") and not current.ends_with("(") and not current.ends_with("[") { current = current + " " }
                 } else {
+                    if (c == 41 or c == 93) and current.ends_with(" ") { current = current.trim_end() }
                     current = current + text.slice(i, i + 1)
                 }
             }
         }
         i = next
     }
-    fb_flush(depth, current)
+    fb_flush(if rows { depth + 1 } else { depth }, current)
 }
 
 /// `a` with room for `n` + 1 codes.
@@ -1005,7 +1017,8 @@ fn same_wutu(a: Str, b: Str) Bool {
         let c = a.get(i)
         if c != b.get(j) { return false }
         if prev >= 0 and (i > si) != (j > sj) {
-            if not has_code("{};=", prev) and not has_code("{};=", c) { return false }
+            // (Space inside brackets is no change either: `card( "a" )` is `card("a")`.)
+            if not has_code("{};=([", prev) and not has_code("{};=)]", c) { return false }
             let w = si
             while (w > 0 and is_name_code(a.get(w - 1))) { w -= 1 }
             let word = a.slice(w, si)

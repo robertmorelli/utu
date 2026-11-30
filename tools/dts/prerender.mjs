@@ -4,7 +4,8 @@ import http from 'node:http';
 import {chromium} from 'playwright';
 
 // Build-only browser rendering. Nothing from Playwright is shipped to the client.
-export async function prerender(outDir) {
+// `title`: the --title given, kept when the page's own head has none.
+export async function prerender(outDir, { title = null } = {}) {
   const root=path.resolve(outDir);
   const server=http.createServer(async(req,res)=>{
     try {
@@ -19,15 +20,20 @@ export async function prerender(outDir) {
   let browser;
   try {
     browser=await chromium.launch();const page=await browser.newPage();const errors=[];
-    page.on('pageerror',e=>errors.push(e.message));
+    // (Its stack too: a debug build's names say where the page trapped.)
+    page.on('pageerror',e=>errors.push(e.stack?.split('\n').slice(0,8).join('\n')??e.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(()=>document.documentElement.hasAttribute('data-utu-ready')||document.documentElement.hasAttribute('data-utu-error'));
     // Lazy modules (using … lazy) arrive in chunks after main.
     await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-wutu-loading'));
     const failure=await page.locator('html').getAttribute('data-utu-error');if(failure)throw Error(failure);
     if(errors.length)throw Error(errors.join('\n'));
-    const html=await page.evaluate(()=>{
+    const html=await page.evaluate((shellTitle)=>{
       const clone=document.documentElement.cloneNode(true);
+      if(shellTitle!==null&&!clone.querySelector('head > title')){
+        const title=document.createElement('title');title.textContent=shellTitle;
+        (clone.querySelector('head')??clone.insertBefore(document.createElement('head'),clone.firstChild)).prepend(title);
+      }
       clone.removeAttribute('data-utu-ready');
       if(!clone.querySelector('script[src="./app.js"]')){
         const script=document.createElement('script');script.type='module';script.src='./app.js';
@@ -47,7 +53,7 @@ export async function prerender(outDir) {
         if(!control.disabled){control.disabled=true;control.setAttribute('data-wutu-pending','');}
       }
       return '<!doctype html>'+clone.outerHTML;
-    });
+    },title);
     await fs.writeFile(path.join(root,'index.html'),html);
     return html;
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

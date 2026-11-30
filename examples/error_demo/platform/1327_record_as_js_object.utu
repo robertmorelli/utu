@@ -1,0 +1,11 @@
+// What: a record literal as a JS.Object, naming a property Object does not declare.
+// Expect: No property x (as TypeScript says), and no missing toString, constructor, … (every object has those).
+using JS from std:JS
+
+fn make() JS.Object {
+    return &{ x: 1.0 }
+}
+
+main {
+    let o = make()
+}

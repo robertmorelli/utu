@@ -894,6 +894,11 @@ fn parse_template(text: Str) I32 {
     reset_template()
     wp_at = 0
     wp_trivia(text)
+    // A wn's lets come first, as its body's statements do: `let likes = 0` then `@island "like"`.
+    while (wp_keyword(text, "let")) {
+        parse_tlet(text)
+        wp_trivia(text)
+    }
     if wp_at_text(text, wps(Wpt.Reactive)) {
         wp_at += 9
         wp_end(text)
@@ -1184,6 +1189,8 @@ fn wp_captures(text: Str) Str {
 fn parse_telement(text: Str) I32 {
     let start = wp_at
     let p = start
+    // (A template string as text is a value: `| `${n} selected``.)
+    if p < text.len() and text.get(p) == 96 { wutu_fail(wps(Wpt.TemplateTextIsAValue), p) }
     if p >= text.len() or not is_lower_code(text.get(p)) { wutu_fail(wps(Wpt.ExpectedAnHTMLTagClassOnly), p) }
     let q = p
     while (q < text.len() and is_name_code(text.get(q))) { q += 1 }
@@ -1264,6 +1271,10 @@ fn parse_telement(text: Str) I32 {
     while (i >= 0) {
         if ti_kind[i] == 3 and word_text(ti_a[i]) == "values" and not (tag == "select" and has_attribute_item(n, wps(Wpt.Multiple))) {
             wutu_fail(wps(Wpt.BindValuesIsAMultipleSelect), ti_at[i])
+        }
+        // `bind:checked` is an input's (a checkbox's or a radio's): a div has no checked.
+        if ti_kind[i] == 3 and word_text(ti_a[i]) == "checked" and tag != "input" {
+            wutu_fail(wps(Wpt.BindCheckedIsAnInput), ti_at[i])
         }
         // (A checkbox is on or off: bind:group is a radio group's one value.)
         if ti_kind[i] == 3 and word_text(ti_a[i]) == "group" and attribute_text(n, "type") == "\"checkbox\"" {
@@ -1825,6 +1836,7 @@ enum(U8) Wpt:
     | Global
     | AKeyBefore
     | ExpectedAnHTMLTagClassOnly
+    | TemplateTextIsAValue
     | ExpectedClassOrId
     | Id
     | As
@@ -1835,6 +1847,7 @@ enum(U8) Wpt:
     | Multiple
     | BindValuesIsAMultipleSelect
     | BindGroupIsRadios
+    | BindCheckedIsAnInput
     | DataWutuUnmanaged
     | StyleNoscriptIframeXmpNoembedNoframes
     | An
@@ -2027,6 +2040,7 @@ fn wps_src(t: Wpt) Str {
         Wpt.Global => "global",
         Wpt.AKeyBefore => "a key before {",
         Wpt.ExpectedAnHTMLTagClassOnly => "expected an HTML tag (class-only heads do not create elements)",
+        Wpt.TemplateTextIsAValue => "a template string is a value: insert it with | (| `${n} selected`); \"text\" alone is literal",
         Wpt.ExpectedClassOrId => "expected class or id",
         Wpt.Id => "id",
         Wpt.As => "as",
@@ -2037,6 +2051,7 @@ fn wps_src(t: Wpt) Str {
         Wpt.Multiple => "multiple",
         Wpt.BindValuesIsAMultipleSelect => "bind:values is a multiple select's: select { multiple; bind:values = … }",
         Wpt.BindGroupIsRadios => "bind:group is a radio group's (one Str); a checkbox binds bind:checked, or .checked = … with on change",
+        Wpt.BindCheckedIsAnInput => "bind:checked is an input's: input { type = \"checkbox\"; bind:checked = … }",
         Wpt.DataWutuUnmanaged => "data-wutu-unmanaged",
         Wpt.StyleNoscriptIframeXmpNoembedNoframes => "style noscript iframe xmp noembed noframes plaintext",
         Wpt.An => "an ",

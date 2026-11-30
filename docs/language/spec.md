@@ -24,8 +24,8 @@ html {
 }
 ```
 
-`main` may take parameters for a host that calls it with arguments; `utu FILE`
-calls it with none, so it refuses a `main` that takes any.
+`main` takes no parameters (`main { … }`): a host that passes arguments calls a
+`lib` function instead.
 
 Rules:
 - `lib` is a codegen annotation surface. It contains **only functions** — no structs, enums, globals, or tests.
@@ -121,6 +121,7 @@ mem lhs: NodeId            // stored as I32
 ## Structs
 
 ```
+// [P1, P2]: the protocols T1 implements (declared with `proto`)
 tag struct T1[P1, P2]:
     | field1 : I32
     | field2 : T2
@@ -143,12 +144,12 @@ tag enum Color:
     | Green
     | Blue
 
-tag enum Result[P1]:
+tag enum Outcome[P1]:
     | Ok { value : I32 }
     | Err { message : Str }
 ```
 
-A variant is named bare (`Ok { value: 1 }`) or by its enum: `Result.Ok { value: 1 }`,
+A variant is named bare (`Ok { value: 1 }`) or by its enum: `Outcome.Ok { value: 1 }`,
 `Color.Red` (a variant without fields is a value), `Color.Red => …` in an alt, and
 `m.Color.Red` from mod m. A bare name two enums' variants have is an error
 ("Red is a variant of Color and of Light: write Color.Red or Light.Red"), except
@@ -223,7 +224,9 @@ apart with `let .{…}`:
 fn divmod(a: I32, b: I32) .{I32, I32} {
     return .{a / b, a % b}
 }
-let .{q, r} = divmod(17, 5)
+main {
+    let .{q, r} = divmod(17, 5)     // in a function: a global holds one value
+}
 ```
 
 Tuples are wasm multi-value results: no allocation, no boxing. A tuple type is
@@ -301,8 +304,9 @@ environment. The reverse is never allowed — it would have to discard the
 environment.
 
 ```
+fn show(n: I32) Void { console.log(n) }
 fn on_each(f: cl(I32) Void) Void { ... }
-on_each(double)        // fun(I32) Void decays to cl(I32) Void
+on_each(show)          // fun(I32) Void decays to cl(I32) Void (same parameters and result)
 
 let bad: fun(I32) I32 = cl(x) { return x }   // error: cl does not decay to fun
 ```
@@ -402,7 +406,7 @@ reads the old one as it is read:
 
 ```
 Stream[I32].of([1, 2, 3])                  // an array's values
-Stream[I32].generate(10, cl(i) { i * i })  // count values, each made from its index
+Stream[I32].generate(10, cl(i) I32 { return i * i })  // count values, each made from its index
 s.take(n)  s.skip(n)  s.filter(cl(v) { … })  s.map(cl(v) { … })  s.chain(other)
 Stream[Str].from_js(lines)                  // a host async iterable, its values typed
 ```
@@ -452,9 +456,9 @@ mod Pair[out P1, in P2] {
         | second : P2
 
     fn add(a: &, b: &) & {
-        return .{
-            first  = a.first.combine(b.first)
-            second = a.second.combine(b.second)
+        return & {
+            first: a.first.combine(b.first),
+            second: a.second.combine(b.second),
         }
     }
 }
@@ -462,9 +466,9 @@ mod Pair[out P1, in P2] {
 // wasm-native type binding — & maps to a wasm intrinsic instead of a utu struct/enum
 // any wasm type can be declared this way: GC arrays, Externref, I31, scalar value types, etc.
 mod Array[T1] {
-    type & = @ir/\ <ir-wasm-array elem="T1" mut="true"/> \/
+    type & = @ir/\ <ir-wasm-array type-repr="wasm-array:elem=T1:mut=true"/> \/
 
-    fn &.new(n: I32) & { ... }
+    fn &.new(n: I32, fill: T1) & { ... }
     fn &.get |self| (i: I32) T1 { ... }
     fn &.set |self| (i: I32, v: T1) Void { ... }
     fn &.len |self| () I32 { ... }
@@ -473,14 +477,14 @@ mod Array[T1] {
 // scalar type as module — & resolves to the wasm scalar value type
 // all arithmetic operators are defined here as operator overloads
 mod I32 {
-    type & = @ir/\ <ir-wasm-scalar kind="I32"/> \/
+    type & = @ir/\ <ir-wasm-scalar type-repr="wasm-i32"/> \/
 
-    fn &:add  |a, b| & => @ir/\ <ir-i32-add/> \/
-    fn &:sub  |a, b| & => @ir/\ <ir-i32-sub/> \/
-    fn &:mul  |a, b| & => @ir/\ <ir-i32-mul/> \/
-    fn &:eq   |a, b| Bool => @ir/\ <ir-i32-eq/> \/
+    // An instruction's operands are its children: the parameters, by name.
+    fn &:add  |a, b| & => @ir/\ <ir-i32-add><ir-ident name="a"/><ir-ident name="b"/></ir-i32-add> \/
+    fn &:sub  |a, b| & => @ir/\ <ir-i32-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i32-sub> \/
+    fn &:eq   |a, b| Bool => @ir/\ <ir-i32-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i32-eq> \/
     // ... etc.
-    fn clz(x: &) & => @ir/\ <ir-i32-clz/> \/
+    fn clz(x: &) & => @ir/\ <ir-i32-clz><ir-ident name="x"/></ir-i32-clz> \/
 }
 ```
 
@@ -507,10 +511,10 @@ Rules:
 Inside a module, `type` binds the promoted type `&` (or a named type alias) to a wasm-level descriptor provided via `@ir`:
 
 ```
-type & = @ir/\ <ir-wasm-array elem="T1" mut="true"/> \/
-type & = @ir/\ <ir-wasm-scalar kind="I32"/> \/
-type & = @ir/\ <ir-wasm-extern/> \/      // Externref (e.g. JS strings, DOM nodes)
-type & = @ir/\ <ir-wasm-I31/> \/
+type & = @ir/\ <ir-wasm-array type-repr="wasm-array:elem=T1:mut=true"/> \/
+type & = @ir/\ <ir-wasm-scalar type-repr="wasm-i32"/> \/
+type & = @ir/\ <ir-wasm-ref type-repr="wasm-externref"/> \/      // Externref (e.g. JS strings, DOM nodes)
+type & = @ir/\ <ir-wasm-ref type-repr="wasm-i31"/> \/
 ```
 
 After instantiation, type parameters in the `@ir` body are substituted with concrete types.  
@@ -567,7 +571,7 @@ using M1 |M2|
 using M1[I32, F64] |NumMap|
 
 // inline instantiation (no alias needed — compiler derives name automatically)
-fn f() Array[I32] { return Array[I32].new(10) }
+fn f() Array[I32] { return Array[I32].new(10, 0) }
 ```
 
 ---
@@ -618,14 +622,14 @@ they are written.
 
 Reference types: `Externref`, `I31`, `Array[T]`, `Str`, structs and enums, function pointers `fun(T1, T2) R`, closures `cl(T1, T2) R`.
 
-Nullable: prefix with `?` — e.g. `?T1`, `?I32`.
+Nullable: prefix with `?` — e.g. `?T1`, `?Str`; a scalar never is (`?I32` is an error).
 
 ---
 
 ## Operators
 
 All operators desugar to operator overload calls (`fn T1:op |a, b|`).  
-Precedence (high to low): `^` · `* / %` · `+ -` · `<< >> >>>` · `&` · `|` · `== != < > <= >=` · `and` · `xor` · `or` · `orelse` · `|>`
+Precedence (high to low): `^` · `* / %` · `+ -` · `<< >> >>>` · `&` · `|` · `== != < > <= >=` · `and` · `xor` · `or` · `orelse`
 
 ```
 // arithmetic
@@ -683,7 +687,7 @@ T1 { field1: 10, field2: x }
 let t1: T1 = &{ field1: 10, field2: x }
 
 // Array is auto-imported from std:Array
-Array[I32].new(10)
+Array[I32].new(10, 0)
 
 // field access
 expr.field
@@ -841,8 +845,8 @@ Empty text is left out (`${x}` alone is `x.str()`, ` `` ` is `""`).
   that reads back as the same `F32`, so `0.1` and not `0.10000000149…`),
   and so does `Str` (the string itself, at no cost). A type takes part by
   having one, as `x.str()` would call it: `fn Point.str |self| () Str { ... }`.
-- A value with no `str` is an error at its `${…}`: `Unknown method
-  'P.str'`. A nullable one is too; unwrap it first (`${x orelse "none"}`).
+- A value with no `str` is an error at its `${…}`: `No method
+  P.str`. A nullable one is too; unwrap it first (`${x orelse "none"}`).
 - Any expression fits in `${…}`, braces, blocks and other template strings
   included.
 - The text may span lines (a line break is as the file has it). Escapes are
@@ -858,10 +862,10 @@ These live on the module and are called with `T.method(...)` syntax:
 
 ```
 I32.clz(x)        // count leading zeros — I32, U32, I64, U64
-I32.ctz(x)        // count trailing zeros
+I32.ctz(x)        // count trailing zeros; I32.popcnt(x) its one bits
 F32.sqrt(x)       // sqrt, floor, ceil, etc.
-Str.char(n)       // construct single-char string from code point
-I31.get(x)        // I31 ref unbox
+Str.from_code_point(n)  // a one-character string of a code point
+I31.get_s(x)      // I31 ref unbox (get_u: unsigned)
 T1.null           // null reference for type T1
 ```
 
@@ -880,7 +884,7 @@ export mem pixels: F32 // also exported to the host as "pixels"
 
 src.push(b)            // append, growing the memory when full
 let c = src[i]         // read: U8/I8/U16/I16 widen to I32
-src[i] = c             // write: narrow kinds keep the low bits
+src[i] = c             // write: narrow kinds keep the low bits (a literal must fit)
 src[i] += 1            // compound assignment evaluates i once
 src.len();  src.cap()  // elements in use / that fit without growing
 src.reserve(n)         // make n elements fit
@@ -1000,7 +1004,7 @@ An index or stored value is evaluated before the array is read, so
 
 ```
 // global constant
-let PI: F64 = 3.14159
+let pi: F64 = 3.14159
 
 // computed global: any expression. A wasm start function sets the computed
 // globals in the order written, each after the globals its initializer reads
@@ -1008,14 +1012,14 @@ let PI: F64 = 3.14159
 // called), so none is read before it is set. Globals that need each other
 // are an error. Across files: an imported file's global read by the
 // entry's is set first.
-let TABLE: Array[I32] = build_table()
+let table: Array[I32] = build_table()
 
 // DSL expressions — @name/\ body \/
 // builtins: @es (JavaScript), @utu (utu source), @ir (raw IR xml), @wat (WAT, below)
 // body is raw text handed to the named DSL module at compile time; the first
 // \/ ends it, except one closing a nested @name/\ (a bare /\, as in a regex
 // /\s+/, is text, and so is a "string")
-let foo: fun(I32, Str) F64 = @es/\ return a + b \/
+let foo: fun(I32, I32) I32 = @es/\ (a, b) => a + b \/
 let value: F64 = @utu/\ some.utu.expr \/
 ```
 
@@ -1045,7 +1049,7 @@ fn triangle(n: I32) I32 => @wat/\
 - It takes and returns `I32`, `U32`, `I64`, `U64`, `F32`, `F64`, `Bool`,
   `M32`, `M64` (each `i32`, `i64`, `f32` or `f64`), or `V128`, `M128`
   (`v128`), written out (not a module's type parameter), and is a plain
-  function (no `|self|`, not a generator); `main` may be one. A
+  function (no `|self|`, not a generator). A
   `Bool` it returns is 0 or 1: the code is trusted to leave one.
 - Every numeric and vector instruction, constants, locals, `block`, `loop`,
   `if`/`else`, `br`, `br_if`, `br_table`, `return`, `select`, `drop`,

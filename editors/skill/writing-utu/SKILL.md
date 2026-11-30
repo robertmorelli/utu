@@ -93,7 +93,8 @@ main {
 }
 ```
 
-- A struct lists its protocols (`struct Cat[Named]:`); `Array[Named]` then dispatches. A protocol's methods list types, not names: `| deposit(F64) Void`; the implementation names them: `fn Account[Checking].deposit |c| (amount: F64) Void`.
+- Files: a file's top-level names are its own; what another file uses is a `mod`. `lib.utu` holds `mod shapes { struct P: … fn double(n: I32) I32 => … }`, and `main.utu` writes `using shapes from "./lib.utu"`, then `shapes.double(2)`, `shapes.P { x: 1 }` (`using loose from …` of a plain fn is an error: "using imports a mod"). A library file has no `main`; its `test` blocks run with `utu test lib.utu`.
+- A struct lists its protocols (`struct Cat[Named]:`); `Array[Named]` then dispatches. A protocol's methods list types, not names: `| deposit(F64) Void`; the implementation names them: `fn Account[Checking].deposit |c| (amount: F64) Void`. A `| get name : Str` member is met by a field of that name. A multi-line pipeline puts each stage with its capture at a line's start (`    map |x| { … }`).
 - Generic types are mods: `mod Stack[T] { struct &: … fn &.push |s| (v: T) Void … }` (see docs/language/generics.md). A mod promoting a type is Capitalized, one promoting a function (`fn &(…)`) lowercase.
 - One-statement loop bodies drop braces: `for (pets) |p| console.log(p.name())`.
 
@@ -172,7 +173,7 @@ main {
 
 - `x orelse fatal` when absence is a bug; `orelse default` otherwise; `promote` to branch.
 - `a?.b` is statement-only: as a value it errors ("?. only in a statement"; use `promote`).
-- Expected failures return `Result[T, E]` (in the prelude, no `using`): `Result[I32, Str].ok(n)` / `.err(msg)`, read with `is_ok() is_err() value() error() value_or(d)` (not `orelse`: a Result is never null), propagate with `try` (docs/language/errors.md). Bugs `fatal`/`assert`.
+- Expected failures return `Result[T, E]` (in the prelude, no `using`): `Result[I32, Str].ok(n)` / `.err(msg)`, read with `is_ok() is_err() value() error() value_or(d)` (not `orelse`: a Result is never null), propagate with `try` (docs/language/errors.md). There is no Void value: a step that only fails returns `Result[Bool, E]` (`.ok(true)`) or `?E` (null when it worked). Bugs `fatal`/`assert`: both bare (`~> fatal`, `assert x > 0`), with no message.
 
 ### Pipelines, generators, generics, maps, buffers
 
@@ -217,7 +218,7 @@ main {
 ```
 
 - Pipelines (`map filter take skip zip flat_map scan` → `fold sum count any all each collect(T) sort(T) group_by first_where …`, docs/language/iterators.md) compile to one loop, no closures, no intermediate arrays. Prefer them to index loops that push.
-- `count` and `len()` give an I32 (no `.i32()`), `sum` the element's type. `zip(other)` takes an array, not a range; a stage's index is its second capture: `xs map |x, i| { … }`.
+- `count` and `len()` give an I32, `sum` the element's type. Every number type converts to itself too (`x.f64()` on an F64), so a generic body can write `x.f64()` for any T. `zip(other)` takes an array, not a range; a stage's index is its second capture: `xs map |x, i| { … }`.
 - `collect(T)` / `sort(T)` name the element type. A pipeline must end in a terminal; parenthesize before piping again.
 - A range starts a pipeline: `(0 ..< n) fold (0) |acc, i| { acc + xs[i] }`; a scalar does not ("Cannot pipe I32").
 - Loops: `for (xs) |x|`, `for (0 ..< n) |i|` (exclusive), `0 ... n` (inclusive), `for (xs, 0 ..< n) |x, i|`, `while (cond) { … }` (parentheses required). A `for` loops over an array, range or generator, not a pipeline: `xs take(4) each |h| { … }`. Loop captures are read-only.
@@ -225,13 +226,14 @@ main {
 - `$T` makes a generic function, monomorphized per call.
 - `Array[T]` is fixed-length (no `.push`): `len get set slice(start, end) copy_from(at, src, start, n)`, `xs[i]`. A pipeline stage has no dot (`xs take(3)`); a method has one (`xs.slice(0, 3)`). Build with a pipeline + `collect`, a literal, `Array[T].new(n, fill)`, or `Buffer[T]` (`push pop len is_empty clear truncate`, `b[i]` to read and write, then `finish()`, a copy that leaves the buffer as it was; no `.get`). An array's element is assigned with `a[i] = v`. In Wutu state, `std:List` `append`/`remove_at` return copies.
 - `StrMap[V]`: `new`, `set`, `get(key, missing)`, `has`, `remove`, `len`, `keys`.
-- Strings: template strings `` `x=${x}` `` (calls `x.str()`), `sep.join(parts)`, `s.split(sep)`, `index_of(part, from)` (-1 when absent), `slice`, `trim`, `len()`, `get(i)` (the code unit, an I32: `s.get(i) == ' '`), `parse_i32(fallback)`, `parse_f64()`.
+- Strings: template strings `` `x=${x}` `` (calls `x.str()`), `sep.join(parts)`, `s.split(sep)`, `index_of(part, from)` (-1 when absent), `slice`, `trim`, `trim_start`, `trim_end`, `len()`, `get(i)` (the code unit, an I32: `s.get(i) == ' '`), `parse_i32(fallback)`, `parse_f64()`.
 - A statement drops its value (`p.then(…)`, `m.remove(k)`); `let _ = e` also works.
 - A pipeline's index (`each |x, i|`) is U64: compare with `i.i32()`. A range counter has its ends' type.
 - Searching: `for (xs) |x| { if … { return x } }` then `return null`, not a `found` variable set in a loop. Conditional list parts: build each, then `chain`.
 - `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing. `min_by`/`max_by` name the type and take a less-than: `(items min_by(Item) |a, b| { a.price < b.price } orelse fatal).value`.
 - Return `?T`, not `""` or `-1`, when "nothing" is a real answer. A state with a few values is an enum, never a `Str`; behaviour goes on it as methods (`fn Page.path |p| () Str`). An enum that crosses JSON or the DOM spells its variants as the wire does, so `@json` and `E.name(v)` need no code.
-- A struct field can't be a `fun` ("cannot be stored; use cl"): pass the `fun` as a parameter where it is used, or store a `cl`.
+- A struct field or array element can't be a `fun` ("cannot be stored; use cl"): pass the `fun` as a parameter where it is used, or store a `cl` (`let fs: Array[cl(I32) I32] = [double, inc]`: a named fn decays to it).
+- A braced closure returns with `return` (`cl(i) I32 { return i * i }`); without it, it gives Void.
 - Closures capture by reference: a `cl` that does `count += 1` changes the caller's `count`. `cl(…) R` is a JS function (crosses the host boundary per call; for callbacks/DOM). `fun(…) R` is a wasm function pointer from a named fn (no literal form). A `fun` decays to `cl`, never the reverse. Hot paths use pipelines, not closures.
 
 ### Control: `defer`, `errdefer`, `loop match`, generic instances
@@ -286,7 +288,7 @@ main {
 
 - `defer` runs when its block exits, last first; `errdefer` only when a `Result` function returns an `err`.
 - `loop match x { A => { …; continue B }, … }` is a state machine: `continue V` goes to V's arm, `break` leaves.
-- A struct literal names a type, not a generic instance: `Pair[Str, I32] { … }` does not parse; alias it (`using Pair[Str, I32] |Named|`, then `Named { … }`), or write `& { … }` inside the mod.
+- A struct literal names a type, not a generic instance: `Pair[Str, I32] { … }` does not parse; alias it (`using Pair[Str, I32] |Named|`, then `Named { … }`), or write `& { … }` inside the mod, where its type is known (returned, or `let t: & = & { … }`).
 - A line that starts with `{` goes on with the line before: put a bare block's work in a `fn`, or start the block with a statement.
 
 ## Types and numbers
@@ -295,12 +297,14 @@ main {
 - Conversions by type name: `x.f64()`, `x.i32()`, `x.u32()`, `x.i64()`, `x.str()`, `F64(…)`, `Tag(n)`. `to_X` is gone (`x.to_f64()` → "No method I32.to_f64; did you mean f64?").
 - Untyped int literals try I32 → U32 → I64 → U64. Untyped float literals are F32 when the F32 and F64 readings agree, else F64. So `let total = 0.0` is **F32**; write `let total: F64 = 0.0` when F64 is meant (else "total is F32, got F64"); a fold seed is `fold (F64(0.0))`.
 - Arithmetic is Wasm's: `+ - *` wrap; divide by zero and `I32.MIN / -1` trap; float→int conversions saturate. Not bugs.
-- Only reference types (structs, enums with data or plain enums, Str, Array, host refs) can be `?T`; an `enum(U8)` cannot: `?I32` is an error ("I32 cannot be nullable"), even as a generic `?T` with T = I32; check first (`if h.is_empty()`) or return a struct. Pipeline lookups (`first_where`, `min_by`) return `?Found[T]` with `.value`.
+- Only reference types (structs, enums with data or plain enums, Str, Array, host refs) can be `?T`; an `enum(U8)` cannot: `?I32` is an error ("I32 cannot be nullable"), even as a generic `?T` with T = I32; check first (`if h.is_empty()`) or return a struct. Pipeline lookups (`first_where`, `min_by`) return `?Found[T]` with `.value`; a function of your own that may find a scalar returns `?Found[I32]` too (`return Found[I32].new(v)`, `return null`). `orelse` binds looser than `==`: `(m.get(k) orelse fatal).value == 1`; chains group from the left, so write `a orelse (b orelse "none")`. A `?Str` has no `==`: `(name orelse "") == "a"`.
 - `Void` (not `void`). Prelude aliases: `S B U I F` = `Str Bool U64 I64 F64`, `V` = Void, `C` = Component.
 - Std modules need a `using` (`Buffer StrMap IntMap List console time`: the compiler's note gives the line); `Array`, `Result`, `Str` and the number types are the prelude's.
 - Strings have no `*`: repeat with a loop into a `Buffer[Str]` and `"".join(…)`.
 - Arrays have no `==`: compare `len()` and elements, or a pipeline's `all`.
 - Bits: `I32.clz(x)`, `I32.ctz(x)`, `I32.popcnt(x)` (and on U32, I64, U64) are functions, not methods.
+- Globals: `let limit: I32 = 9` at the top level says its type (`let x = 9` and `const x` are errors there); a global array or struct is shared state.
+- These keywords cannot name a value or parameter: `new if match loop alt promote try for while break continue defer errdefer yield return let cl fatal prune await assert not true false null`. Write `before`/`after`, not `old`/`new`.
 - Names: values and functions start lowercase (`let cols = 32`, not `let W`), types and mods with a capital.
 - Logic: `and or not xor`, not `&& || !`. `else if`, not `elif`. `let`, not `const`, in a function.
 
@@ -308,6 +312,8 @@ main {
 
 - `@es/\ js \/` binds JS: `let host_log: fun(Str) Void = @es/\ (s) => console.log(s) \/` (std/console.utu). A body ends at the first `\/` that closes no nested `@name/\`: a regex's `/\s+/` is fine, but a `\/` in one (`/a\/b/`) ends the body; write `[/]`.
 - Typed browser/JS APIs: `using Browser from std:Browser`, `using JS from std:JS` (docs/language/typescript-abi.md). A file with Wutu (`wn`, `html { }`, `@wutu`) has `Browser` without the `using`.
+- Promises run at once when started: `let ps = xs map |x| { fetch(x) } collect(Promise[Str])`, then `for (ps) |p| out.push(await p)` waits for them together (no `Promise.all` needed; a native array is opaque to JS). A caught rejection `catch |e|` is an Externref: `${e}` or `e.str()` gives its text.
+- `await` takes a `Promise[T]` only: a utu `fn` that awaits inside is called plainly (`let n = total()`, not `await total()`; "Cannot await I32").
 - `Promise[T]` is a real JS promise: `await p` in any `fn` or closure (needs JSPI: Bun, Node 23+, Chrome 126+); a closure the host calls that awaits is an async JS function. `.then(cl(v) { … })` everywhere. No `async` keyword.
 - Data crossing to JS as structure: `let text = @json/\ encode Array[Book] books \/`, `let back = @json/\ decode Array[Book] text \/ orelse fatal` (decode gives `?T`; docs/language/json.md). T is a struct, enum or array of them. A native `Array[T]` is opaque to JS.
 
@@ -363,11 +369,11 @@ main {
 - **`mem name: T`**: a top-level growable array of scalars, empty at start (`resize(n)` or `push` before indexing), of `U8 I8 U16 I16 I32 U32 I64 U64 F32 F64`, an `enum(U8)` or a distinct type (no `Bool`: store 0/1 in a U8), its own wasm memory (at most 100 per program). `push`, `x[i]`, `x[i] = v`, `len`, `resize`, `reserve`, `clear`. Narrow kinds (`U8 I8 U16 I16`) read as I32. Safe builds trap past `len()`; unsafe builds only past the memory. `export mem` shares it with the host (`copy_in`, `view`).
 - Fill a byte mem from a `Str`: `for (0 ..< s.len()) |i| src.push(s.get(i))`. `src.intern(start, stop)` gives each distinct span a dense id (the same bytes, the same id): key maps by the id; `interned_start(id)`/`interned_size(id)` give the span back.
 - **`vec name: T`**: the same API in a GC array; any number allowed, invisible to the host, no vector loads. Use it beyond 100 mems or when the host never needs it.
-- `const mem`/`const vec` reject writes. Initializers: `[…]`, `@embed/\ file.bin \/`, `@comptime/\ expr \/`.
+- `const mem`/`const vec` reject writes. Initializers: `[…]`, `@embed/\ file.bin \/`, `@comptime/\ expr \/` (it runs a copy of the program, not `main`: a plain mem is empty there unless the expression fills it; read `const` mems).
 - A mem is not a value (no passing, storing, returning), and is not allowed in a `mod`.
 - **Mem vectors and copies**: `load_v128(i)` (the element's lane type: I32 → `I32x4`), `store_v128(i, v)`, `load_splat(i)`, `copy_from(at, xs, start, n)`, `copy_to(at, xs, start, n)`. A file that uses these or names a lane type imports `std:Simd` itself: write no `using` (`using Simd from std:Simd` is an error: std:Simd is nine mods, not one).
-- **`std:Simd`**: `I8x16 U8x16 I16x8 U16x8 I32x4 U32x4 I64x2 F32x4 F64x2` over V128. Arithmetic and bitwise are operators. `lt eq …` give M128; `I32x4.bitmask(m)`, `I32x4.all_true(m)`, `F32x4.select(m, a, b)` (module functions: write the lane type). `x.extract(k)`, `x.replace(k, v)`, `T.shuffle(a, b, [..])` take constant lanes. `T.of(…)` is one `v128.const` when every lane is constant. `x.bits()` / `T.from_bits(v)` reinterpret.
-- **`mod X { type & = @ir/\ … \/ }`** binds `&` to a wasm type (`ir-wasm-scalar`, `ir-wasm-array`, `ir-wasm-extern`, `ir-wasm-I31`). `fn &:add |a, b|` overloads `+` (outside a mod, on a struct: `fn Vec2:add |a, b| Vec2 => …`); the names are `add sub mul div rem eq ne lt le gt ge band bor bxor shl shr ushr neg bnot` (spec.md, Functions). `fn &.m |self|` is a method, `fn f(…)` the mod's function.
+- **`std:Simd`**: `I8x16 U8x16 I16x8 U16x8 I32x4 U32x4 I64x2 F32x4 F64x2` over V128. Arithmetic and bitwise are operators (`a + b`, not `I8x16.add(a, b)`); shifts are functions (`U8x16.shr(v, 2)`, `I32x4.shl(v, 3)`). `lt eq …` give M128; `I32x4.bitmask(m)`, `I32x4.all_true(m)`, `F32x4.select(m, a, b)` (module functions: write the lane type). `x.extract(k)`, `x.replace(k, v)`, `T.shuffle(a, b, [..])` take constant lanes. `T.of(…)` is one `v128.const` when every lane is constant. `x.bits()` / `T.from_bits(v)` reinterpret.
+- **`mod X { type & = @ir/\ … \/ }`** binds `&` to a wasm type (`ir-wasm-scalar`, `ir-wasm-array`, `ir-wasm-extern`, `ir-wasm-I31`). `fn &:add |a, b|` overloads `+` (outside a mod, on a struct: `fn Vec2:add |a, b| Vec2 => …`; both operands are the struct, untyped captures: scaling by a number is a method, `fn Vec2.scale |v| (k: F64) Vec2`); the names are `add sub mul div rem eq ne lt le gt ge band bor bxor shl shr ushr neg bnot` (spec.md, Functions). `fn &.m |self|` is a method, `fn f(…)` the mod's function.
 - **`@ir/\ … \/`** is an intrinsic: tags name wasm instructions (`<ir-i64-add>`), operands are `<ir-ident name="p"/>` or `<ir-lit …/>`, and it **expands at each call** (no call is left). A bare `<ir-ident>` is a free reinterpretation. The tags and their operands are checked; a lane argument must be a constant.
 - **`@wat/\ … \/`** is a whole function body in WAT. It **stays a real function**: calls to it are calls. Scalars and V128 only, with no memories, globals, calls or references. Mistakes are reported where they are in the text.
 - **Directives** go on the line above the function or loop:

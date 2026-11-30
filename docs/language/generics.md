@@ -176,7 +176,7 @@ first(["a", "b"])   // first[Str]
   the call marked `as f[Point] here`.
 - A `$T` function named as a value binds T from the `fun(…)` it is given
   (`let g: fun(I32) Str = show;`); with none, it is an error.
-- Not yet in a generic module.
+- In a generic module too: `mod Gen[T] { fn f(x: $T) T => x }`, called `Gen[I32].f(1)`.
 
 `console.log(x: $T)` is one: it prints `x.str()` for any x that has one.
 

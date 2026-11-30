@@ -1,0 +1,9 @@
+// What: fatal called with a message, as a JavaScript throw takes one.
+// Expect: never is not callable, with a note that fatal takes nothing.
+fn digit(n: I32) I32 => match n {
+    0 => 1,
+    ~> fatal("bad digit"),
+}
+
+main {
+}

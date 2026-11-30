@@ -88,11 +88,11 @@ html {
 
 ## Pages, components, state
 
-- Page: top-level `html { head { … } body { … } }`, reactive by default; an optional `@document { … }` CSS block goes first.
+- Page: top-level `html { head { … } body { … } }`, reactive by default; an optional `@document { … }` CSS block goes first inside it (`html { @document { … } head { … } … }`), never at the file's top level. A sheet shared by pages is a `wn sheet() { @document { … } }` rendered with `| sheet()` in head.
 - Components: `wn name(params) { template }`, or a struct listing `Component`/`C` with `wn C[T].render |t| () { … }`. Insert with `| value` or `|> expr`.
-- Elements `tag.class#id { … }`; inside, `prop: value` is CSS, `name = "v"` an attribute, `.prop = e` a DOM property, `"text"` text.
+- Elements `tag.class#id { … }`; inside, `prop: value` is CSS, `name = "v"` an attribute, `.prop = e` a DOM property (`.indeterminate = some`), `"text"` literal text, `| value` computed text (`| `${n} selected``: a template string needs the `|`).
 - Events `on click { … }` or `on click |e| { … }`; bindings `bind:value = s.text` (`checked number group values files`): `group` is a radio group's one `Str`; checkboxes bind `bind:checked` each (or `.checked = has(x)` with `on change { toggle(x) }`).
-- `tag as name { … }` names an element, typed (`dialog as box` is an HTMLDialogElement): `on click { box.showModal() }`, `box.close()`, `input as field` then `field.focus()`. Prefer it to `getElementById`, which gives a plain HTMLElement.
+- `tag as name { … }` names an element, typed (`dialog as box` is an HTMLDialogElement): `on click { box.showModal() }`, `box.close()`, `input as field` then `field.focus()`. Prefer it to `getElementById`, which gives a plain HTMLElement. Name the element before any `for` whose handlers use it (a loop's body is built where it stands).
 - Children: `if c { … } else { … }`, `for items |item| key item.id { … }`; the index is the second capture, a U64, `for items |item, i| key i.str() { … }` (`i.i32()` to pass it on) (not utu's `for (xs, 0 ..< n)`).
 - A computed CSS value goes in braces: `li { --h: { `${h}%` } }` sets the custom property per element; the sheet reads `var(--h)`.
 - In `@reactive` views mutate state, not managed nodes; handlers re-render automatically, and a handler that awaits re-renders again when it settles. A `.then` or other callback outside a handler calls `wutu.refresh()`. Timers: `on mount { wutu.interval("tick", 1000.0, cl() Void { s.n += 1 }) }` re-renders its owner each tick (no `refresh()` needed) and stops when the element goes. Once, later: `let later: fun(cl() Void, F64) Void = @es/\ (f, ms) => setTimeout(f, ms) \/`, then `later(cl() Void { …; wutu.refresh() }, 800.0)`.

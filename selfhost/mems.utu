@@ -362,7 +362,8 @@ fn mem_initial_data(decl: I32, m: I32) I32 {
             if lit >= 0 and (is_kind(lit, Node.Int_lit) or is_kind(lit, Node.Float_lit)) {
                 store_literal(decl, lit, negate, c, count)
             } else {
-                report(Diag.MemInitializer, init, decl_name[decl])
+                // (An integer enum's mem is written in its variants' numbers.)
+                report2(Diag.MemInitializer, init, decl_name[decl], if mem_int_enum(decl) >= 0 { 2 } else { 0 }, -1)
             }
             count += 1
             c = next_sibling(c)

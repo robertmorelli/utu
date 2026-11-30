@@ -33,7 +33,7 @@ export async function formatCommand(files, { check }) {
     try { source = await fs.readFile(name, 'utf8'); }
     catch (error) {
       // (The other files are still formatted.)
-      console.error(`utu: ${error.code === 'ENOENT' ? `no file ${name}` : `cannot read ${name}: ${error.message}`}`);
+      console.error(`utu: ${error.code === 'ENOENT' ? `no file ${name}` : error.code === 'EISDIR' ? `${name} is a directory: format takes .utu files` : `cannot read ${name}: ${error.message}`}`);
       process.exitCode = 1;
       continue;
     }
@@ -41,7 +41,8 @@ export async function formatCommand(files, { check }) {
     if (refused) {
       // A file is formatted only when its layout keeps its meaning.
       console.error(`${name}: left as is: ${refused}`);
-      if (check) process.exitCode = 1;
+      // (Not formatted is not done: a script that formats sees it.)
+      process.exitCode = 1;
       continue;
     }
     if (source === formatted) continue;
@@ -50,7 +51,10 @@ export async function formatCommand(files, { check }) {
       const was = source.split('\n'), now = formatted.split('\n');
       let k = 0;
       while (k < was.length && was[k] === now[k]) k++;
-      console.error(`${name}:${k + 1}: needs formatting\n  - ${(was[k] ?? '').trim()}\n  + ${(now[k] ?? '').trim()}`);
+      // (Quoted, so a change of indentation shows.)
+      // (A blank line taken out, or put in, is said as that: the lines after it are the same.)
+      const blank = was[k] === '' && was[k + 1] === now[k] ? 'a blank line goes' : now[k] === '' && now[k + 1] === was[k] ? 'a blank line comes' : null;
+      console.error(`${name}:${k + 1}: needs formatting\n  ${blank ?? `- ${JSON.stringify(was[k] ?? '')}\n  + ${JSON.stringify(now[k] ?? '')}`}`);
       process.exitCode = 1;
     } else {
       await fs.writeFile(name, formatted);
@@ -84,7 +88,7 @@ export async function buildCommand(app, { prerender: shouldPrerender, extra = []
   if ((await fs.stat(app.out).catch(() => null))?.isDirectory() === false) throw new Error(`cannot write ${app.out}: a file is in the way`);
   try {
     const report = await compileApp(app, candidate);
-    if (shouldPrerender) await prerender(candidate);
+    if (shouldPrerender) await prerender(candidate, { title: app.titleGiven ?? null });
     // [file under app.out, contents]: made with the rest, moved with it.
     for (const [file, contents] of extra) await fs.writeFile(path.join(candidate, path.relative(app.out, file)), contents);
     await moveInto(candidate, app.out);

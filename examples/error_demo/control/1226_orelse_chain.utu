@@ -1,0 +1,6 @@
+// What: a chain of orelse fallbacks, which groups from the left.
+// Expect: Expected nullable, got Str, with a note: write a orelse (b orelse c).
+fn first_tag(a: ?Str, b: ?Str) Str => a orelse b orelse "none"
+
+main {
+}

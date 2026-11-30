@@ -476,6 +476,39 @@ export function registerLanguageRegressionTests({ test, assert, assertEq, assert
     assertEq(instance.exports.binding(), 1009);
   });
 
+  test('protocols: a protocol with a getter is its own bound (Bag[Shape]), and its getter dispatches', async ({ ROOT }) => {
+    const { instance } = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'proto_self_bound.utu', source: `
+proto Shape:
+    | get size : I32
+    | area() I32
+
+struct Sq[Shape]:
+    | size: I32
+
+struct Line[Shape]:
+    | size: I32
+
+fn Shape[Sq].area |q| () I32 => q.size * q.size
+fn Shape[Line].area |l| () I32 => 0
+
+mod Bag[P[Shape]] {
+    struct &:
+        | items: Array[P]
+
+    fn &.new(items: Array[P]) & => & { items: items }
+    fn &.total |b| () I32 => b.items fold (0) |acc, x| { acc + x.size * 100 + x.area() }
+}
+
+lib {
+    fn run() I32 {
+        let xs: Array[Shape] = [Sq { size: 3 }, Line { size: 4 }]
+        return Bag[Shape].new(xs).total()
+    }
+}
+`});
+    assertEq(instance.exports.run(), 709);
+  });
+
   test('operators: and/or short-circuit, so guards protect the right operand', async ({ ROOT }) => {
     const { instance } = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'short_circuit.utu', source: `
       struct Counter:

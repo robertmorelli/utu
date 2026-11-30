@@ -177,6 +177,23 @@ gp bad |i| (ro xs: Array[F32]) {
     assert(errs.some(e => e.message.includes('read-only') || e.message.includes('ro')), `unexpected error: ${errs.map(e => e.message).join('; ')}`);
   });
 
+  test('gpu: #workgroup gives no more dimensions than the kernel has', async ({ compiler, ROOT }) => {
+    const errs = await errorsOf(compiler, ROOT, `
+#workgroup(8, 8)
+gp fill |i| (rw xs: Array[F32]) {
+    xs[i] = 1.0
+}
+`);
+    assert(errs.some(e => e.message.includes('#workgroup gives 2 dimensions to a kernel over 1')), `unexpected: ${errs.map(e => e.message).join('; ')}`);
+    const fine = await errorsOf(compiler, ROOT, `
+#workgroup(64)
+gp blur |x, y| (rw xs: Array[F32]) {
+    xs[x] = 1.0
+}
+`);
+    assert(!fine.some(e => e.message.includes('#workgroup gives')), `a 2D kernel takes fewer: ${fine.map(e => e.message).join('; ')}`);
+  });
+
   test('gpu: writing to uniform or grid index is a compile error', async ({ compiler, ROOT }) => {
     const errs = await errorsOf(compiler, ROOT, `
 gp bad |i| (rw xs: Array[F32], uniform dt: F32) {

@@ -308,6 +308,61 @@ ok
   note  Column is an integer enum: match it (match v { Column.A => …, ~> …, })
 --- exit 1
 
+=== utu check examples/error_demo/control/1225_fatal_with_message.utu
+ ERROR  never is not callable
+        not-callable · examples/error_demo/control/1225_fatal_with_message.utu:5:8
+
+ 3 │ fn digit(n: I32) I32 => match n {
+ 4 │     0 => 1,
+ 5 │     ~> fatal("bad digit"),
+   │        ━━━━━━━━━━━━━━━━━━
+   │        ╰─ not a function
+ 6 │ }
+
+  note  fatal takes nothing: write fatal (a comment beside it says why)
+--- exit 1
+
+=== utu check examples/error_demo/control/1226_orelse_chain.utu
+ ERROR  Expected nullable, got Str
+        not-nullable · examples/error_demo/control/1226_orelse_chain.utu:3:39
+
+ 1 │ // What: a chain of orelse fallbacks, which groups from the left.
+ 2 │ // Expect: Expected nullable, got Str, with a note: write a orelse (b orelse c).
+ 3 │ fn first_tag(a: ?Str, b: ?Str) Str => a orelse b orelse "none"
+   │                                       ━━━━━━━━━━
+   │                                       ╰─ never null
+ 4 │
+ 5 │ main {
+
+  note  orelse groups from the left: write a orelse (b orelse c)
+
+ ERROR  Expected Str, got ?Str
+        type-mismatch · examples/error_demo/control/1226_orelse_chain.utu:3:48
+
+ 1 │ // What: a chain of orelse fallbacks, which groups from the left.
+ 2 │ // Expect: Expected nullable, got Str, with a note: write a orelse (b orelse c).
+ 3 │ fn first_tag(a: ?Str, b: ?Str) Str => a orelse b orelse "none"
+   │                                                ━
+   │                                                ╰─ ?Str
+ 4 │
+ 5 │ main {
+--- exit 1
+
+=== utu check examples/error_demo/control/1227_alt_int_enum_qualified_arm.utu
+ ERROR  alt on Author
+        alt-not-enum · examples/error_demo/control/1227_alt_int_enum_qualified_arm.utu:7:28
+
+ 5 │     | Human
+ 6 │
+ 7 │ fn f(a: Author) I32 => alt a {
+   │                            ━
+   │                            ╰─ Author
+ 8 │     Author.Bot => 1,
+ 9 │     ~> 0,
+
+  note  Author is an integer enum: match it (match v { Author.A => …, ~> …, })
+--- exit 1
+
 === utu check examples/error_demo/control/12_optional_chain_non_nullable.utu
  ERROR  Expected nullable, got Point
         not-nullable · examples/error_demo/control/12_optional_chain_non_nullable.utu:11:17
@@ -1643,6 +1698,20 @@ ok
    │                    ━━━━━━━━━
    │                    ╰─ here
  6 │ }
+--- exit 1
+
+=== utu check examples/error_demo/iterators/1187_stage_without_capture_on_own_line.utu
+ ERROR  Unknown function take
+        unknown-function · examples/error_demo/iterators/1187_stage_without_capture_on_own_line.utu:6:5
+
+ 4 │     let xs = [1, 2, 9]
+ 5 │     let t = xs map |x| { x * 2 } collect(I32)
+ 6 │     take(3) sum
+   │     ━━━━
+   │     ╰─ not defined
+ 7 │ }
+
+  note  take is a pipeline stage: one on its own line goes on with the pipeline above only when it has a capture (map |x| …); put it at the end of the line before
 --- exit 1
 
 === utu check examples/error_demo/iterators/11_captures_map_three.utu
@@ -5156,6 +5225,46 @@ ok
 10 │                     | h.str()
 --- exit 1
 
+=== utu check examples/error_demo/platform/1326_wutu_template_text_without_pipe.utu
+ ERROR  a template string is a value: insert it with | (| `${n} selected`); "text" alone is literal
+        dsl-error · examples/error_demo/platform/1326_wutu_template_text_without_pipe.utu:8:13
+
+ 6 │     body {
+ 7 │         p {
+ 8 │             `${n} selected`
+   │             ━
+   │             ╰─ here
+ 9 │         }
+10 │     }
+--- exit 1
+
+=== utu check examples/error_demo/platform/1327_record_as_js_object.utu
+ ERROR  No property x
+        foreign-record-field · examples/error_demo/platform/1327_record_as_js_object.utu:6:15
+
+ 4 │
+ 5 │ fn make() JS.Object {
+ 6 │     return &{ x: 1.0 }
+   │               ━━━━━━
+   │               ╰─ here
+ 7 │ }
+--- exit 1
+
+=== utu check examples/error_demo/platform/1328_named_element_after_loop.utu
+ ERROR  Unknown variable __wutu_0_node5
+        unknown-variable · examples/error_demo/platform/1328_named_element_after_loop.utu:12:29
+
+10 │                     button {
+11 │                         on click {
+12 │                             box.showModal()
+   │                             ━━━
+   │                             ╰─ not defined
+13 │                         }
+14 │                         | i.str()
+
+  note  An element named with `as` is used here before it is made: name it before the for that uses it (a for's body is built where it stands)
+--- exit 1
+
 === utu check examples/error_demo/platform/13_mem_embed_size_mismatch.utu
  ERROR  odd_size.bin is 5 bytes, not a whole number of 4-byte I32s
         mem-embed · examples/error_demo/platform/13_mem_embed_size_mismatch.utu:3:18
@@ -5248,7 +5357,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/20_comptime_unknown_function.utu
- ERROR  @comptime: Unknown function make_tabel; did you mean make_table? (line 4)
+ ERROR  @comptime: Unknown function make_tabel; did you mean make_table?
         unknown-function · examples/error_demo/platform/20_comptime_unknown_function.utu:9:26
 
  7 │ }
@@ -5264,7 +5373,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/21_comptime_wrong_element_type.utu
- ERROR  @comptime: values is Array[I32], got Array[F64] (line 4)
+ ERROR  @comptime: values is Array[I32], got Array[F64]
         type-mismatch · examples/error_demo/platform/21_comptime_wrong_element_type.utu:9:24
 
  7 │ }
@@ -8327,6 +8436,69 @@ FAIL after tests: boom
  5 │ main {
 --- exit 1
 
+=== utu check examples/error_demo/syntax/1228_document_at_top_level.utu
+ ERROR  @document goes inside html { @document { … } head { … } body { … } }, or in a wn sheet() rendered in head
+        parse-error · examples/error_demo/syntax/1228_document_at_top_level.utu:3:1
+
+ 1 │ // What: a page's @document CSS written at the file's top level.
+ 2 │ // Expect: @document goes inside html { @document { … } head { … } body { … } }, or in a wn sheet()
+ 3 │ @document {
+   │ ━
+   │ ╰─ unexpected
+ 4 │     p {
+ 5 │         color: red
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1229_keyword_parameter.utu
+ ERROR  'new' is a keyword, so it cannot name a value: rename it
+        foreign-syntax · examples/error_demo/syntax/1229_keyword_parameter.utu:3:40
+
+ 1 │ // What: a parameter named new, a keyword, used as a value.
+ 2 │ // Expect: 'new' is a keyword, so it cannot name a value: rename it
+ 3 │ fn changed(old: Str, new: Str) Bool => new.len() != old.len()
+   │                                        ━━━
+   │                                        ╰─ a keyword
+ 4 │
+ 5 │ main {
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1230_float_without_point.utu
+ ERROR  A float has its point: 1.0e3
+        parse-error · examples/error_demo/syntax/1230_float_without_point.utu:4:14
+
+ 2 │ // Expect: A float has its point: 1.0e3
+ 3 │ main {
+ 4 │     let x = 1e3
+   │              ━━
+   │              ╰─ ';'?
+ 5 │ }
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1231_range_without_parentheses.utu
+ ERROR  A range is written in parentheses: (0 ..< n), then a pipeline's stages
+        parse-error · examples/error_demo/syntax/1231_range_without_parentheses.utu:5:17
+
+ 3 │ main {
+ 4 │     let n = 4
+ 5 │     let all = 0 ..< n map |i| { i * 2 } collect(I32)
+   │                 ━━━
+   │                 ╰─ ';'?
+ 6 │ }
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1232_nested_mod.utu
+ ERROR  Unexpected 'mod': a mod goes at the top level of a file
+        parse-error · examples/error_demo/syntax/1232_nested_mod.utu:4:5
+
+ 2 │ // Expect: Unexpected 'mod': a mod goes at the top level of a file
+ 3 │ mod outer {
+ 4 │     mod Inner[T] {
+   │     ━━━
+   │     ╰─ unexpected
+ 5 │         fn id(x: T) T => x
+ 6 │     }
+--- exit 1
+
 === utu check examples/error_demo/syntax/12_js_arrow_return_type.utu
  ERROR  No -> before a return type
         foreign-syntax · examples/error_demo/syntax/12_js_arrow_return_type.utu:3:24
@@ -10662,6 +10834,56 @@ ok
    │ ╰─ here
  4 │
  5 │ main {
+--- exit 1
+
+=== utu check examples/error_demo/types/1374_found_printed.utu
+ ERROR  No method Found[I32].str
+        unknown-method · std:console:12:35
+
+10 │
+11 │     /// A line on standard output (`console.log`): `x.str()`.
+12 │     fn log(x: $T) Void { host_log(x.str()) }
+   │                                   ━━━━━━━
+   │                                   ╰─ no such method
+13 │
+14 │     /// A line on standard error, as a warning (`console.warn`): `x.str()`.
+
+   ╭─ examples/error_demo/types/1374_found_printed.utu
+ 7 │     console.log(xs first_where(I32) |x| { x > 5 } orelse fatal)
+   │     ───────────────────────────────────────────────────────────
+   │     ╰─ as log[Found[I32]] here
+
+  note  in log[Found[I32]]
+  note  A Found holds what was found: read it with .value
+--- exit 1
+
+=== utu check examples/error_demo/types/1375_generic_nullable_scalar_in_log.utu
+ ERROR  I32 cannot be nullable
+        invalid-nullable-type · examples/error_demo/types/1375_generic_nullable_scalar_in_log.utu:5:16
+
+ 3 │ using console from std:console
+ 4 │
+ 5 │ fn wrap(x: $T) ?T => x
+   │                ━━
+   │                ╰─ here
+ 6 │
+ 7 │ main {
+
+  note  in wrap[I32]
+  note  in wrap[I32]
+--- exit 1
+
+=== utu check examples/error_demo/types/1376_int_enum_mem_variant_names.utu
+ ERROR  mem authors: numbers only, each a variant's (the first variant is 0)
+        mem-initializer · examples/error_demo/types/1376_int_enum_mem_variant_names.utu:7:29
+
+ 5 │     | Human
+ 6 │
+ 7 │ const mem authors: Author = [Author.Bot, Author.Human]
+   │                             ━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │                             ╰─ here
+ 8 │
+ 9 │ main {
 --- exit 1
 
 === utu check examples/error_demo/types/13_if_else_branches.utu

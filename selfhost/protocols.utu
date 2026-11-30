@@ -756,6 +756,8 @@ fn same_type(a: I32, b: I32) Bool => a == b or ty_has_error(a) or ty_has_error(b
 /// The first member of `proto` type `t` lacks for a bound, or -1.
 fn bound_lack(t: I32, proto: I32) I32 {
     let d = ty_decl(t)
+    // (A value of the protocol has its every member, getters too: `Bag[Shape]`.)
+    if d == proto { return -1 }
     let c = first_child(decl_node[proto])
     while (c >= 0) {
         if is_kind(c, Node.Proto_member) {

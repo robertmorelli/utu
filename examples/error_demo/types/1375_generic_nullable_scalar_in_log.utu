@@ -1,0 +1,9 @@
+// What: a $T function returning ?T, called with an I32 inside console.log, whose argument is first checked as a guess.
+// Expect: I32 cannot be nullable (once compiled to a trap).
+using console from std:console
+
+fn wrap(x: $T) ?T => x
+
+main {
+    console.log(wrap(3) orelse 0)
+}

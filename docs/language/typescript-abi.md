@@ -63,7 +63,7 @@ Declaration shapes map onto ordinary UTU syntax:
 | `el.dataset.role = "x"` (string index signature) | same |
 | `setTimeout(() => {...}, 100)` (`TimerHandler`) | `Browser.setTimeout(cl() Void {...}, 100)` |
 | `list.forEach(el => el.remove())` | `list.forEach(cl(el) Void { el.remove(); })`: fewer parameters than declared are fine |
-| `xs.map(s => s.toUpperCase())` | `xs.map(cl(s) Str { s.toUpperCase(); })`: `U` is inferred from the closure |
+| `xs.map(s => s.toUpperCase())` | `xs.map(cl(s) Str { return s.toUpperCase() })`: `U` is inferred from the closure |
 | `new Blob(["a", "b"], { type })` | `new Browser.Blob(["a", "b"], &{ type: "text/plain" })` |
 | `el.addEventListener("x", f, { once: true })` | same shape, with `&{ once: true }` |
 | `const t = e.target as HTMLInputElement` | `alt e.target { Browser.HTMLInputElement \|t\| => ..., ~> ..., }` |

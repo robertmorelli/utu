@@ -572,6 +572,8 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
     if not ty_is(at, Ty.Nullable) {
         report2(Diag.NotNullable, a, -1, at, -1)
         if is_result_type(at) { result_not_null_note() }
+        // `a orelse b orelse c` is `(a orelse b) orelse c`, and `a orelse b` is never null.
+        if node_kind[a] == node_kind[node] { diag_note("orelse groups from the left: write a orelse (b orelse c)") }
         return error_since(m)
     }
     let t = ty_a[at]

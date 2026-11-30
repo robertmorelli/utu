@@ -237,6 +237,58 @@ let lu_raw: Bool = false
 let lu_bars: Bool = false
 /// The parens open at each open brace.
 vec lu_braces: I32
+/// How much deeper each open brace's block is (1, or 2 on a continued line).
+vec lu_steps: I32
+/// Depth still to drop once the current line (a deeper block's `}`) is out.
+let lu_drop: I32 = 0
+/// The step of the block a `}` just closed (for a `} else {` on its line).
+let lu_closed_step: I32 = 1
+/// Whether the line after a comment line is a `|` line (the comment is among them).
+let lu_next_field: Bool = false
+/// Whether the line just out went on after an operator on the line before.
+let lu_was_continued: Bool = false
+/// Whether the line before ended open (`let x =`, `a +`, `=> `): this one goes on with it, one deeper.
+let lu_open: Bool = false
+
+/// Whether a line starts with a pipeline stage and its capture (`map |x| {`,
+/// `take(3) |x|`): a stage on its own line goes on with the pipeline above.
+fn starts_stage(text: Str) Bool {
+    let k = 0
+    while (k < text.len() and ((text.get(k) >= 97 and text.get(k) <= 122) or text.get(k) == 95)) { k += 1 }
+    if k == 0 { return false }
+    let rest = text.slice(k, text.len()).trim_start()
+    if rest.starts_with("(") {
+        let depth = 0
+        let j = 0
+        while (j < rest.len()) {
+            if rest.get(j) == 40 { depth += 1 }
+            if rest.get(j) == 41 {
+                depth -= 1
+                if depth == 0 { break }
+            }
+            j += 1
+        }
+        rest = rest.slice(j + 1, rest.len()).trim_start()
+    }
+    if not rest.starts_with("|") or rest.starts_with("|=") or rest.starts_with("||") { return false }
+    let word = text.slice(0, k)
+    for (0 ..< Kw.count()) |w| { if iterator_form(w) >= 0 and word_text(w) == word { return true } }
+    return false
+}
+
+/// Whether a line ends in `=`, `=>` or a binary operator, so the statement goes on.
+fn ends_with_operator(text: Str) Bool {
+    // (Its code, before a comment after it: `x += 1   // =` ends in 1.)
+    let cut = text.index_of(" //", 0)
+    let t = (if cut >= 0 { text.slice(0, cut) } else { text }).trim_end()
+    // (A DSL body's `\/` and a comment's `*/` end it: no operator. A `&` is
+    // the promoted type as often as an and: `| biggest(Array[&]) &`.)
+    if t.len() == 0 or t.ends_with("\\/") or t.ends_with("*/") { return false }
+    let c = t.get(t.len() - 1)
+    if c == 61 or c == 43 or c == 42 or c == 47 or c == 37 or c == 94 { return true }
+    if c == 62 and t.len() >= 2 and t.get(t.len() - 2) == 61 { return true }
+    return t.ends_with(" -") or t.ends_with(" and") or t.ends_with(" or") or t.ends_with(" xor") or t.ends_with(" orelse")
+}
 
 fn lu_push(piece: Str) Void {
     lu_out = grown_strs(lu_out, lu_count)
@@ -248,16 +300,25 @@ fn lu_flush() Void {
     let text = if lu_raw { lu_line.trim_start() } else { lu_line.trim() }
     if lu_raw and text.ends_with("\r") { text = text.slice(0, text.len() - 1) }
     if text.trim().len() > 0 {
-        let field = text.starts_with("|") and lu_bars
-        // A line that continues a `(` or `[` opened in this block, one deeper.
+        // (A comment among `|` lines is one of them, as deep.)
+        let comment = text.starts_with("//")
+        let field = (text.starts_with("|") or (comment and lu_next_field)) and lu_bars
+        // A line that continues a `(` or `[` opened in this block, one deeper;
+        // `.f()` and a stage (`map |x|`) go on with the line before.
         let top = if lu_braces.len() > 0 { lu_braces[lu_braces.len() - 1] } else { 0 }
-        let continued = lu_start_parens > top and not has_code(")]}", text.get(0))
+        let goes_on = lu_open or starts_stage(text) or (text.starts_with(".") and not text.starts_with(".."))
+        let continued = (lu_start_parens > top or goes_on) and not has_code(")]}", text.get(0))
         lu_push(indent((if lu_depth < 0 { 0 } else { lu_depth }) + (if field or continued { 1 } else { 0 })) + text + "\n")
-        if not lu_raw { lu_bars = field or (lu_parens == 0 and text.ends_with(":") and not text.starts_with("//")) }
+        // (Went on with the line before: `let x =` then `promote p {`, or `filter |x| {`.)
+        lu_was_continued = goes_on and not has_code(")]}", text.get(0))
+        if not lu_raw and not (comment and lu_bars and lu_next_field) { lu_bars = field or (lu_parens == 0 and text.ends_with(":") and not comment) }
+        lu_open = not lu_raw and lu_parens == top and not text.starts_with("//") and ends_with_operator(text)
     }
     lu_line = ""
     lu_raw = false
     lu_start_parens = lu_parens
+    lu_depth -= lu_drop
+    lu_drop = 0
 }
 
 /// A blank line the author left between statements stays (one at most),
@@ -317,9 +378,13 @@ fn layout_utu(source: Str) Str {
     lu_depth = 0
     lu_parens = 0
     lu_start_parens = 0
+    lu_open = false
     lu_raw = false
     lu_bars = false
     lu_braces.clear()
+    lu_steps.clear()
+    lu_drop = 0
+    lu_was_continued = false
     let n = source.len()
     let i = 0
     while (i < n) {
@@ -329,7 +394,12 @@ fn layout_utu(source: Str) Str {
             lu_line = lu_line + source.slice(i, end)
             // A `\\` line is a string's: its trailing blanks are text.
             lu_raw = c == 92
+            // (A comment between `|` lines is one of them: the next line says.)
+            let k = end
+            while (k < n and is_js_space(source.get(k))) { k += 1 }
+            lu_next_field = k < n and source.get(k) == 124
             lu_flush()
+            lu_next_field = false
             i = end
             continue
         }
@@ -362,16 +432,18 @@ fn layout_utu(source: Str) Str {
         let fits = struct_.len() > 0 and lu_line.len() + struct_.len() <= 100
         let wutu = c == 123 and lu_parens == 0 and is_wutu_head(lu_line.trim())
         let body = if c == 123 and not empty and not fits and not wutu { one_line_body(source, i - 1) } else { "" }
+        // (A tuple's `.{` is one token's spelling: no space in it.)
+        let gap = if c == 123 and lu_line.trim_end().ends_with(".") { "" } else { " " }
         if empty {
             // An empty block stays `{}`.
-            lu_line = lu_line.trim_end() + " {}"
+            lu_line = lu_line.trim_end() + gap + "{}"
             i = text_index(source, "}", i) + 1
         } else if fits {
-            lu_line = lu_line.trim_end() + " " + compact(struct_)
+            lu_line = lu_line.trim_end() + gap + compact(struct_)
             i += struct_.len() - 1
         } else if body.len() > 0 {
             // A one-line body stays as written.
-            lu_line = lu_line.trim_end() + " " + body
+            lu_line = lu_line.trim_end() + gap + body
             i += body.len() - 1
         } else if wutu {
             // A Wutu body: laid out as Wutu, or kept as written.
@@ -391,16 +463,31 @@ fn layout_utu(source: Str) Str {
             i = lu_trailer(end)
             lu_flush()
         } else if c == 123 {
-            lu_line = lu_line.trim_end() + " {"
+            // A block opened on a line that started inside a `(` or `[` still
+            // open (an array's `Point {`), or that goes on after an operator,
+            // is one deeper than that line. (`xs.each(cl(x) {` is not.)
+            let top = if lu_braces.len() > 0 { lu_braces[lu_braces.len() - 1] } else { 0 }
+            let inside = lu_start_parens > top and lu_parens > top
+            // (`} else {` goes on as deep as the block it closes.)
+            let reopens = lu_line.trim().starts_with("}")
+            lu_line = lu_line.trim_end() + (if lu_line.trim_end().ends_with(".") { "{" } else { " {" })
             i = lu_trailer(i)
             lu_flush()
+            let step = if reopens { lu_closed_step } else if inside or lu_was_continued { 2 } else { 1 }
             lu_braces.push(lu_parens)
-            lu_depth += 1
+            lu_steps.push(step)
+            lu_depth += step
         } else if c == 125 {
             lu_flush()
             if lu_count >= 2 and lu_out[lu_count - 1] == "\n" { lu_count -= 1 }
+            // (A deeper block's `}` lines up with the line that opened it: the
+            // rest of its step goes once that line is out.)
+            let step = if lu_steps.len() > 0 { lu_steps[lu_steps.len() - 1] } else { 1 }
+            lu_closed_step = step
             lu_depth -= 1
+            lu_drop += step - 1
             if lu_braces.len() > 0 { lu_braces.resize(lu_braces.len() - 1) }
+            if lu_steps.len() > 0 { lu_steps.resize(lu_steps.len() - 1) }
             lu_line = "}"
             // What follows on its line stays there: a line break after `}` ends a
             // statement (`} - 1` and `} sum` would be new ones).

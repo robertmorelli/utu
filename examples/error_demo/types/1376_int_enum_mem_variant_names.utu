@@ -1,0 +1,10 @@
+// What: a const mem of an integer enum written with its variants' names.
+// Expect: mem authors: numbers only, each a variant's (the first variant is 0)
+enum(U8) Author:
+    | Bot
+    | Human
+
+const mem authors: Author = [Author.Bot, Author.Human]
+
+main {
+}

@@ -2460,13 +2460,19 @@ fn check_foreign_record(node: I32, t: I32, cx: Cx) I32 {
         }
         f = next_sibling(f)
     }
-    // Every required property is given.
+    // Every required property is given, but Object.prototype's, which every object has.
     let p = jfirst(props)
     while (p >= 0) {
-        if not jis_true(jget(jvalue(p), "optional")) and not record_names(node, p) { report2(Diag.ForeignRecordMissing, node, jstring_word(p), -1, -1) }
+        if not jis_true(jget(jvalue(p), "optional")) and not record_names(node, p) and not inherited_name(word_text(jstring_word(p))) { report2(Diag.ForeignRecordMissing, node, jstring_word(p), -1, -1) }
         p = jnext(p)
     }
     return foreign_call_op(vl_end(mt), t, fgs2(Fgt.OpenACloseSpaceEqGtSpaceOpenBraceBBraceEndClose, param_names(i), fields), m)
+}
+
+/// Whether `name` is a member of Object.prototype (`toString`, `constructor`, …): a record has it.
+fn inherited_name(name: Str) Bool {
+    return name == "constructor" or name == "toString" or name == "toLocaleString" or name == "valueOf"
+        or name == "hasOwnProperty" or name == "isPrototypeOf" or name == "propertyIsEnumerable"
 }
 
 /// The index signature of declaration `d` whose key is of type `kt` (else
@@ -2661,10 +2667,11 @@ fn js_array_receiver(literal: I32, key: I32, cx: Cx) I32 {
     if not is_array_type(lt) { return -1 }
     let elem = inst_arg(ty_inst(lt), 0)
     if member(ty_decl(lt), key, Space.Method) >= 0 { return -1 }
-    // `[1, 2]`: integer literals are JS numbers.
-    let c = if elem == prelude(Prelude.I32) { first_child(literal) } else { -1 }
+    // `[1, 2]`, `[1.5, 2.5]`: number literals are JS numbers (an F32's literals too).
+    let numeric = elem == prelude(Prelude.I32) or elem == prelude(Prelude.F32)
+    let c = if numeric { first_child(literal) } else { -1 }
     while (c >= 0 and is_number_literal(c)) { c = next_sibling(c) }
-    if elem == prelude(Prelude.I32) and c < 0 { elem = prelude(Prelude.F64) }
+    if numeric and c < 0 { elem = prelude(Prelude.F64) }
     let w = intern_text(fgs(Fgt.Array))
     for (0 ..< view_doc.len()) |v| {
         let at = if view_live(v) { jget_word(jget(view_json[v], "names"), w) } else { -1 }

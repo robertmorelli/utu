@@ -1,0 +1,23 @@
+// What: a for's handler using a named element (dialog as box) declared after the loop.
+// Expect: an unknown generated name, with a note to name the element before the for.
+let items: Array[I32] = [1, 2]
+
+html {
+    body {
+        ol {
+            for items |i, k| key k.str() {
+                li {
+                    button {
+                        on click {
+                            box.showModal()
+                        }
+                        | i.str()
+                    }
+                }
+            }
+        }
+        dialog as box {
+            "Hi"
+        }
+    }
+}

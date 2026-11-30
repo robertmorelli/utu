@@ -210,6 +210,11 @@ function strCases() {
     stdCase('I64', 'min', 'std_i64_min', 'a: I64, b: I64', 'I64', 'I64.min(a, b)', [3n, -4n], -4n),
     stdCase('I64', 'max', 'std_i64_max', 'a: I64, b: I64', 'I64', 'I64.max(a, b)', [3n, -4n], 3n),
     stdCase('I64', 'abs', 'std_i64_abs', 'a: I64', 'I64', 'I64.abs(a)', [-9n], 9n),
+    // Unsigned order: all ones (-1 across the boundary) is the greatest.
+    stdCase('U32', 'min', 'std_u32_min', 'a: U32, b: U32', 'U32', 'U32.min(a, b)', [-1, 3], 3),
+    stdCase('U32', 'max', 'std_u32_max', 'a: U32, b: U32', 'U32', 'U32.max(a, b)', [-1, 3], 4294967295),
+    stdCase('U64', 'min', 'std_u64_min', 'a: U64, b: U64', 'U64', 'U64.min(a, b)', [-1n, 3n], 3n),
+    stdCase('U64', 'max', 'std_u64_max', 'a: U64, b: U64', 'U64', 'U64.max(a, b)', [-1n, 3n], 18446744073709551615n),
     stdCase('Str', 'from_codes', 'std_str_from_codes', '', 'I32', 'if Str.from_codes([72, 105, 33, 0], 3) == "Hi!" and Str.from_codes([1], 0) == "" { 1; } else { 0; }', [], 1),
   ];
 }

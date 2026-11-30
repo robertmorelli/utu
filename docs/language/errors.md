@@ -97,7 +97,7 @@ block's end, `a()` runs, then `b()`'s exception leaves the block.
 | --- | --- |
 | `try 5` | `try needs a Result, not I32` |
 | `try` of `Result[I32, I32]` in a function returning `Result[I32, Str]` | `try passes on I32; the function's errors are Str` |
-| `try` or `errdefer` in a function returning `I32` | `try in a function returning I32, not a Result` |
+| `try` (or `errdefer`) in a function returning `I32` | `try in a function returning I32, not a Result` (`errdefer in …` for an errdefer) |
 | `try` or `errdefer` in a generator | `try in a generator` |
 | `try` inside a `defer` | `try in defer` |
 | `r._value` | `Result has no field _value` |

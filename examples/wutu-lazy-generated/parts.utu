@@ -1,0 +1,9 @@
+// A Wutu file with no `using Browser`: the compiler writes one (a generated
+// file), which once put the files after it out of step with the host's list.
+mod parts {
+    fn note(slug: Str) Externref => @wutu/\
+    p.note {
+        |> "Notes on " + slug
+    }
+    \/
+}

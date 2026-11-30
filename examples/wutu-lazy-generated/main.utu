@@ -1,0 +1,18 @@
+// An html page importing a lazy part whose Browser import is generated, and
+// a wn whose lets come before its @island.
+using parts lazy from "./parts.utu"
+
+wn like_button() {
+    let likes = 0
+    @island "like-button"
+    button {
+        | `Like ${likes}`
+    }
+}
+
+html {
+    body {
+        | like_button()
+        |> parts.note("lazy")
+    }
+}

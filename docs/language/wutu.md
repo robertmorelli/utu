@@ -102,7 +102,7 @@ name (`on changed`, `on resized`). `@reactive`,
 element, `@unmanaged;` and CSS at-rules (`@media`, `@container`, …) are the
 only `@` forms, and any other is an error. Interpolated strings become text, never HTML.
 Written strings take Utu's escapes: `"say \"hi\"";`, `"\u2192";`, `"\\";`.
-A number or Bool in a text hole shows as its `str()`: `= state.count;`.
+A number or Bool in a text hole shows as its `str()`: `| state.count`.
 
 A URL from a value is checked on every render, first and update alike, as an
 attribute (`href = link;`) or a property (`.href = link;`): `href`, `src`,
@@ -122,7 +122,8 @@ A `meta`'s `content` from a value (a refresh's URL) with any of those schemes
 anywhere goes too. An event handler is never an attribute: `onclick = …;` is
 an error in any case (`oNclick`, on a custom element too); an attribute's
 name is always written, so the run time needs no check. (One is `on` and a DOM event's name; `one`,
-`only` and `onfoo` run nothing, so they are attributes.) A `script` is code,
+`only` and `onfoo` run nothing, so on a custom element they are attributes; on an HTML
+element an attribute it does not have is an error, as any is.) A `script` is code,
 so its attributes and text are only as written (`src = "/app.js";`, `"…";`):
 `src = url;` or `= code;` in a script is an error. HTML holds the text of
 `style`, `noscript`, `iframe` (and `xmp`, `noembed`, `noframes`, `plaintext`)
@@ -254,7 +255,8 @@ dynamic child (text, scalars, components, lists, or DOM nodes).
 Components are ordinary typed Utu functions. Pass data or DOM nodes as normal
 parameters and insert returned nodes with `|> component(args)`. There is no
 separate component registry or wrapper element. A node supplied as a slot is
-moved into the parent by the DOM's normal append semantics.
+moved into the parent by the DOM's normal append semantics. (This block and the
+like are a function's body, as in `fn view() Externref { return @wutu/\ … \/ }`.)
 
 ```utu
 @wutu/\
@@ -646,7 +648,8 @@ utu build examples/wutu-five/folio/main.utu --out dist/folio
 
 The formatter lays out surrounding Utu and parsed Wutu islands together, while
 preserving foreign DSL payloads, strings and templates.
-Commented template bodies are conservatively preserved. It changes only layout:
+Commented template bodies are conservatively preserved. It changes layout, and writes
+a function whose body is one `return e` as `fn f() T => e`; nothing else:
 a file whose new layout would parse to a different tree, or that does not parse,
 is left as it is (`format` says which), and an island whose layout would change
 more than whitespace keeps its text. The VS Code extension
@@ -674,7 +677,8 @@ a clean browser context: render public defaults, never private build credentials
 or user data. The current prerenderer captures synchronous initialization; it is
 not an asynchronous data loader or routing system. `--no-prerender` skips this
 step. `utu build` takes these modes: `-O small` (the default) and
-`-O fast` keep the safety checks, `-O smallUnsafe` and `-O fastUnsafe` drop them. It builds
+`-O fast` keep the safety checks, `-O smallUnsafe` and `-O fastUnsafe` drop them, and `-O debug`
+builds unoptimized with names and a source map. It builds
 beside `--out` and moves its files in only once the build and prerender succeed: a failed build
 leaves `--out` as it was, and other files there are kept. Playwright and the compiler are build tools; neither ships in the website.
 The five-site build includes prerendered HTML in its 14.5 KB gzip per-site budget.
@@ -696,7 +700,8 @@ mod theme {
 }
 ```
 
-Install it with `@style theme.sheet();` before the Wutu root. Identical sheets
+Install it with `@style theme.sheet();` first in the template, before its root
+(inside `html { … }`, or a `wn`'s body), not at the file's top level. Identical sheets
 are installed once, including during hydration, and several `@style` lines
 install in source order. Static (non-reactive) projects support `@style` too. The compiler preserves the raw
 CSS payload: it has no property, selector, value, or at-rule allowlist. Browser

@@ -2081,7 +2081,8 @@ fn walk_variant_path(node: I32, w: Walk) I32 {
 /// The enum of variants a name before `.V` names, or -1.
 fn enum_named(n: I32) I32 {
     let d = lookup(word_of(n))
-    return if decl_is(d, Decl.Enum) { d } else { -1 }
+    // (An integer enum's too: `alt` on one is reported once, not again at `Author.Bot`.)
+    return if decl_is(d, Decl.Enum) or decl_is(d, Decl.IntEnum) { d } else { -1 }
 }
 
 /// A module name: the module (through an alias), recorded on it.

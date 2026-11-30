@@ -24,12 +24,17 @@ mod U32 {
     //   bnot a = a xor 0xFFFFFFFF
     fn &:neg  |a| & => @ir/\ <ir-u32-sub><ir-lit kind="int" type-name="U32" value="0"/><ir-ident name="a"/></ir-u32-sub> \/;
     fn &:bnot |a| & => @ir/\ <ir-u32-xor><ir-ident name="a"/><ir-lit kind="int" type-name="I32" value="-1"/></ir-u32-xor> \/;
+    // The lesser and the greater of two (unsigned order).
+    fn min(p: &, q: &) & { return if p < q { p } else { q } }
+    fn max(p: &, q: &) & { return if q < p { p } else { q } }
     // Leading zeros, trailing zeros, and one bits: each as a U32.
     fn clz(x: &) & => @ir/\ <ir-i32-clz><ir-ident name="x"/></ir-i32-clz> \/;
     fn ctz(x: &) & => @ir/\ <ir-i32-ctz><ir-ident name="x"/></ir-i32-ctz> \/;
     fn popcnt(x: &) & => @ir/\ <ir-i32-popcnt><ir-ident name="x"/></ir-i32-popcnt> \/;
 
     // Conversions are one wasm instruction each. Float → int saturates (NaN → 0), like Rust `as`.
+    // Itself: so `x.u32()` reads one way for every number type (a generic body).
+    fn &.u32 |self| () & => @ir/\ <ir-ident name="self"/> \/;
     fn &.i32 |self| () I32 => @ir/\ <ir-i32-or><ir-ident name="self"/><ir-lit kind="int" type-name="I32" value="0"/></ir-i32-or> \/;
     fn &.i64 |self| () I64 => @ir/\ <ir-i64-extend-u><ir-ident name="self"/></ir-i64-extend-u> \/;
     fn &.u64 |self| () U64 => @ir/\ <ir-u64-extend-u><ir-ident name="self"/></ir-u64-extend-u> \/;

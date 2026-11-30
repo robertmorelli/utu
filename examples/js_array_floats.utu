@@ -1,0 +1,11 @@
+// An unannotated literal of floats, read through JS array members native
+// arrays lack (join, forEach): a JS array of numbers, as integers' literals are.
+using JS from std:JS
+using console from std:console
+
+main {
+    let xs = [1.5, 2.5]
+    console.log(xs.join("-"))
+    let ys = [3.0, 4.0]
+    ys.forEach(cl(v) Void { console.log(v) })
+}

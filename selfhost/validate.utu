@@ -204,6 +204,12 @@ fn validate_directive(k: I32) Void {
             report(Diag.GpuError, d, intern_text("#workgroup requires 1 to 3 positive integer dimensions"))
             return
         }
+        // (`#workgroup(8, 8)` on `|i|`: a dimension the grid has not runs each thread again.)
+        let dims = child_count(child_of_kind(dir_fn[k], Node.Capture))
+        if count > dims {
+            report(Diag.GpuError, d, intern_text(`#workgroup gives ${count} dimensions to a kernel over ${dims} (|…| names each): give at most ${dims}`))
+            return
+        }
         let j = k - 1
         while (j >= 0 and dir_fn[j] == dir_fn[k]) {
             if directive_kind(dir_node[j]) == 5 {

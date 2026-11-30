@@ -1,0 +1,13 @@
+// What: alt on an integer enum, its arms qualified (Author.Bot).
+// Expect: alt on Author, with the note to match it, and nothing more (no Unknown module Author).
+enum(U8) Author:
+    | Bot
+    | Human
+
+fn f(a: Author) I32 => alt a {
+    Author.Bot => 1,
+    ~> 0,
+}
+
+main {
+}

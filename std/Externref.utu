@@ -8,4 +8,11 @@
 
 mod Externref {
     type & = @ir/\ <ir-wasm-ref type-repr="wasm-externref"/> \/
+
+    // The host value as text, as JavaScript's String() spells it (a caught
+    // Error is its message with its name). Ships only when used.
+    fn &.str |self| () Str {
+        let format: fun(Externref) Str = @es/\ (v) => String(v) \/
+        return format(self)
+    }
 }
