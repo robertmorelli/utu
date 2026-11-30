@@ -1290,13 +1290,6 @@ fn gpu_mem_of() I32 {
     return m
 }
 
-fn write_gpu_mem_json(has_prev: Bool) Bool {
-    if gpu_mem_id < 0 { return has_prev }
-    if not has_prev { json_text(sms(Sml.Mems)) } else { json_byte(44) }
-    json_text(sms2(Sml.NameKindHostTrue, "__gpu", "U32"))
-    return true
-}
-
 /// Helper `(words: i32) -> Void`: ensures `gpu_mem` has at least `words * 4` bytes.
 fn gpu_ensure_words_fn() I32 {
     if gpu_ensure_fn >= 0 { return gpu_ensure_fn }

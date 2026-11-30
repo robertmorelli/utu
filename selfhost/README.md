@@ -38,11 +38,9 @@ of these files, so a stale build is refused).
 `src/selfhost/` drives it from JavaScript; `cli/utu.mjs` is its command
 line.
 
-Its text (messages, word lists, code templates, enum names) is tables
-(`strtab.utu`): each file's strings are an enum and a `*_src` function,
-laid end to end in one string the first time the compiler needs one (the
-module is served with brotli, which compresses them as well as packing
-them did). A template's `{0}` … `{3}` are filled where it is used.
+Code generators keep their templates alongside the code that uses them.
+Numbered holes are filled as code is emitted. Diagnostics select their
+message or label before resolving its named holes.
 
 ## Lexer
 
@@ -238,10 +236,10 @@ behaved and diagnosed as stage -1's did, or differed on purpose
 (baselines/README.md).
 
 A diagnostic is recorded as a kind, a node, and up to four arguments (a
-word, types, counts, declarations); `diag.utu` makes its name, message, and
-span when the host asks for them: each kind's messages are templates
-(`diag_text_src`), and `diag_text` picks one and fills its holes (`{w}` the
-word, `{ta}` type a, …). As in stage 0, a missing import or a file
+word, types, counts, declarations). When the host requests the message,
+`diag_text` chooses the wording for that condition. `diag_fill` substitutes
+the arguments it needs, such as the word for `{w}` or type a for `{ta}`.
+As in stage 0, a missing import or a file
 that does not parse ends the build, any other mistake does not stop
 checking, and a mismatch that follows from another (a local typed by a
 mistaken initializer) is counted under it: `(+1 caused by this)`.

@@ -75,6 +75,8 @@ export mem decl_owner: I32
 /// Field: its index. Ambiguous (a name two opened modules have): one of
 /// them, and its owner the other.
 vec decl_a: I32
+/// Type parameters bound by a function declaration.
+vec fn_binders: I32
 
 /// The declaration a name node refers to, by node; -1 for none.
 export mem node_decl: I32
@@ -616,6 +618,7 @@ fn reset_resolve() Void {
     decl_node.clear()
     decl_owner.clear()
     decl_a.clear()
+    fn_binders.clear()
     node_decl.clear()
     diag_reset()
     bind_word.clear()
@@ -645,10 +648,10 @@ fn name_word(node: I32) I32 {
 /// A declaration named by `name_at` (or by its module when that is `&`),
 /// recorded on its name node.
 fn declare_named(kind: Decl, name_at: I32, node: I32, owner: I32) I32 {
-    let word = name_word(name_at)
+    let n = name_node(name_at)
+    let word = if n < 0 { -1 } else { word_of(n) }
     if word < 0 and owner >= 0 and decl_is(owner, Decl.Module) { word = decl_name[owner] }
     let decl = declare(kind, word, node, owner)
-    let n = name_node(name_at)
     if n >= 0 { node_decl[n] = decl }
     return decl
 }
@@ -975,18 +978,25 @@ fn bind_import(i: I32) Void {
     }
 }
 
-/// The node kind of the top-level item named `word` that the file `using`
-/// `item` imports declares, when it is not a mod; else -1.
-fn imported_item_kind(item: I32, word: I32) I32 {
+/// The first item in the file named by a using declaration.
+fn first_imported_item(using_node: I32) I32 {
     for (0 ..< import_node.len()) |i| {
-        let file = import_target[i]
-        if import_node[i] == item and file >= 0 and file_root[file] >= 0 {
-            let c = first_child(file_root[file])
-            while (c >= 0) {
-                if not is_kind(c, Node.Module_decl) and not is_kind(c, Node.Using_decl) and item_name_node(c) >= 0 and word_of(item_name_node(c)) == word { return node_kind[c] }
-                c = next_sibling(c)
-            }
+        if import_node[i] == using_node {
+            let file = import_target[i]
+            if file >= 0 and file_root[file] >= 0 { return first_child(file_root[file]) }
         }
+    }
+    return -1
+}
+
+fn imported_item_kind(item: I32, word: I32) I32 {
+    let child = first_imported_item(item)
+    while (child >= 0) {
+        if not is_module_item(child) {
+            let name = item_name_node(child)
+            if name >= 0 and word_of(name) == word { return node_kind[child] }
+        }
+        child = next_sibling(child)
     }
     return -1
 }
@@ -994,17 +1004,15 @@ fn imported_item_kind(item: I32, word: I32) I32 {
 /// The mods the file `using` `item` imports declares: "'a', 'b'", or "no modules".
 fn imported_modules_text(item: I32) Str {
     let out = ""
-    for (0 ..< import_node.len()) |i| {
-        let file = import_target[i]
-        if import_node[i] == item and file >= 0 and file_root[file] >= 0 {
-            let c = first_child(file_root[file])
-            while (c >= 0) {
-                if is_kind(c, Node.Module_decl) { out = rss3(Rst.ABCTick, out, pick(out.len() == 0, "'", rss(Rst.CommaSpaceTick)), word_text(name_word(first_child(c)))) }
-                c = next_sibling(c)
-            }
+    let child = first_imported_item(item)
+    while (child >= 0) {
+        if is_kind(child, Node.Module_decl) {
+            let name = word_text(name_word(first_child(child)))
+            out = `${out}${pick(out.len() == 0, "'", ", '")}${name}'`
         }
+        child = next_sibling(child)
     }
-    return if out.len() == 0 { rss(Rst.NoModules) } else { out }
+    return if out.len() == 0 { "no modules" } else { out }
 }
 
 /// A declaration of a file named like a module of the prelude, reported at
@@ -1016,7 +1024,7 @@ fn standard_name(decl: I32, name_at: I32) Void {
 
 fn short_type_name(word: I32) Bool {
     let t = word_text(word)
-    return t == "S" or t == "B" or t == "U" or t == "I" or t == rss(Rst.F) or t == rss(Rst.C)
+    return t == "S" or t == "B" or t == "U" or t == "I" or t == "F" or t == "C"
 }
 
 /// The node naming a top-level item, or -1.
@@ -1043,12 +1051,22 @@ fn same_path(i: I32, j: I32) Bool {
     return true
 }
 
+/// Imports of the same host module share its view.
+fn imported_view(i: I32) I32 {
+    let view = view_of_import(i)
+    if view >= 0 { return view }
+    for (0 ..< import_file.len()) |j| {
+        if import_target[j] == -2 and same_path(i, j) {
+            view = view_of_import(j)
+            if view >= 0 { return view }
+        }
+    }
+    return -1
+}
+
 /// Whether a `using` says `lazy`.
 fn using_is_lazy(node: I32) Bool {
-    for (node_first[node] ..< node_last[node]) |t| {
-        let n = tok_end[t] - tok_start[t]
-        if n == 4 and src[tok_start[t]] == 108 and src[tok_start[t] + 1] == 97 and src[tok_start[t] + 2] == 122 and src[tok_start[t] + 3] == 121 { return true }
-    }
+    for (node_first[node] ..< node_last[node]) |t| { if token_spells(t, "lazy") { return true } }
     return false
 }
 
@@ -1078,7 +1096,7 @@ fn declare_program() Void {
     }
     // Short names of common types, as the prelude's (a file's own S comes
     // first; C is Component). A name no file has written is not bound.
-    for (["S", "B", "U", "I", rss(Rst.F), rss(Rst.C)], ["Str", "Bool", "U64", "I64", "F64", rss(Rst.Component)]) |short, long| {
+    for (["S", "B", "U", "I", "F", "C"], ["Str", "Bool", "U64", "I64", "F64", "Component"]) |short, long| {
         let s = intern_text(short)
         let l = intern_text(long)
         if s < word_top.len() and l < word_top.len() and lookup(l) >= 0 { bind(s, lookup(l)) }
@@ -1105,28 +1123,24 @@ fn declare_program() Void {
     for (0 ..< import_file.len()) |i| {
         if import_target[i] == -2 {
             let m = declare_named(Decl.Foreign, first_child(import_node[i]), import_node[i], -1)
-            decl_a[m] = view_of_import(i)
-            // Files that import one module share its view, bound to one of them.
-            for (0 ..< import_file.len()) |j| {
-                if decl_a[m] < 0 and import_target[j] == -2 and same_path(i, j) { decl_a[m] = view_of_import(j) }
-            }
+            decl_a[m] = imported_view(i)
             let path = import_path[i]
             // (`"npm:x"` without its quotes; `node:x` as written.)
             let text = node_text(path)
             if text.starts_with(Str.from_code_point(34)) { text = text.slice(1, text.len() - 1) }
             // `"node:fss"`: no module of Node's, whatever the host found.
-            let node_name = if text.starts_with(rss(Rst.NodeColon)) { text.slice(5, text.len()) } else { "" }
+            let node_name = if text.starts_with("node:") { text.slice(5, text.len()) } else { "" }
             if node_name.len() > 0 and not in_words(node_modules(), node_name) {
                 decl_a[m] = -1
                 report2(Diag.HostMissing, path, intern_text(text), 1, -1)
                 let near = near_in_words(intern_text(node_name), node_modules())
                 // (Inside the quotes: the fix's text is the name's.)
                 let e = tok_end[node_last[path] - 1] - (node_text(path).len() - text.len()) / 2
-                if near >= 0 { diag_fix(e - text.len(), e, rss1(Rst.Node, word_text(near)), rss1(Rst.UseNode, word_text(near))) }
+                if near >= 0 { diag_fix(e - text.len(), e, `node:${word_text(near)}`, `Use node:${word_text(near)}`) }
             } else if decl_a[m] < 0 {
                 // The host found none (an npm package not installed).
                 report(Diag.HostMissing, path, intern_text(text))
-                if node_name.len() > 0 { diag_note(rss(Rst.NodeModulesDeclarationsComeFromTypes)) }
+                if node_name.len() > 0 { diag_note("node: modules' declarations come from @types/node in node_modules") }
             }
         }
     }
@@ -1257,7 +1271,7 @@ fn check_using_names(root: I32) Void {
             let b = top_item[j]
             if word_of(top_name[k]) == word and (is_kind(a, Node.Using_decl) or is_kind(b, Node.Using_decl) or mod_clash(a, b) or mod_clash(b, a)) and not same_import(a, b) {
                 report(Diag.DuplicateDeclaration, b, word)
-                if top_name[j] != b { diag_focus(node_first[top_name[j]], node_last[top_name[j]] - 1, rss(Rst.Again)) }
+                if top_name[j] != b { diag_focus(node_first[top_name[j]], node_last[top_name[j]] - 1, "again") }
                 diag_place(Extra.Related, top_name[k], "first here")
                 // The file's own mod is the name's (no cascade through the import).
                 if is_kind(a, Node.Module_decl) { bind(word, node_decl[top_name[k]]) }
@@ -1458,7 +1472,7 @@ fn clashes_mem(word: I32) Bool {
 fn report_twice(decl: I32, first: I32) Void {
     report(Diag.DuplicateDeclaration, decl_node[decl], decl_name[decl])
     let again = decl_name_at(decl)
-    if again != decl_node[decl] { diag_focus(node_first[again], node_last[again] - 1, rss(Rst.Again)) }
+    if again != decl_node[decl] { diag_focus(node_first[again], node_last[again] - 1, "again") }
     diag_place(Extra.Related, decl_name_at(first), "first here")
 }
 
@@ -1537,12 +1551,12 @@ fn resolve_names() I32 {
         report2(if missing_why == 1 { Diag.ImportCycle } else { Diag.UnknownImport }, at, -1, missing_why, -1)
         // (`using console from std:Consle`: the std module it names.)
         let m = std_module(node_text(name_node(first_child(at))))
-        if missing_why == 2 and m.len() > 0 { diag_note(rss2(Rst.UsingFromStd, m, std_file(m))) }
+        if missing_why == 2 and m.len() > 0 { diag_note(`using ${m} from std:${std_file(m)}`) }
         // `std:Console`, as std's files were once named: their names now.
         let path = using_path(at)
         let now = if path >= 0 and is_kind(path, Node.Platform_path) { node_text(path).to_lower() } else { "" }
         if missing_why == 2 and (now == "std:console" or now == "std:time" or now == "std:wutu") and now != node_text(path) {
-            diag_fix(tok_start[node_first[path]], tok_end[node_last[path] - 1], now, rss1(Rst.UseStd, now.slice(4, now.len())))
+            diag_fix(tok_start[node_first[path]], tok_end[node_last[path] - 1], now, `Use std:${now.slice(4, now.len())}`)
         }
     }
     save_diagnostics()
@@ -1577,7 +1591,7 @@ fn wutu_sugar_in(parent: I32) I32 {
 
 /// Whether a file's items include `using Browser …`.
 fn imports_browser(root: I32) Bool {
-    let browser = intern_text(rss(Rst.Browser))
+    let browser = intern_text("Browser")
     let item = first_child(root)
     while (item >= 0) {
         if is_kind(item, Node.Using_decl) and word_of(first_child(item)) == browser { return true }
@@ -1603,9 +1617,9 @@ fn desugar_wutu_items(parent: I32) Void {
             dsl_current_site = item
             let result_type = "Externref"
             let code = if is_kind(item, Node.Export_html_decl) {
-                rss(Rst.MainWutuPageWutu)
+                "main { wutu.page(@wutu/\\ \\/) }"
             } else {
-                rss2(Rst.FnWutu, bytes_text(tok_end[node_first[item]], open), result_type)
+                `fn${bytes_text(tok_end[node_first[item]], open)} ${result_type} => @wutu/\\ \\/`
             }
             dsl_current_site = item
             dsl_current_from = -1
@@ -1694,42 +1708,47 @@ fn restore_diagnostics() Void {
 /// aliases; the next resolves bodies.
 fn walk_program(headers: Bool) Void {
     let entry = entry_file()
+    let walk = Walk { module: -1, headers: headers }
     for ([FileRole.Prelude, FileRole.Import, FileRole.Entry, FileRole.Generated]) |role| {
-        // A scope entered stays for the next file in it (generated files
-        // share their owner's): the bindings are as if entered again.
         let outer = scope_mark()
         let entered = -1
         for (0 ..< file_root.len()) |file| {
-            if file_role[file] == role.i32() and file_root[file] >= 0 {
-                let scope = scope_file(file, entry)
-                if scope != entered {
-                    scope_pop(outer)
-                    enter_file(scope)
-                    entered = scope
-                }
-                let file_mark = scope_mark()
-                let item = first_child(file_root[file])
-                while (item >= 0) {
-                    if is_kind(item, Node.Module_decl) {
-                        let module = node_decl[name_node(first_child(item))]
-                        let mark = scope_mark()
-                        bind_module(module)
-                        let c = first_child(item)
-                        while (c >= 0) {
-                            walk_item(c, Walk { module: module, headers: headers })
-                            c = next_sibling(c)
-                        }
-                        scope_pop(mark)
-                    } else if is_kind(item, Node.Using_decl) or declares_item(file, item) or is_kind(item, Node.Test_decl) or is_kind(item, Node.Bench_decl) {
-                        walk_item(item, Walk { module: -1, headers: headers })
-                    }
-                    item = next_sibling(item)
-                }
-                scope_pop(file_mark)
+            if file_role[file] != role.i32() or file_root[file] < 0 { continue }
+            let scope = scope_file(file, entry)
+            if scope != entered {
+                scope_pop(outer)
+                enter_file(scope)
+                entered = scope
             }
+            let mark = scope_mark()
+            walk_file(file, walk)
+            scope_pop(mark)
         }
         scope_pop(outer)
     }
+}
+
+fn walk_file(file: I32, w: Walk) Void {
+    let item = first_child(file_root[file])
+    while (item >= 0) {
+        if is_kind(item, Node.Module_decl) { walk_module(item, w.headers) }
+        else if is_kind(item, Node.Using_decl) or declares_item(file, item)
+            or is_kind(item, Node.Test_decl) or is_kind(item, Node.Bench_decl) { walk_item(item, w) }
+        item = next_sibling(item)
+    }
+}
+
+fn walk_module(item: I32, headers: Bool) Void {
+    let module = node_decl[name_node(first_child(item))]
+    let w = Walk { module: module, headers: headers }
+    let mark = scope_mark()
+    bind_module(module)
+    let child = first_child(item)
+    while (child >= 0) {
+        walk_item(child, w)
+        child = next_sibling(child)
+    }
+    scope_pop(mark)
 }
 
 fn walk_item(item: I32, w: Walk) Void {
@@ -1808,15 +1827,15 @@ fn walk_using(item: I32, w: Walk) Void {
         let kind = imported_item_kind(item, word_of(n))
         // `using Point |P|` with `struct Point`: the same, in this file.
         let found = lookup(word_of(n))
-        if kind < 0 and using_path(item) < 0 and found >= 0 and decl_node[found] >= 0 and item_kind_text(node_kind[decl_node[found]]) != rss(Rst.NotAMod) { kind = node_kind[decl_node[found]] }
+        if kind < 0 and using_path(item) < 0 and found >= 0 and decl_node[found] >= 0 and item_kind_text(node_kind[decl_node[found]]) != "not a mod" { kind = node_kind[decl_node[found]] }
         if kind >= 0 {
             report2(Diag.ImportNotModule, n, word_of(n), kind, -1)
-            if using_path(item) >= 0 { diag_note(rss(Rst.DeclareItInAModThere)) }
+            if using_path(item) >= 0 { diag_note("Declare it in a mod there (mod m { … }) and import that") }
         } else {
             report_unknown(Diag.UnknownModule, n, word_of(n), Seek.Module)
             // (An import names a mod of the file: `mod guide { … }` for `using guide … from`.)
             if using_path(item) >= 0 and diag_fresh == 1 { diag_a[diag_a.len() - 1] = item }
-            if using_path(item) >= 0 { diag_note(rss2(Rst.TheFileHasNoModDeclare, word_text(word_of(n)), word_text(word_of(n)))) }
+            if using_path(item) >= 0 { diag_note(`The file has no mod ${word_text(word_of(n))}: declare one there, mod ${word_text(word_of(n))} { … }`) }
         }
         return
     }
@@ -1845,7 +1864,7 @@ fn register_method(item: I32, w: Walk) Void {
         // `fn Rec[Sq].m`: the head names a protocol (read on as Sq's, said once).
         if owner >= 0 and not decl_is(owner, Decl.Proto) {
             report2(Diag.BoundNotProto, receiver, -1, owner, 3)
-            diag_label(rss(Rst.NotAProtocol))
+            diag_label("not a protocol")
             // (A generic type's `[I32]` is its instance, not the type read on.)
             let n = if is_generic(module_of(owner)) { -1 } else { impl_target(args) }
             owner = if n >= 0 { node_decl[n] } else { -1 }
@@ -1950,11 +1969,11 @@ fn as_type(node: I32, t: I32) I32 {
     let mod_name = word_text(decl_name[m])
     let name = word_text(word_of(n))
     if word_of(n) == decl_name[m] {
-        diag_note(rss1(Rst.NameATypeInItT, mod_name))
+        diag_note(`Name a type in it (${mod_name}.T), or declare one: struct &: …`)
     } else if inner >= 0 and is_type_decl(inner) {
-        diag_note(rss3(Rst.RenamesTheModToNameIts, name, name, mod_name))
+        diag_note(`|${name}| renames the mod; to name its ${name}, open it: using ${mod_name};`)
     } else {
-        diag_note(rss2(Rst.RenamesTheModNameAType, name, name))
+        diag_note(`|${name}| renames the mod; name a type in it: ${name}.T`)
     }
     return -1
 }
@@ -1987,7 +2006,7 @@ fn walk_type(node: I32, w: Walk) Void {
     let kind = node_kind[node]
     // `Void` (or `V`) where no declaration has the name: no value.
     if kind == Node.Ref_type.i32() and is_kind(first_child(node), Node.Type_ident) and lookup(word_of(first_child(node))) < 0
-        and (node_text(first_child(node)) == "Void" or node_text(first_child(node)) == rss(Rst.V)) {
+        and (node_text(first_child(node)) == "Void" or node_text(first_child(node)) == "V") {
         node_kind[node] = Node.Void_type.i32()
         return
     }
@@ -2129,7 +2148,7 @@ fn walk_type_item(item: I32, w: Walk) Void {
                 let d = as_type(t, walk_impl_name(t, w))
                 if d >= 0 and not decl_is(d, Decl.Proto) {
                     report2(Diag.BoundNotProto, t, -1, d, if is_kind(item, Node.Enum_decl) { 2 } else { 1 })
-                    diag_label(rss(Rst.NotAProtocol))
+                    diag_label("not a protocol")
                 } else if d >= 0 and listed_before(c, t, d) {
                     report2(Diag.DuplicateDeclaration, t, decl_name[d], 7, -1)
                 }
@@ -2201,7 +2220,7 @@ fn walk_bounds(list: I32, w: Walk) Void {
                 let d = walk_impl_name(b, w)
                 if d >= 0 and not decl_is(d, Decl.Proto) {
                     report2(Diag.BoundNotProto, b, -1, d, -1)
-                    diag_label(rss(Rst.NotAProtocol))
+                    diag_label("not a protocol")
                 }
                 b = next_sibling(b)
             }
@@ -2264,9 +2283,14 @@ fn walk_fn(item: I32, w: Walk) Void {
     let prev_pipe = resolving_pipeline
     if is_kind(item, Node.Pipeline_decl) { resolving_pipeline = 1 }
     let c = next_sibling(name)
-    let params = c
-    while (params >= 0 and not is_kind(params, Node.Param_list)) { params = next_sibling(params) }
-    if params >= 0 { declare_binders(params, decl, 0) }
+    let params = child_of_kind(item, Node.Param_list)
+    if params >= 0 {
+        let count = declare_binders(params, decl, 0)
+        if count > 0 and decl_is(decl, Decl.Fn) and decl_node[decl] == item and is_kind(item, Node.Fn_decl) {
+            while (fn_binders.len() <= decl) { fn_binders.push(0) }
+            fn_binders[decl] = count
+        }
+    }
     while (c >= 0) {
         let kind = node_kind[c]
         if kind == Node.Self_param.i32() {
@@ -2684,83 +2708,3 @@ fn static_member(owner: I32, word: I32) I32 {
     if module_named(owner) != owner { return member(module_named(owner), word, Space.Member) }
     return -1
 }
-
-//! == Text
-//!
-//! This file's strings and templates, in the string table (strtab.utu).
-
-enum(U8) Rst:
-    | ABCTick
-    | Node
-    | UseNode
-    | UseStd
-    | UsingFromStd
-    | FnWutu
-    | TheFileHasNoModDeclare
-    | NameATypeInItT
-    | RenamesTheModToNameIts
-    | RenamesTheModNameAType
-    | CommaSpaceTick
-    | NoModules
-    | F
-    | C
-    | Component
-    | NodeColon
-    | NodeModulesDeclarationsComeFromTypes
-    | Again
-    | Browser
-    | WnAndHtmlBuildOnStd
-    | UsingBrowserFromStdBrowser
-    | UsingSimd
-    | SimdWords
-    | ImportStdBrowser
-    | BrowserHTMLElement
-    | BrowserDocumentFragment
-    | BrowserSVGElement
-    | MainWutuPageWutu
-    | NotAMod
-    | DeclareItInAModThere
-    | NotAProtocol
-    | V
-
-fn rss_src(t: Rst) Str {
-    return match t {
-        Rst.ABCTick => "{0}{1}{2}'",
-        Rst.Node => "node:{0}",
-        Rst.UseNode => "Use node:{0}",
-        Rst.UseStd => "Use std:{0}",
-        Rst.UsingFromStd => "using {0} from std:{1}",
-        Rst.FnWutu => "fn{0} {1} => @wutu/\\ \\/",
-        Rst.TheFileHasNoModDeclare => "The file has no mod {0}: declare one there, mod {1} { … }",
-        Rst.NameATypeInItT => "Name a type in it ({0}.T), or declare one: struct &: …",
-        Rst.RenamesTheModToNameIts => "|{0}| renames the mod; to name its {1}, open it: using {2};",
-        Rst.RenamesTheModNameAType => "|{0}| renames the mod; name a type in it: {1}.T",
-        Rst.CommaSpaceTick => ", '",
-        Rst.NoModules => "no modules",
-        Rst.F => "F",
-        Rst.C => "C",
-        Rst.Component => "Component",
-        Rst.NodeColon => "node:",
-        Rst.NodeModulesDeclarationsComeFromTypes => "node: modules' declarations come from @types/node in node_modules",
-        Rst.Again => "again",
-        Rst.Browser => "Browser",
-        Rst.WnAndHtmlBuildOnStd => "wn and html { } build on std:Browser, which the file does not import",
-        Rst.UsingBrowserFromStdBrowser => "using Browser from std:Browser\n\n",
-        Rst.UsingSimd => "using I8x16 from std:Simd\nusing U8x16 from std:Simd\nusing I16x8 from std:Simd\nusing U16x8 from std:Simd\nusing I32x4 from std:Simd\nusing U32x4 from std:Simd\nusing I64x2 from std:Simd\nusing F32x4 from std:Simd\nusing F64x2 from std:Simd\n\n",
-        Rst.SimdWords => "I8x16 U8x16 I16x8 U16x8 I32x4 U32x4 I64x2 F32x4 F64x2 load_v128 store_v128 load_splat",
-        Rst.ImportStdBrowser => "import std:Browser",
-        Rst.BrowserHTMLElement => "Browser.HTMLElement",
-        Rst.BrowserDocumentFragment => "Browser.DocumentFragment",
-        Rst.BrowserSVGElement => "Browser.SVGElement",
-        Rst.MainWutuPageWutu => "main { wutu.page(@wutu/\\ \\/) }",
-        Rst.NotAMod => "not a mod",
-        Rst.DeclareItInAModThere => "Declare it in a mod there (mod m { … }) and import that",
-        Rst.NotAProtocol => "not a protocol",
-        Rst.V => "V",
-    }
-}
-
-fn rss(t: Rst) Str => st(st_resolve + t.i32())
-fn rss1(t: Rst, a: Str) Str => stf(st_resolve + t.i32(), a, "", "", "")
-fn rss2(t: Rst, a: Str, b: Str) Str => stf(st_resolve + t.i32(), a, b, "", "")
-fn rss3(t: Rst, a: Str, b: Str, c: Str) Str => stf(st_resolve + t.i32(), a, b, c, "")

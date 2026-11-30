@@ -27,7 +27,7 @@ vec box_types: I32
 /// Pairs: wasm function type of the call, its import.
 vec closure_calls: I32
 /// The parameter kinds of closure signatures (see closure_bits), each ended by 0.
-vec closure_sigs: U8
+mem closure_sigs: U8
 /// The closure_new import, or -1.
 let closure_new_func: I32 = 0
 /// Pairs: wasm function type of the call, its invoker (see @closure_invoker).
@@ -47,7 +47,7 @@ fn reset_closures() Void {
     for (0 ..< node_kind.len()) |n| { cap_inside[n] = 0; boxes_marked[n] = 0 }
     box_types.clear()
     closure_calls.clear()
-    closure_sigs.clear()
+    if closure_sigs.len() > 0 { closure_sigs.intern_reset(); closure_sigs.clear() }
     env_types.clear()
     closure_new_func = -1
     closure_invokers.clear()
@@ -389,6 +389,19 @@ vec saved_marks: I32
 /// The loop stacks' entries, six per loop.
 vec saved_loops: I32
 
+fn save_locals() I32 {
+    let mark = saved_locals.len()
+    for (0 ..< cur_locals.len()) |i| { saved_locals.push(cur_locals[i]) }
+    cur_locals.clear()
+    return mark
+}
+
+fn restore_locals(mark: I32) Void {
+    cur_locals.clear()
+    for (mark ..< saved_locals.len()) |i| { cur_locals.push(saved_locals[i]) }
+    saved_locals.resize(mark)
+}
+
 /// Set the enclosing function's checking state aside (its locals, labels,
 /// loops, and defers), to check a closure's body as a function of its own.
 fn save_function() Void {
@@ -398,12 +411,10 @@ fn save_function() Void {
     begin_exit_flag()
     saved_marks.push(function_defers)
     function_defers = defer_node.len()
-    saved_marks.push(saved_locals.len())
-    for (0 ..< cur_locals.len()) |i| { saved_locals.push(cur_locals[i]) }
+    saved_marks.push(save_locals())
     saved_marks.push(cur_params)
     saved_marks.push(next_label)
     saved_marks.push(hide_loops())
-    cur_locals.clear()
     next_label = 0
 }
 
@@ -452,9 +463,7 @@ fn restore_function() Void {
     exit_flags.resize(function_flags)
     function_flags = saved_marks[n - 8]
     saved_marks.resize(n - 8)
-    cur_locals.clear()
-    for (locals_at ..< saved_locals.len()) |i| { cur_locals.push(saved_locals[i]) }
-    saved_locals.resize(locals_at)
+    restore_locals(locals_at)
     cur_params = params
     next_label = label
     show_loops(loops_at)
@@ -520,7 +529,7 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
                 return error_value()
             }
             report(Diag.ClosureParamType, p, word_of(first_child(p)))
-            diag_label(sms1(Sml.ClT, word_text(word_of(first_child(p)))))
+            diag_label(`cl(${word_text(word_of(first_child(p)))}: T)`)
             // Where a closure isn't wanted, that mismatch would only repeat this.
             if exp >= 0 and expected < 0 { return error_value() }
             t = ty_error()
@@ -618,7 +627,7 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     closure_bodies.push(func_type(vl_end(me2), vl_of_result(repr(result))))
     closure_bodies.push(cast)
     closure_bodies.push(env_local)
-    func_debug_name[f] = name_add(sms(Sml.Closure))
+    func_debug_name[f] = name_add("closure")
     func_body[f] = w_pop()
     elide_tail_return(func_body[f], repr(result))
     record_locals(f, cur_params)
@@ -707,8 +716,8 @@ fn closure_new() I32 {
     vl_add(vt_anyref)
     vl_add(vt_i32)
     vl_add(vt_externref)
-    closure_new_func = add_import_func(name_add("utu"), name_add(sms(Sml.ClosureNew)), func_type(vl_end(m4), vl_one(vt_externref)))
-    let f = helper(ps, vl_one(vt_externref), vl_empty(), sms(Sml.ClosureNewDot))
+    closure_new_func = add_import_func(name_add("utu"), name_add("closure_new"), func_type(vl_end(m4), vl_one(vt_externref)))
+    let f = helper(ps, vl_one(vt_externref), vl_empty(), "closure.new")
     closure_parts[2] = f
     let rec = closure_record()
     let mc = w_mark()
@@ -747,7 +756,7 @@ fn closure_call(t: I32) I32 {
         if closure_calls[i] == ft { return closure_calls[i + 1] }
         i += 2
     }
-    let f = add_import_func(name_add("utu"), name_add(sms1(Sml.ClosureCall, (closure_calls.len() / 2).str())), ft)
+    let f = add_import_func(name_add("utu"), name_add(`closure_call_${(closure_calls.len() / 2).str()}`), ft)
     closure_calls.push(ft)
     closure_calls.push(f)
     return f
@@ -767,7 +776,7 @@ fn call_closure(callee: I32, t: I32, args: I32, m: I32, at: I32, cx: Cx) I32 {
 /// @closure_new gave the host, or null for a JS function utu did not make.
 fn closure_rec() I32 {
     if closure_parts[0] >= 0 { return closure_parts[0] }
-    let f = add_import_func(name_add("utu"), name_add(sms(Sml.ClosureRec)), func_type(vl_one(vt_externref), vl_one(vt_externref)))
+    let f = add_import_func(name_add("utu"), name_add("closure_rec"), func_type(vl_one(vt_externref), vl_one(vt_externref)))
     closure_parts[0] = f
     return f
 }
@@ -796,7 +805,7 @@ fn closure_invoker(t: I32) I32 {
     let ml = vl_begin()
     vl_add(rec_vt)
     vl_add(vt_funcref)
-    let f = helper(ht_a[ft], ht_b[ft], vl_end(ml), sms(Sml.ClosureCallDot))
+    let f = helper(ht_a[ft], ht_b[ft], vl_end(ml), "closure.call")
     closure_invokers.push(ft)
     closure_invokers.push(f)
     let r = np + 1
@@ -877,9 +886,9 @@ fn write_closure_json() Void {
         i += 2
     }
     if not any and not calls { return }
-    json_text(sms(Sml.ClosuresNew))
+    json_text("\"closures\":{\"new\":")
     json_text(if any { "true" } else { "false" })
-    json_text(sms(Sml.Calls))
+    json_text(",\"calls\":[")
     let first = true
     i = 1
     while (i < closure_calls.len()) {
@@ -896,12 +905,12 @@ fn write_closure_json() Void {
     }
     json_text("]")
     if closure_sigs.len() > 0 {
-        json_text(sms(Sml.Sigs))
+        json_text(",\"sigs\":[\"")
         for (0 ..< closure_sigs.len()) |k| {
             let c = closure_sigs[k]
-            if c == 0 { if k + 1 < closure_sigs.len() { json_text(sms(Sml.QuoteCommaQuote)) } } else { json_byte(c) }
+            if c == 0 { if k + 1 < closure_sigs.len() { json_text("\",\"") } } else { json_byte(c) }
         }
-        json_text(sms(Sml.QuoteBracketEnd))
+        json_text("\"]")
     }
     json_text("}")
 }
@@ -928,8 +937,8 @@ fn host_callback(arg: I32) Void {
     let d = named_fn(arg)
     if d < 0 or not fn_awaits(d) { return }
     report(Diag.AwaitInClosure, arg, -1)
-    diag_label(sms(Sml.MaySuspend))
-    diag_note(sms(Sml.AStackSuspendsOnlyThroughUtu))
+    diag_label("may suspend")
+    diag_note("A stack suspends only through utu's calls, not the host's; pass a function that does not await")
 }
 
 /// The function declaration an argument names (in parentheses, too); or -1.
@@ -1059,7 +1068,7 @@ fn lean_closures() Void {
         vl_add(vt_funcref)
         vl_add(vt_anyref)
         vl_add(vt_i32)
-        plain = add_import_func(name_add("utu"), name_add(sms(Sml.ClosureNew)), func_type(vl_end(m), vl_one(vt_externref)))
+        plain = add_import_func(name_add("utu"), name_add("closure_new"), func_type(vl_end(m), vl_one(vt_externref)))
         closure_new_func = plain
     }
     for (0 ..< func_kind.len()) |f| {

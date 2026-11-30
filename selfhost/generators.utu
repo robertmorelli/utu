@@ -342,7 +342,7 @@ fn check_generator_loop(node: I32, call: I32, cx: Cx) I32 {
                 return rec_push_call(gen_rec[i], node, call, cx)
             }
             report(Diag.GeneratorRecursion, node, if receiver >= 0 { word_of(last_child(first_child(call))) } else { decl_name[gen] })
-            if receiver >= 0 { diag_note(sms(Sml.AMethodGeneratorCannotConsumeItself)) }
+            if receiver >= 0 { diag_note("a method generator cannot consume itself") }
             return error_value()
         }
     }
@@ -371,7 +371,7 @@ fn check_generator_loop(node: I32, call: I32, cx: Cx) I32 {
         if receiver >= 0 {
             w_resize_stack(m)
             report(Diag.GeneratorRecursion, node, word_of(last_child(first_child(call))))
-            diag_note(sms(Sml.AMethodGeneratorCannotConsumeItself))
+            diag_note("a method generator cannot consume itself")
             return error_value()
         }
         return check_recursive_loop(node, call, gen, cap, elem, inst, cx)
@@ -1024,7 +1024,7 @@ fn check_prune(node: I32) I32 {
     if prune_flag.len() == 0 {
         report(Diag.PruneOutside, node, -1)
         // `f(prune)`: a value, so meant as a name.
-        if diag_fresh == 1 and not is_kind(parent_of(node), Node.Block) { diag_note(hs(Ht.PruneIsAKeyword)) }
+        if diag_fresh == 1 and not is_kind(parent_of(node), Node.Block) { diag_note("'prune' is a keyword, so it cannot name a value: rename it") }
         return error_value()
     }
     // A closure in the consumer is a function of its own.

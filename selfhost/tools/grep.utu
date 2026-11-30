@@ -672,7 +672,7 @@ fn gr_refs(name: Str) Str {
         let f = if decl_node[d] >= 0 and pl_file(pl_node_start(decl_node[d])) >= 0 { pl_definition(d) } else { -1 }
         if pl_own(f) and gr_text_is(pl_def_start, pl_def_end, name) {
             let def_start = pl_def_start
-            let kind = decl_kind_text(Decl(decl_kind[d]))
+            let kind = Decl.name(Decl(decl_kind[d]))
             out = out + "d " + kind + " " + pl_text(f, pl_def_start, pl_def_end) + "\n"
             if decl_is(d, Decl.Alias) { out = out + gr_alias_references(d, f, def_start, name, kind) } else {
                 out = out + gr_references(d, kind, "")

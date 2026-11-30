@@ -141,7 +141,7 @@ fn q_span(d: I32) QPlace => if d < 0 or d >= decl_kind.len() or decl_node[d] < 0
 
 fn q_kind(d: I32) Decl => Decl(decl_kind[d])
 
-fn q_kind_name(d: I32) Str => decl_kind_text(Decl(decl_kind[d]))
+fn q_kind_name(d: I32) Str => Decl.name(Decl(decl_kind[d]))
 
 /// The text a declaration's name is written with ("" for none).
 fn q_label(d: I32) Str => q_slice(q_definition(d))

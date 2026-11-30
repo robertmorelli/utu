@@ -74,11 +74,11 @@ fn type_text(t: I32) Str {
     if kind == Ty.Void.i32() { return "Void" }
     if kind == Ty.Never.i32() { return "never" }
     if kind == Ty.Null.i32() { return "null" }
-    if kind == Ty.Nullable.i32() { return dgs1(Dgt.QA, type_text(ty_a[t])) }
-    if kind == Ty.Tuple.i32() { return dgs1(Dgt.DotBraceABraceEnd, type_list_text(ty_a[t])) }
+    if kind == Ty.Nullable.i32() { return `?${type_text(ty_a[t])}` }
+    if kind == Ty.Tuple.i32() { return `.{${type_list_text(ty_a[t])}}` }
     if kind == Ty.Foreign.i32() { return foreign_text(t) }
     if kind == Ty.Fun.i32() or kind == Ty.Closure.i32() {
-        return dgs3(Dgt.ABCloseSpaceC, pick(kind == Ty.Fun.i32(), dgs(Dgt.Fun), "cl("), type_list_text(ty_a[t]), type_text(ty_b[t]))
+        return `${pick(kind == Ty.Fun.i32(), "fun(", "cl(")}${type_list_text(ty_a[t])}) ${type_text(ty_b[t])}`
     }
     let decl = ty_a[t]
     let inst = ty_b[t]
@@ -87,11 +87,11 @@ fn type_text(t: I32) Str {
     if decl_is(decl, Decl.TypeDecl) or (module >= 0 and decl_a[module] == decl) { name = decl_name[module] }
     let text = word_text(name)
     if qualify_types > 0 and module >= 0 and decl_a[module] != decl and not decl_is(decl, Decl.TypeDecl) {
-        let args = if qualify_types == 2 and inst > 0 { dgs1(Dgt.BracketABracketEnd, type_list_text(inst_args[inst])) } else { "" }
-        text = dgs3(Dgt.ABDotC, word_text(decl_name[module]), args, text)
+        let args = if qualify_types == 2 and inst > 0 { `[${type_list_text(inst_args[inst])}]` } else { "" }
+        text = `${word_text(decl_name[module])}${args}.${text}`
     }
     if inst > 0 and module >= 0 and (decl_a[module] == decl) {
-        text = dgs2(Dgt.ABracketBBracketEnd, text, type_list_text(inst_args[inst]))
+        text = `${text}[${type_list_text(inst_args[inst])}]`
     }
     return text
 }
@@ -115,15 +115,15 @@ fn expected_got(a: I32, b: I32) Str {
             tb = type_text(b)
         }
         qualify_types = 0
-        if ta == tb { return dgs2(Dgt.ExpectedGotAnotherTypeOfThat, ta, tb) }
+        if ta == tb { return `Expected ${ta}, got ${tb} (another type of that name)` }
     }
-    return dgs2(Dgt.ExpectedGot, ta, tb)
+    return `Expected ${ta}, got ${tb}`
 }
 
 fn type_list_text(list: I32) Str {
     let text = ""
     for (0 ..< vl_len[list]) |i| {
-        if i > 0 { text = dgs1(Dgt.ACommaSpace, text) }
+        if i > 0 { text = `${text}, ` }
         text = text + type_text(vl_item(list, i))
     }
     return text
@@ -151,8 +151,8 @@ fn operator_symbol(w: I32) Str {
     if w == known_word(Known.Neg) { return "-" }
     if w == known_word(Known.Bnot) { return "~" }
     if w == known_word(Known.GetIndex) { return "[]" }
-    if w == known_word(Known.GetSlice) { return dgs(Dgt.BracketCommaBracketEnd) }
-    if w == known_word(Known.SetIndex) { return dgs(Dgt.BracketBracketEndEq) }
+    if w == known_word(Known.GetSlice) { return "[,]" }
+    if w == known_word(Known.SetIndex) { return "[]=" }
     return word_text(w)
 }
 
@@ -192,16 +192,16 @@ enum(U8) CacheRule:
 
 /// The JS typed array a mem's view is.
 fn view_array_name(s: Storage) Str {
-    if s == Storage.U8 { return dgs(Dgt.Uint8Array) }
-    if s == Storage.I8 { return dgs(Dgt.Int8Array) }
-    if s == Storage.U16 { return dgs(Dgt.Uint16Array) }
-    if s == Storage.I16 { return dgs(Dgt.Int16Array) }
-    if s == Storage.I32 { return dgs(Dgt.Int32Array) }
-    if s == Storage.U32 { return dgs(Dgt.Uint32Array) }
-    if s == Storage.I64 { return dgs(Dgt.BigInt64Array) }
-    if s == Storage.U64 { return dgs(Dgt.BigUint64Array) }
-    if s == Storage.F32 { return dgs(Dgt.Float32Array) }
-    return dgs(Dgt.Float64Array)
+    if s == Storage.U8 { return "Uint8Array" }
+    if s == Storage.I8 { return "Int8Array" }
+    if s == Storage.U16 { return "Uint16Array" }
+    if s == Storage.I16 { return "Int16Array" }
+    if s == Storage.I32 { return "Int32Array" }
+    if s == Storage.U32 { return "Uint32Array" }
+    if s == Storage.I64 { return "BigInt64Array" }
+    if s == Storage.U64 { return "BigUint64Array" }
+    if s == Storage.F32 { return "Float32Array" }
+    return "Float64Array"
 }
 
 /// The `@comptime` expression a diagnostic is in (its index in
@@ -237,14 +237,14 @@ fn comptime_byte(k: I32, b: I32) I32 {
 
 /// The kind's name, as stage 0 spells it.
 fn diag_kind_name(i: I32) Str {
-    if comptime_site(i) >= 0 { return dgs(Dgt.TypeMismatch) }
+    if comptime_site(i) >= 0 { return "type-mismatch" }
     return diag_kind_of(i)
 }
 
 /// A diagnostic's message for the host: one in a `@comptime` expression
 /// says so, and on which line of it.
 fn diag_message(i: I32) Str {
-    if comptime_parse_site(i) >= 0 { return dgs1(Dgt.ComptimeTakesOneExpression, diag_text(i)) }
+    if comptime_parse_site(i) >= 0 { return `@comptime takes one expression: ${diag_text(i)}` }
     let k = comptime_site(i)
     if k < 0 { return diag_text(i) }
     // (Its line in the @comptime body, after the 3 the generated program puts first: the first says nothing.)
@@ -252,14 +252,14 @@ fn diag_message(i: I32) Str {
     for (comptime_text_start[k] ..< tok_start[node_first[diag_node[i]]]) |b| { if src[b] == 10 { line += 1 } }
     line -= 3
     if line <= 1 { return "@comptime: " + diag_text(i) }
-    return dgs2(Dgt.ComptimeLine, diag_text(i), int_text(line))
+    return `@comptime: ${diag_text(i)} (line ${int_text(line)})`
 }
 
 fn diag_kind_of(i: I32) Str {
     let kind = diag_kind[i]
-    if kind == Diag.PromotedFn.i32() and diag_a[i] == 2 { return dgs(Dgt.NotCallable) }
-    if kind >= Diag.count() { return dgs(Dgt.TypeMismatch) }
-    return st(st_kind + kind)
+    if kind == Diag.PromotedFn.i32() and diag_a[i] == 2 { return "not-callable" }
+    if kind >= Diag.count() { return "type-mismatch" }
+    return diag_name_for_kind(Diag(kind))
 }
 
 /// The kind name as reported in stage 0.
@@ -360,43 +360,43 @@ fn vt_text(vt: I32) Str {
     if vt == vt_f32 { return "f32" }
     if vt == vt_f64 { return "f64" }
     if vt == vt_v128 { return "v128" }
-    if vt == vt_none { return dgs(Dgt.Nothing) }
-    if vt == vt_eqref { return dgs(Dgt.Eqref) }
-    if vt == vt_i8 { return dgs(Dgt.I8) }
-    if vt == vt_i16 { return dgs(Dgt.I16) }
-    if vt == vt_i31ref { return dgs(Dgt.I31ref) }
-    if vt == vt_extern or vt == vt_externref { return dgs(Dgt.Externref) }
+    if vt == vt_none { return "nothing" }
+    if vt == vt_eqref { return "eqref" }
+    if vt == vt_i8 { return "i8" }
+    if vt == vt_i16 { return "i16" }
+    if vt == vt_i31ref { return "i31ref" }
+    if vt == vt_extern or vt == vt_externref { return "externref" }
     if vt >= vt_defined and vt < vt_tuple {
         let k = ht_kind[vt_heap(vt)]
-        if k == Heap.Array.i32() { return dgs1(Dgt.AnArrayOf, vt_text(ht_a[vt_heap(vt)])) }
-        if k == Heap.Struct.i32() { return dgs(Dgt.AStruct) }
+        if k == Heap.Array.i32() { return `an array of ${vt_text(ht_a[vt_heap(vt)])}` }
+        if k == Heap.Struct.i32() { return "a struct" }
     }
-    return dgs(Dgt.AReference)
+    return "a reference"
 }
 
 /// A top-level item, by its node kind, after "is".
 fn item_kind_text(kind: I32) Str {
     let k = Node(kind)
-    if k == Node.Fn_decl { return dgs(Dgt.AFunction) }
-    if k == Node.Struct_decl { return dgs(Dgt.AStruct) }
-    if k == Node.Enum_decl { return dgs(Dgt.AnEnum) }
-    if k == Node.Proto_decl { return dgs(Dgt.AProtocol) }
-    if k == Node.Global_decl { return dgs(Dgt.AGlobal) }
+    if k == Node.Fn_decl { return "a function" }
+    if k == Node.Struct_decl { return "a struct" }
+    if k == Node.Enum_decl { return "an enum" }
+    if k == Node.Proto_decl { return "a protocol" }
+    if k == Node.Global_decl { return "a global" }
     return "not a mod"
 }
 
 /// Whether `t` names a number or Bool type: what match takes.
 fn is_scalar_name(t: Str) Bool {
-    return t == "I32" or t == "U32" or t == "I64" or t == "U64" or t == "F32" or t == "F64" or t == dgs(Dgt.U8) or t == dgs(Dgt.I82)
-        or t == dgs(Dgt.U16) or t == dgs(Dgt.I162) or t == "Bool"
+    return t == "I32" or t == "U32" or t == "I64" or t == "U64" or t == "F32" or t == "F64" or t == "U8" or t == "I8"
+        or t == "U16" or t == "I16" or t == "Bool"
 }
 
 /// What to do instead of an alt over a value of type `t`.
 fn alt_hint(t: I32) Str {
-    if t >= 0 and ty_is(t, Ty.Nullable) { return dgs(Dgt.UnwrapWithPromote) }
+    if t >= 0 and ty_is(t, Ty.Nullable) { return "Unwrap with promote" }
     let name = type_text(t)
-    if is_scalar_name(name) { return dgs(Dgt.UseMatch) }
-    if name == "Str" { return dgs(Dgt.UseIf) }
+    if is_scalar_name(name) { return "Use match" }
+    if name == "Str" { return "Use if" }
     // An enum(U8)'s variants carry nothing: it is matched, as a number is.
     if decl_is(ty_decl(t), Decl.IntEnum) { return `${name} is an integer enum: match it (match v { ${name}.A => …, ~> …, })` }
     return ""
@@ -404,9 +404,9 @@ fn alt_hint(t: I32) Str {
 
 /// What a pipeline could read instead of a value of type `t`.
 fn source_hint(t: I32) Str {
-    if t >= 0 and ty_is(t, Ty.Nullable) { return dgs(Dgt.UnwrapWithPromoteOrOrelse) }
+    if t >= 0 and ty_is(t, Ty.Nullable) { return "Unwrap with promote or orelse" }
     let name = type_text(t)
-    if is_scalar_name(name) and name != "Bool" and name != "F32" and name != "F64" { return dgs(Dgt.UseARange0N) }
+    if is_scalar_name(name) and name != "Bool" and name != "F32" and name != "F64" { return "Use a range: 0 ..< n" }
     return ""
 }
 
@@ -414,15 +414,13 @@ fn source_hint(t: I32) Str {
 fn article(t: Str) Str {
     if t.len() == 0 { return t }
     let c = t.slice(0, 1)
-    let vowel = c == dgs(Dgt.A) or c == dgs(Dgt.E) or c == "I" or c == dgs(Dgt.O) or c == "U" or c == "a" or c == dgs(Dgt.ELc) or c == "i" or c == dgs(Dgt.OLc) or c == dgs(Dgt.U)
-    return pick(vowel, dgs(Dgt.An), dgs(Dgt.ALc)) + t
+    let vowel = c == "A" or c == "E" or c == "I" or c == "O" or c == "U" or c == "a" or c == "e" or c == "i" or c == "o" or c == "u"
+    return pick(vowel, "an ", "a ") + t
 }
 
 /// Why a `@comptime` evaluation trapped, by the code the host gives (see
 /// `comptimeTrapCode` in src/selfhost/compiler.js).
-fn comptime_trap_text(code: I32) Str => st(st_trap + if code >= 1 and code <= 8 { code } else { 0 })
-
-fn comptime_trap_src(code: I32) Str {
+fn comptime_trap_text(code: I32) Str {
     return match code {
         1 => "an index out of bounds",
         2 => "it reached fatal, a failed assert, or a missing value",
@@ -439,15 +437,15 @@ fn comptime_trap_src(code: I32) Str {
 /// What InvalidBreak or InvalidDefer says, by the @BreakRule broken.
 fn break_rule_text(a: I32) Str {
     let r = BreakRule(if a < 0 { 0 } else { a })
-    if r == BreakRule.BreakOutside { return dgs(Dgt.BreakOutsideALoop) }
-    if r == BreakRule.ContinueOutside { return dgs(Dgt.ContinueOutsideALoop) }
-    if r == BreakRule.ContinueStateOutside { return dgs(Dgt.ContinueWithAStateOnlyWorks) }
-    if r == BreakRule.ContinueWithoutState { return dgs(Dgt.ContinueNeedsTheNextState) }
-    if r == BreakRule.BreakInDefer { return dgs(Dgt.BreakInDefer) }
-    if r == BreakRule.ContinueInDefer { return dgs(Dgt.ContinueInDefer) }
-    if r == BreakRule.ReturnInDefer { return dgs(Dgt.ReturnInDefer) }
-    if r == BreakRule.TryInDefer { return dgs(Dgt.TryInDefer) }
-    return dgs(Dgt.DeferMustBeAStatement)
+    if r == BreakRule.BreakOutside { return "break outside a loop" }
+    if r == BreakRule.ContinueOutside { return "continue outside a loop" }
+    if r == BreakRule.ContinueStateOutside { return "continue with a state only works inside loop match" }
+    if r == BreakRule.ContinueWithoutState { return "continue needs the next state" }
+    if r == BreakRule.BreakInDefer { return "break in defer" }
+    if r == BreakRule.ContinueInDefer { return "continue in defer" }
+    if r == BreakRule.ReturnInDefer { return "return in defer" }
+    if r == BreakRule.TryInDefer { return "try in defer" }
+    return "defer must be a statement"
 }
 
 /// Whether token t is a `\\` line whose text ends in `;` (meant to end the statement).
@@ -458,9 +456,7 @@ fn semicolon_in_multiline(t: I32) Bool {
     return src[e] == 59
 }
 
-/// A diagnostic's message, in stage 0's words: one of its kind's templates
-/// (@diag_text_src), picked here, its holes filled by @diag_hole; `x` and
-/// `y` are what the template's `{x}` and `{y}` say.
+/// The message for diagnostic i, with its source names and types filled in.
 fn diag_text(i: I32) Str {
     let k = Diag(diag_kind[i])
     let word = diag_word[i]
@@ -471,523 +467,547 @@ fn diag_text(i: I32) Str {
     let node = diag_node[i]
     let x = ""
     let y = ""
-    let sub = match k {
+    let message = match k {
         // `main` is the module's entry, not a function the program (or a @comptime build) can call.
-        Diag.UnknownVariable => if w == "main" and is_callee(node) { 2 } else if is_callee(node) { 1 } else { 0 },
+        Diag.UnknownVariable => if w == "main" and is_callee(node) { "main is the entry point, not a function: move its body into a fn" }
+            else if is_callee(node) { "Unknown function {w}{dym}" }
+            else { "Unknown variable {w}{dym}" },
+        Diag.UnknownType => "Unknown type {w}{dym}",
         Diag.UnknownImport => {
             x = bytes_text(missing_start, missing_end)
-            if a == 2 { 0 } else {
+            if a == 2 { "Unknown platform import: {x}" } else {
                 let path = import_path[missing_import]
                 y = x
                 x = bytes_text(tok_start[node_first[path]] + 1, tok_end[node_last[path] - 1] - 1)
-                1
+                "No file {x} ({y})"
             }
         },
         Diag.ImportCycle => {
             x = bytes_text(missing_start, missing_end)
-            0
+            "Import cycle detected at: {x}"
         },
         Diag.UnknownModule => {
-            if a >= 0 { x = imported_modules_text(a) }
-            if a >= 0 { 1 } else { 0 }
+            if a >= 0 {
+                x = imported_modules_text(a)
+                "Unknown module {w}{dym}; the file defines {x}"
+            } else { "Unknown module {w}{dym}" }
         },
-        Diag.DuplicateDeclaration => if a >= 5 and a <= 9 { a - 5 } else if a >= 1 and a <= 3 { a + 4 } else { 8 },
+        Diag.DuplicateDeclaration => match a {
+            5 => "Duplicate method {node}",
+            6 => "Duplicate capture {w}",
+            7 => "Duplicate protocol {w}",
+            8 => "Duplicate local {w}: already a parameter",
+            9 => "${w} twice: bind it once, then write {w}",
+            1 => "Duplicate parameter {w}",
+            2 => "Duplicate variant {w}",
+            3 => "Duplicate local {w}",
+            ~> "Duplicate declaration {w}",
+        },
+        Diag.MemTwice => "Duplicate {mem} {w}",
+        Diag.MemClash => "{mem} {w} clashes with a function or global",
         Diag.DuplicatePattern => {
             // (At an arm, or at its pattern when it has several.)
             x = node_text(if is_kind(node, Node.Alt_arm) or is_kind(node, Node.Match_arm) { first_child(node) } else { node })
-            if a == 1 { 0 } else { 1 }
+            if a == 1 { "Duplicate arm {x}: never runs" } else { "Duplicate pattern {x}" }
         },
         Diag.TupleLet => {
-            if not ty_is(a, Ty.Tuple) { 0 }
+            if not ty_is(a, Ty.Tuple) { "let .{…} needs a tuple, got {ta}" }
             // b == 2: a closure captures a tuple
-            else if b == 2 { 1 } else if b == 3 { 2 } else {
+            else if b == 2 { "A closure cannot capture tuple {w}" } else if b == 3 { "{w} would hold tuple {ta}: name its values with let .{…}" } else {
                 x = int_text(vl_len[ty_a[a]])
-                3
+                "Tuple {ta} has {x} values"
             }
         },
-        Diag.NotNullable => if b == 1 { if w.len() > 0 { 0 } else { 1 } } else { 2 },
-        Diag.TypeMismatch => return mismatch_text(i),
+        Diag.NotNullable => if b == 1 { if w.len() > 0 { "{w} is {ta}, which is never null" }
+            else { "It is {ta}, which is never null" } }
+            else { "Expected nullable, got {ta}" },
         Diag.UnknownMethod => {
             if a >= 0 and ty_is(a, Ty.Nullable) {
                 x = type_text(ty_a[a])
-                0
-            } else if a >= 0 and b == 1 { 1 } else if a >= 0 { 2 } else if c >= 0 { 3 } else { 4 }
+                "No method {x}.{w}"
+            } else if a >= 0 and b == 1 { "{ta}.{w} is a function, not a method: {ta}.{w}(value)" } else if a >= 0 { "No method {ta}.{w}{dym}" } else if c >= 0 { "No method {wc}.{w}" } else { "No method {w}" }
         },
         Diag.UnknownOperator => {
             if a >= 0 { x = operator_symbol(word) }
-            if a < 0 { 0 } else { 1 }
+            if a < 0 { "No operator for an unknown type" } else { "No {x} for {ta}" }
         },
-        Diag.WrongArity => if named_word(word) { 0 } else { 1 },
-        Diag.AssignmentToImmutable => if a == 1 { 0 } else { 1 },
-        Diag.InvalidBreak => return break_rule_text(a),
-        Diag.InvalidDefer => return break_rule_text(a),
-        Diag.TupleMisplaced => if a >= 1 and a <= 3 { a - 1 } else { 3 },
+        Diag.WrongArity => if named_word(word) { "{w} takes {ia}, given {ib}" } else { "Takes {ia}, given {ib}" },
+        Diag.AssignmentToImmutable => if a == 1 { "Cannot assign to capture {w}" } else { "{w} is immutable" },
+        Diag.DuplicateField => "Duplicate field {w}",
+        Diag.InvalidNullableType => "{w} cannot be nullable",
+        Diag.BareNull => "null needs a nullable type",
+        Diag.TupleMisplaced => match a {
+            1 => "Tuple inside a tuple",
+            2 => "A closure cannot return a tuple",
+            3 => "Tuple in an array",
+            ~> "A tuple is only a function result",
+        },
         Diag.FunInField => {
             x = if a >= 0 { type_text(a) } else { w }
             y = x.slice(3, x.len())
-            0
+            "{x} cannot be stored; use cl{y}"
         },
-        Diag.IntegerOutOfRange => (if word >= 0 { 0 } else { 1 }) + (if a >= 0 { 0 } else { 2 }),
-        Diag.UnknownField => if a >= 0 { 0 } else { 1 },
-        Diag.MissingField => if a >= 0 { 0 } else { 1 },
+        Diag.InvalidGlobalInitializer => "return in the initializer of global {w}",
+        Diag.RecursiveType => "{w} contains itself; make the field nullable",
+        Diag.IntegerOutOfRange => {
+            let value = if word >= 0 { "{w}" } else { "{node}" }
+            value + (if a >= 0 { " does not fit {ta}" } else { " does not fit a byte" })
+        },
+        Diag.InvalidDistinct => "distinct wraps I32, U32, I64, U64, F32, or F64",
+        Diag.EnumValueRange => "{wb} does not fit {wc}",
+        Diag.EnumValueTwice => "{wa}.{w} and .{wb} are both {wc}",
+        Diag.UnknownField => if a >= 0 { "{da} has no field {w}{dym}" } else { "No field {w}{dym}" },
+        Diag.MissingField => if a >= 0 { "{da} needs a value for {w}" } else { "Missing field {w}" },
         // A name the compiler calls for you (a template's str, a loop's iterator, indexing): just the type.
-        Diag.NullableAccess => if w == dgs(Dgt.Str) or w == "iterator" or w == dgs(Dgt.GetIndex) or w == dgs(Dgt.SetIndex) { 0 } else { 1 },
-        Diag.ConstMem => if a >= 0 { 0 } else { 1 },
+        Diag.NullableAccess => if w == "str" or w == "iterator" or w == "get_index" or w == "set_index" { "{ta} may be null" }
+            else { ".{w} on nullable {ta}" },
+        Diag.MemIndex => "{mem} {w} takes one index",
+        Diag.ConstMem => if a >= 0 { "{mem} {w} is const: no {wa}" } else { "{mem} {w} is const" },
+        Diag.MemNotValue => "{mem} {w} is not a value: {w}[i]",
         Diag.MemKind => {
             x = node_text(next_sibling(first_child(node)))
-            0
+            "{mem} {w} cannot store {x}: U8 I8 U16 I16 I32 U32 I64 U64 F32 F64, an enum(U8), or a distinct type"
         },
+        Diag.NonDefaultable => "{ta} has no default: Array[{ta}].new(n, fill)",
+        Diag.InvalidModuleArity => "{w} takes {ia} type arguments, given {ib}",
         Diag.NotCallable => {
-            if named_word(word) { x = article(type_text(a)) }
-            if named_word(word) { 0 } else { 1 }
+            if named_word(word) {
+                x = article(type_text(a))
+                "{w} is {x}, not a function"
+            } else { "{ta} is not callable" }
         },
         // a: 0 integer match, 1 Bool match, 2 integer enum match, 3 alt
-        Diag.NonExhaustive => if a == 1 { if b == 1 { 0 } else { 1 } } else if a == 2 { 2 } else if a == 3 { 3 } else { 4 },
-        Diag.MatchType => if decl_is(ty_decl(a), Decl.Enum) { 1 } else { 0 },
+        Diag.NonExhaustive => if a == 1 { if b == 1 { "match misses true" }
+            else { "match misses false" } }
+            else if a == 2 { "match misses {tb}.{w}" }
+            else if a == 3 { "alt misses {tb}.{w}" }
+            else { "match over {tb} needs a default arm" },
+        Diag.MatchType => if decl_is(ty_decl(a), Decl.Enum) { "match takes a number or Bool, not {ta}; use alt for enum variants" }
+            else { "match takes a number or Bool, not {ta}" },
         Diag.MatchPattern => {
             x = node_text(first_child(node))
-            if a == 1 { 0 } else if a == 2 or a == 3 { 1 } else { 2 }
+            if a == 1 { "{x} is not a Bool" } else if a == 2 or a == 3 { "{x} cannot match {tb}" } else { "{x} is out of range for {tb}" }
         },
+        Diag.UnknownVariant => "{ta} has no variant {w}{dym}",
         // `for (xs) |x, i|`: one name per source; an index is a range's.
-        Diag.InvalidForSource => if a == 1 { 0 } else if a == 2 { 1 + (if b == 1 { 0 } else { 2 }) + (if c > b { 1 } else { 0 }) } else { 5 },
+        Diag.InvalidForSource => match a {
+            1 => "A generator loop binds one value",
+            2 => {
+                let count = if b == 1 { "for over {ib} source binds {ib} value, got {ic}" }
+                    else { "for over {ib} sources bind {ib} values, got {ic}" }
+                if c > b { count + "; for an index add a range: (xs, 0 ..< n)" } else { count }
+            },
+            ~> "for needs an array or range, not {tb}",
+        },
         Diag.UnknownForeignMember => {
             x = word_text(view_prefix[a])
-            0
+            "No member {x}.{wc}{w}"
         },
-        Diag.InvalidEscape => if a >= 1 and a <= 3 { a - 1 } else if a == 4 { 4 } else { 3 },
-        Diag.EntrySurface => if a == 0 { 0 } else if a == 1 { 1 } else { 2 },
+        Diag.ForeignReadonly => "{w} is readonly",
+        Diag.ForeignRecordField => "No property {w}",
+        Diag.ForeignRecordMissing => "Missing property {w}",
+        Diag.DslError => "{w}",
+        Diag.WatPlace => "@wat must be a function's whole body",
+        Diag.AwaitInClosure => "A function the host calls cannot await",
+        Diag.AwaitInGlobal => "A global's initializer cannot await",
+        Diag.GenericGlobal => "A global of generic {na} cannot use {w}",
+        Diag.InvalidEscape => match a {
+            1 => "Lone surrogate",
+            2 => "Unknown escape {w}",
+            3 => "Not UTF-8",
+            4 => "{w} is not one character",
+            ~> "\\u needs four hex digits",
+        },
+        Diag.EntrySurface => if a == 0 { "Two lib blocks" }
+            else if a == 1 { "Two mains" }
+            else { "lib and main together: a program is one or the other" },
+        Diag.StorageType => "{w} is a storage type: use I32",
         // (No name: a closure's return, main's, or a test's.)
-        Diag.ReturnValueFromVoid => if word >= 0 { 3 } else if in_closure(node) { 0 } else if in_main(node) { 1 } else { 2 },
+        Diag.ReturnValueFromVoid => if word >= 0 { "{w} returns Void" }
+            else if in_closure(node) { "This closure returns Void" }
+            else if in_main(node) { "main returns Void" }
+            else { "A test returns nothing" },
+        Diag.VoidLet => "{w} would hold no value",
         Diag.ComptimeTrap => {
             x = comptime_trap_text(a)
-            0
+            "@comptime {w} trapped: {x}"
         },
-        Diag.FloatOutOfRange => if b == 1 { 0 } else { 1 },
-        Diag.MemberClash => if b == 1 { 0 } else { 1 },
-        Diag.ProtoAccess => if a == 1 { 0 } else { 1 },
+        Diag.FloatOutOfRange => if b == 1 { "-{node} does not fit {ta}" } else { "{node} does not fit {ta}" },
+        Diag.EnumBase => "enum({w}) is not an integer enum; use U8, I8, U16, I16, I32, or U32",
+        Diag.TagEnumValue => "{wa}.{w} has a value; only an integer enum's variants do",
+        Diag.ProtoGeneric => "A generic type cannot list protocol {w}",
+        Diag.SelfUntyped => "{w} needs a type annotation to call itself",
+        Diag.MemberClash => if b == 1 { "{na}.{w} is already a protocol member" } else { "{na}.{w} is both a field and a method" },
+        Diag.VariantNotValue => "{na}.{w} is a type, not a value",
+        Diag.ProtoAccess => if a == 1 { "{nb}.{w} is set-only" } else { "{nb}.{w} is get-only" },
         Diag.ProtoPairType => {
             x = word_text(decl_name[c])
-            0
+            "{x}.{w} gets {ta} but sets {tb}"
         },
         Diag.AmbiguousName => {
             x = decl_text(module_of(a))
             y = decl_text(module_of(b))
-            0
+            "{w} is ambiguous: {x}.{w} or {y}.{w}"
         },
-        Diag.TestInGeneric => if a == 1 { 0 } else { 1 },
-        Diag.TestName => if a == 1 or a == 3 { if a >= 2 { 1 } else { 0 } } else { (if word >= 0 { 2 } else { 4 }) + (if a >= 2 { 1 } else { 0 }) },
-        Diag.TooManyParams => if word < 0 { 0 } else { 1 },
-        Diag.DslEmpty => if w == dgs(Dgt.Embed) { 0 } else { 1 },
-        Diag.ComptimeCycle => if a < 0 or decl_name[a] == word { 0 } else { 1 },
+        Diag.StandardName => "{w} is a standard type",
+        Diag.InstanceDepth => "{w}'s instances nest more than {ia} deep",
+        Diag.MainParams => "main takes no parameters",
+        Diag.ReturnInBench => "return in a bench",
+        Diag.TestInGeneric => if a == 1 { "Bench in generic mod {w}" } else { "Test in generic mod {w}" },
+        Diag.TestName => {
+            let noun = if a >= 2 { "bench" } else { "test" }
+            if a == 1 or a == 3 { "Empty " + noun + " name" }
+            else { "Duplicate " + noun + (if word >= 0 { " \"{w}\"" } else { " {node}" }) }
+        },
+        Diag.TooManyParams => if word < 0 { "main has {ia} parameters (max 1000)" } else { "{w} has {ia} parameters (max 1000)" },
+        Diag.DslEmpty => if w == "embed" { "@{w} needs a file path" } else { "@{w} needs an expression" },
+        Diag.ComptimeCycle => if a < 0 or decl_name[a] == word { "@comptime {w} reads itself" }
+            else { "@comptime {w} reads {na}, which waits on it" },
+        Diag.DslTooDeep => "DSLs nested too deeply (max {ia})",
+        Diag.StdOwnStruct => "{ta} is made by its own functions",
+        Diag.TryNotResult => "try needs a Result, not {ta}",
         // a: 0 try, 1 errdefer, outside a function returning a Result (b: its result);
         // 2 try, 3 errdefer, in a generator
-        Diag.TryPlace => (if a == 0 or a == 2 { 0 } else { 3 }) + (if a >= 2 { 0 } else if b < 0 { 1 } else { 2 }),
+        Diag.TryPlace => {
+            let action = if a == 0 or a == 2 { "try" } else { "errdefer" }
+            action + (if a >= 2 { " in a generator" } else if b < 0 { " needs a function returning a Result" }
+                else { " in a function returning {tb}, not a Result" })
+        },
+        Diag.TryErrorMismatch => "try passes on {ta}; the function's errors are {tb}",
         Diag.ImportNotModule => {
             x = item_kind_text(a)
-            0
+            "{w} is {x}; using imports a mod"
         },
-        Diag.ModNoType => if word == decl_name[a] { 0 } else { 1 },
+        Diag.ModNoType => if word == decl_name[a] { "{w} is a mod with no type &" } else { "{w} names mod {na}, which has no type &" },
         Diag.UsingTwice => {
             x = node_text(a)
-            0
+            "{w}{x} is open already"
         },
-        Diag.ModNameCase => if a == 0 { 0 } else { 1 },
-        Diag.PromotedFn => if a == 0 { 0 } else if a == 1 { 1 } else { 2 },
-        Diag.LaneConstant => if c == 1 { 1 } else { 0 },
+        Diag.ModNameCase => if a == 0 { "{w} promotes a type: a mod promoting a type is capitalized" }
+            else { "{w} promotes a function: a mod promoting a function is lowercase" },
+        Diag.PromotedFn => if a == 0 { "fn & outside a mod: & is a mod's" }
+            else if a == 1 { "A mod's & is a type or a function, not both" }
+            else { "{w} has no fn &(…)" },
         Diag.AmbiguousMethod => {
             x = decl_text(decl_a[a])
             y = decl_text(decl_a[b])
-            0
+            "{w} is both {x}'s and {y}'s"
         },
-        Diag.WutuHole => if ty_is(a, Ty.Void) { 0 } else { 1 },
+        Diag.ImplNothing => "{da}'s instances implement {db} together: fn {db}[&].{w} in {da}",
+        Diag.WutuHole => if ty_is(a, Ty.Void) { "A hole needs a value: this gives none" }
+            else { "{ta} is not a Component (a hole shows text, a number, a Bool, an element, or a Component)" },
+        Diag.WutuKey => "A key is text or a number, not {ta}",
+        Diag.WatHost => "@wat needs an assembler",
+        Diag.HostAltArm => "Each arm must name a class",
         Diag.HostAltClass => {
             x = word_text(view_prefix[a])
-            0
+            "{x}.{w} is only a type"
         },
-        Diag.UnknownLabel => if a == 1 { 0 } else if a == 2 { 1 } else { 2 },
-        Diag.GlobalCycle => if a < 0 { 0 } else { 1 },
-        Diag.NotValue => if a == 2 { 0 } else if a == 1 { 1 } else { 2 },
-        Diag.IrUnknown => if a >= 1 and a <= 4 { a - 1 } else { 4 },
+        Diag.ForeignNotArray => "{ta} is not an array",
+        Diag.ForeignOverload => "No overload takes {ia}",
+        Diag.PruneInClosure => "prune in a closure",
+        Diag.GeneratorMethod => "A method cannot be a generator",
+        Diag.UnknownLabel => if a == 1 { "break takes no value" }
+            else if a == 2 { "break cannot leave a closure" }
+            else { "No block labeled {w} around this break" },
+        Diag.GlobalCycle => if a < 0 { "Global {w} is read while it is being set" } else { "Globals {w} and {na} each need the other set first" },
+        Diag.NotValue => if a == 2 { "{w} is a field: read it from a value" }
+            else if a == 1 { "{w} is a module, not a value" }
+            else { "{w} is a type, not a value" },
+        Diag.NotAssignable => "Only a variable, field, or index can be assigned",
+        Diag.IrUnknown => match a {
+            1 => "@ir names no parameter {w}",
+            2 => "@ir <{w}> is written wrong here",
+            3 => "No @ir type-repr {w}",
+            4 => "@ir array element {w} is not its mod's parameter or a standard type",
+            ~> "No @ir element <{w}>",
+        },
+        Diag.IrInvalid => "@ir in {w} does not make valid Wasm: {wa}",
         Diag.IrType => {
             if c == 1 {
-                if b == vt_i32 and a == prelude(Prelude.Bool) { 0 } else {
+                if b == vt_i32 and a == prelude(Prelude.Bool) { "@ir gives an i32, not a comparison's {ta}" } else {
                     x = vt_text(b)
-                    1
+                    "@ir gives {x}, not {ta}"
                 }
             } else {
                 x = vt_text(a)
                 y = vt_text(b)
-                2
+                "@ir <{w}> takes {x}, given {y}"
             }
         },
+        Diag.CallbackArity => "Callback takes {ia} parameters; JS passes {ib}",
         Diag.StreamPromise => {
             x = type_text(awaited_type(a))
-            0
+            "A stream's values are awaited as they are read: use Stream[{x}], not Stream[{ta}]"
         },
         Diag.TupleIndex => {
-            if b >= 0 { x = tuple_counts(a) }
-            if b >= 0 { 0 } else { 1 }
+            if b >= 0 {
+                x = tuple_counts(a)
+                "{ta} has no element {ib}: it has {x}"
+            } else { "{ta} takes a constant index: its elements differ in type" }
         },
-        Diag.HostLiteral => if c == 1 { 0 } else if c == 2 { 1 } else { 2 },
+        Diag.HostLiteral => if c == 1 { "{w} is a string enum: it takes its members, not {wa}" }
+            else if c == 2 { "{w} takes its values, not any Str" }
+            else { "{w} has no value {wa}" },
         Diag.TupleLength => {
             x = tuple_counts(a)
-            0
+            "{ta} takes {x}, given {ib}"
         },
-        Diag.HostMissing => if a == 1 { 0 } else if text_index(w, dgs(Dgt.AbiJson), 0) >= 0 { 1 } else { 2 },
-        Diag.AwaitForSource => if a == 1 { 0 } else { 1 },
+        Diag.HostAbstract => "{ta} is abstract: make one of a class that extends it",
+        Diag.AmbiguousVariant => "{w} is a variant of {na} and of {nb}: write {na}.{w} or {nb}.{w}",
+        Diag.EsNative => "{w} gets a JS function: that is a cl, not {ta}",
+        Diag.ExportFun => "{w}: argument {ib} comes from JS, which gives a cl, not {ta}",
+        Diag.TemplateValue => "{w} has a $ type: call it, or name its types (let g: fun(I32) Str = {w})",
+        Diag.YieldPlace => "yield T is only a generator's result type",
+        Diag.NotStruct => "{ta} is not a struct: it has no fields to set",
+        Diag.NewNotHost => "new makes host objects; {w} is not a host class",
+        Diag.GeneratorExport => "{w} is a generator: it expands into each for that reads it, so it cannot be exported",
+        Diag.HostMissing => if a == 1 { "No Node module {w}{dym}" }
+            else if text_index(w, ".abi.json", 0) >= 0 { "No ABI in {w}: missing, or not one tools/dts/cli.mjs wrote" }
+            else { "No declarations for {w}; is it installed?" },
+        Diag.PruneOutside => "prune outside a recursive generator loop",
+        Diag.GeneratorPassThrough => "{w} passes its values straight through",
+        Diag.GeneratorArity => "{w} takes {ia}, given {ib}",
+        Diag.GeneratorRecursion => "Generator {w} recurses",
+        Diag.YieldOutside => "yield outside a generator",
+        Diag.YieldInClosure => "yield in a closure",
+        Diag.GeneratorReturnValue => "A generator returns no value",
+        Diag.GeneratorCall => "{w} is a generator: for ({w}(…)) |v| { … }",
+        Diag.AwaitForSource => if a == 1 { "await for reads a stream, not {tb}: use a plain for" }
+            else { "await for needs a generator call or a stream" },
+        Diag.AwaitForCapture => "A stream loop binds one value",
+        Diag.IteratorUnfinished => "Unfinished pipeline: {w}",
         // b == 1: exactly that many (sort's two values to compare), no index
-        Diag.IteratorCaptures => if b == 1 { 0 } else if a == 1 { 1 } else { 2 },
-        Diag.InvalidDirective => a,
-        Diag.InvalidCache => a,
+        Diag.IteratorCaptures => if b == 1 { "{w} takes exactly {ia} names" }
+            else if a == 1 { "{w} takes {ia} name and an optional index" }
+            else { "{w} takes {ia} names and an optional index" },
+        Diag.OptionalOutsideStatement => "?. only in a statement",
+        Diag.AwaitNotPromise => "Cannot await {ta}",
+        Diag.ProtoMissing => "{da} lacks {wc}.{w}",
         Diag.ProtoSignature => {
-            if c >= 0 { x = type_text(c) }
-            if c >= 0 { 1 } else { 0 }
+            if c >= 0 {
+                x = type_text(c)
+                "{wa}[{wb}].{w} does not match the protocol: wants {x}"
+            } else { "{wa}[{wb}].{w} does not match the protocol" }
         },
         Diag.MemElementRange => {
             if b == -1 and mem_int_enum(a) >= 0 {
                 x = word_text(decl_name[mem_int_enum(a)])
-                0
+                "{wc} is no {x}"
             } else {
-                x = storage_name(mem_storage(a))
-                1
+                x = Storage.name(mem_storage(a))
+                "{wc} does not fit {x}"
             }
         },
         // One number: the list of it.
-        Diag.MemInitializer => if a == 2 { 3 } else if a == 1 { if not is_kind(node, Node.Literal) and not is_kind(node, Node.Unary_expr) { 0 } else { 1 } } else { 2 },
+        Diag.MemInitializer => if a == 2 { "{mem} {w}: numbers only, each a variant's (the first variant is 0)" }
+            else if a == 1 { if not is_kind(node, Node.Literal) and not is_kind(node, Node.Unary_expr) { "{mem} {w} takes a list, @embed, or @comptime" }
+            else { "{mem} {w} takes a list, @embed, or @comptime: [{node}]" } }
+            else { "{mem} {w}: numbers only" },
         Diag.MemEmbed => {
             x = bytes_text(dsl_text_start(node), dsl_text_end(node))
-            if b > 0 { y = storage_name(Storage(c)) }
-            if b > 0 { 0 } else { 1 }
+            if b > 0 {
+                y = Storage.name(Storage(c))
+                "{x} is {ia} bytes, not a whole number of {ib}-byte {y}s"
+            } else { "@embed cannot read {x}" }
         },
+        Diag.MemView => "view() needs using JS from std:JS",
         Diag.MemNoMethod => {
             x = mem_word(word_of(first_child(node)))
             y = node_text(first_child(node))
-            0
+            "{x} {y} has no method {w}"
         },
+        Diag.InternNotBytes => "Only U8 and I8 {mem}s intern",
         Diag.TooManyMems => {
             x = int_text(max_memories)
-            0
+            "Too many mems (max {x}): make {w} a vec"
         },
         Diag.VecHost => {
             x = node_text(first_child(node))
-            0
+            "The host cannot see vec {x}: make it a mem"
         },
+        Diag.InvalidDslUsage => "@es needs a typed let",
         // What the parser wanted, and what it found; or what @parse_hint saw.
-        Diag.ParseError => {
-            // `fn go(n: I32) {`: a braced function says its result.
-            if a >= 1 and tok_kind[a] == Tok.LBrace.i32() and tok_kind[a - 1] == Tok.RParen.i32() and line_starts_fn(a) { 11 }
-            // `let xs = 0 ..< n map …`: a range is written in parentheses.
-            else if tok_kind[a] == Tok.DotDotLt.i32() or tok_kind[a] == Tok.DotDotDot.i32() { 15 }
-            // `1e3`: an int then a word; a float is written with its point.
-            else if a >= 1 and tok_kind[a] == Tok.Word.i32() and tok_kind[a - 1] == Tok.Int.i32() and tok_end[a - 1] == tok_start[a] and src[tok_start[a]] == 101 {
-                y = tok_text(a - 1) + ".0" + tok_text(a)
-                14
-            }
-            else if c >= 0 { 0 }
-            // The lexer stops at a quote or backtick it finds no end for.
-            else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 34 { 1 }
-            else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 96 { 2 }
-            else if tok_kind[a] == Tok.Error.i32() and utf8_char_size(tok_start[a], file_end[file_of_token(a)]) < 0 { 3 }
-            else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 47 and src[tok_start[a] + 1] == 92 { 4 }
-            else {
-                x = found_text(a)
-                if b >= 0 and semicolon_in_multiline(a - 1) and word_text(b) == dgs(Dgt.TickSemiTick) { 5 }
-                // `const limit: I32 = 9`: a constant global is a let; const is a mem's or a vec's.
-                else if b >= 0 and a >= 1 and tok_text(a - 1) == "const" and tok_kind[a] == Tok.Word.i32() {
-                    y = tok_text(a)
-                    12
-                }
-                // `let count = 0` at the top level: a global says its type.
-                else if b >= 0 and tok_kind[a] == Tok.Eq.i32() and a >= 2 and tok_text(a - 2) == "let" {
-                    y = tok_text(a - 1)
-                    10
-                }
-                else if b >= 0 { 6 }
-                else if tok_kind[a] == Tok.End.i32() { 7 }
-                // `@document { … }` at the top level: it is a page's, inside html or a wn.
-                else if x == "'@'" and tok_text(a + 1) == "document" { 13 }
-                // A mem is one program's memory: not a module's (made per instance) or a function's.
-                // (A mod is too: modules do not nest.)
-                else if x == dgs(Dgt.Mem) or x == dgs(Dgt.Vec) or x == "'mod'" {
-                    y = x.slice(1, 4)
-                    8
-                } else { 9 }
-            }
-        },
-        Diag.DslPlace => if w == dgs(Dgt.Embed) or w == dgs(Dgt.Comptime) { 0 } else if w == dgs(Dgt.Ir) { 1 } else { 2 },
+        Diag.ParseError => return parse_error_message(i),
+        Diag.Unsupported => "Not supported yet",
+        Diag.UnknownMember => "{wc} has no member {w}",
+        Diag.DslPlace => if w == "embed" or w == "comptime" { "@{w} only fills a mem" }
+            else if w == "ir" { "@ir body is empty or not well-formed IR" }
+            else { "No DSL @{w}" },
         Diag.AltNotEnum => {
             if a >= 0 and ty_is(a, Ty.Nullable) {
                 x = type_text(ty_a[a])
-                0
-            } else if a >= 0 { 1 } else { 2 }
+                "alt on nullable {x}"
+            } else if a >= 0 { "alt on {ta}" } else { "alt needs an enum" }
         },
         // b: 0 a pipeline's source, 1 a stage's other array, 2 a flat_map body, 3 bisect with other stages,
         // 4 a range of a type that cannot be counted, 5 sum of non-numbers, 6 bisect over a range not of I32,
         // 7 a source an operator took (word: the operator)
-        Diag.IteratorSource => if b == 8 { 9 } else if b >= 1 and b <= 7 { 7 - b } else if a >= 0 { 7 } else { 8 },
-        Diag.ImplicitStructInit => if a >= 0 { 0 } else { 1 },
-        Diag.LazyValue => if b == 1 { 0 } else { 1 },
+        Diag.IteratorSource => match b {
+            1 => "{w} takes an array, not {ta}",
+            2 => "flat_map body gives {ta}, not an array",
+            3 => "bisect must be the whole pipeline",
+            4 => "Cannot pipe a range of {ta}",
+            5 => "{w} needs numbers, not {ta}",
+            6 => "bisect takes a range of I32, not {ta}",
+            7 => "A pipeline binds looser than {w}: its source is all of this",
+            8 => "{w} takes an array, not a range: a stage's |x, i| has the index",
+            ~> if a >= 0 { "Cannot pipe {ta}" } else { "Cannot pipe this" },
+        },
+        Diag.IteratorTerminalInside => "Nothing can follow {w}",
+        Diag.ClosureParamType => "{w} needs a type",
+        Diag.ImplicitStructInit => if a >= 0 { "&{…} needs a struct type, not {ta}" } else { "&{…} needs a struct type" },
+        Diag.LazyValue => if b == 1 { "{w} returns {ta}, not an element" } else { "{w} takes {ta}, which cannot cross into a lazy module" },
         Diag.BoundMissing => {
             x = proto_text(b)
             y = decl_text(decl_owner[c])
-            if a >= 0 { 0 } else { 1 }
+            if a >= 0 { "{ta} does not implement {x} ({y}'s {dc} needs it)" } else { "{w} does not implement {x} ({y}'s {dc} needs it)" }
         },
         Diag.UnboundedCall => {
             x = bounded_text(c, a, b)
-            0
+            "{da} has no method {w}; bound it: {x}"
         },
         Diag.BoundNotProto => {
             x = type_text(decl_type(a, 0))
-            if b == 4 { 0 } else if b >= 1 and b <= 3 { b } else { 4 }
+            match b {
+                4 => "{x} is an integer enum; it lists no protocols",
+                1 => "{x} is not a protocol; a struct lists protocols",
+                2 => "{x} is not a protocol; an enum lists protocols",
+                3 => "{x} is not a protocol",
+                ~> "{x} is not a protocol; a bound names one",
+            }
         },
-        ~> 0,
+        Diag.ProtoNoMember => "{da} has no member {w}",
+        Diag.ProtoSelfDynamic => "{ta}.{w} uses &, so only a bounded T calls it: mod M[T[{ta}]]",
+        Diag.InvalidDirective => match a {
+            0 => "Unknown directive #{w}",
+            1 => "#{w} takes no argument",
+            2 => "{node}: a cache holds 0 (no bound) or a power of 2 entries",
+            3 => "#inline and #noinline contradict each other",
+            4 => "Duplicate directive #{w}",
+            ~> fatal,
+        },
+        Diag.InvalidCache => match a {
+            0 => "#cache {w}: parameter type {tb} cannot be a cache key",
+            1 => "#cache {w}: result type {tb} cannot be cached",
+            2 => "#cache {w} returns nothing, so there is nothing to cache",
+            3 => "#cache cannot apply to generator {w}",
+            4 => "#cache cannot apply to @wat function {w}",
+            5 => "#cache cannot apply to @es function {w}",
+            6 => "#cache {w} is not pure: it uses {node}, which can change between calls",
+            7 => "#cache {w} is not pure: it calls the host ({node})",
+            8 => "#cache {w} is not pure: it calls {node}, which is not pure",
+            9 => "#cache {w} is not pure: it writes into its argument ({node})",
+            ~> fatal,
+        },
+        Diag.GpuError => "{w}",
+        Diag.LaneConstant => if c == 1 { "A shuffle takes [{ib} constants], each 0 to {ia}" } else { "A lane is a constant, 0 to {ia}" },
+        Diag.TypeMismatch => return mismatch_text(i),
+        Diag.InvalidBreak => return break_rule_text(a),
+        Diag.InvalidDefer => return break_rule_text(a),
+        ~> "{kind}",
     }
-    return diag_fill(st_diag + k.i32(), sub, i, x, y)
+    return diag_fill(message, i, x, y)
 }
 
-/// Diagnostic `i`'s template `sub` of string `id`, its holes filled.
-fn diag_fill(id: I32, sub: I32, i: I32, x: Str, y: Str) Str {
-    let j = st_ready()[id]
-    let text = st_table.text
-    for (0 ..< sub) |s| {
-        while (text.get(j) != 31) { j += 1 }
-        j += 1
-    }
-    let out = ""
-    let run = j
-    while (text.get(j) != 0 and text.get(j) != 31) {
-        let h = text.get(j)
-        if h > 10 and h < 31 {
-            out = out + text.slice(run, j) + diag_hole(h, i, x, y)
-            run = j + 1
-        }
-        j += 1
-    }
-    return out + text.slice(run, j)
-}
-
-/// What a diagnostic template's hole says (see @st_hole for the names).
-fn diag_hole(h: I32, i: I32, x: Str, y: Str) Str {
+fn parse_error_message(i: I32) Str {
     let a = diag_a[i]
     let b = diag_b[i]
     let c = diag_c[i]
-    return match h {
-        11 => word_text(diag_word[i]),
-        12 => did_you_mean(i),
-        13 => type_text(a),
-        14 => type_text(b),
-        15 => int_text(a),
-        16 => int_text(b),
-        17 => int_text(c),
-        18 => word_text(a),
-        19 => word_text(b),
-        20 => word_text(c),
-        21 => word_text(decl_name[a]),
-        22 => word_text(decl_name[b]),
-        23 => decl_text(a),
-        24 => decl_text(b),
-        25 => decl_text(c),
-        26 => node_text(diag_node[i]),
-        27 => mem_word(diag_word[i]),
-        28 => x,
-        29 => y,
-        ~> diag_name(Diag(diag_kind[i])),
+    let x = ""
+    let y = ""
+    // `fn go(n: I32) {`: a braced function says its result.
+    let message = if a >= 1 and tok_kind[a] == Tok.LBrace.i32() and tok_kind[a - 1] == Tok.RParen.i32() and line_starts_fn(a) { "A braced fn says its result type: fn f(…) Void { … }" }
+    // `let xs = 0 ..< n map …`: a range is written in parentheses.
+    else if tok_kind[a] == Tok.DotDotLt.i32() or tok_kind[a] == Tok.DotDotDot.i32() { "A range is written in parentheses: (0 ..< n), then a pipeline's stages" }
+    // `1e3`: an int then a word; a float is written with its point.
+    else if a >= 1 and tok_kind[a] == Tok.Word.i32() and tok_kind[a - 1] == Tok.Int.i32() and tok_end[a - 1] == tok_start[a] and src[tok_start[a]] == 101 {
+        y = tok_text(a - 1) + ".0" + tok_text(a)
+        "A float has its point: {y}"
     }
+    else if c >= 0 { "{wc}" }
+    // The lexer stops at a quote or backtick it finds no end for.
+    else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 34 { "Unclosed string" }
+    else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 96 { "Unclosed template string" }
+    else if tok_kind[a] == Tok.Error.i32() and utf8_char_size(tok_start[a], file_end[file_of_token(a)]) < 0 { "Not UTF-8" }
+    else if tok_kind[a] == Tok.Error.i32() and src[tok_start[a]] == 47 and src[tok_start[a] + 1] == 92 { "No \\/ ends this body" }
+    else {
+        x = found_text(a)
+        if b >= 0 and semicolon_in_multiline(a - 1) and word_text(b) == "';'" { "Expected ';', got {x} (a \\\\ line's ';' is text)" }
+        // `const limit: I32 = 9`: a constant global is a let; const is a mem's or a vec's.
+        else if b >= 0 and a >= 1 and tok_text(a - 1) == "const" and tok_kind[a] == Tok.Word.i32() {
+            y = tok_text(a)
+            "A constant global is a let: let {y}: T = … (const is for const mem and const vec)"
+        }
+        // `let count = 0` at the top level: a global says its type.
+        else if b >= 0 and tok_kind[a] == Tok.Eq.i32() and a >= 2 and tok_text(a - 2) == "let" {
+            y = tok_text(a - 1)
+            "A global says its type: let {y}: T = …"
+        }
+        else if b >= 0 { "Expected {wb}, got {x}" }
+        else if tok_kind[a] == Tok.End.i32() { "Unexpected end of file" }
+        // `@document { … }` at the top level: it is a page's, inside html or a wn.
+        else if x == "'@'" and tok_text(a + 1) == "document" { "@document goes inside html { @document { … } head { … } body { … } }, or in a wn sheet() rendered in head" }
+        // A mem is one program's memory: not a module's (made per instance) or a function's.
+        // (A mod is too: modules do not nest.)
+        else if x == "'mem'" or x == "'vec'" or x == "'mod'" {
+            y = x.slice(1, 4)
+            "Unexpected {x}: a {y} goes at the top level of a file"
+        } else { "Unexpected {x}" }
+    }
+    return diag_fill(message, i, x, y)
 }
 
-/// Each kind's messages, by the `sub` @diag_text picks. Holes: `{w}` the
-/// word; `{dym}` "; did you mean …?"; `{ta}`, `{tb}` the types a and b;
-/// `{ia}`, `{ib}`, `{ic}` the numbers a, b, c; `{wa}`, `{wb}`, `{wc}` the
-/// words a, b, c; `{na}`, `{nb}` the names of declarations a and b; `{da}`,
-/// `{db}`, `{dc}` declarations a, b, c as written; `{node}` the node's
-/// source; `{mem}` mem or vec; `{x}`, `{y}` what @diag_text says; `{kind}`
-/// the kind's own name.
-fn diag_text_src(k: Diag) Array[Str] {
-    return match k {
-        Diag.UnknownVariable => ["Unknown variable {w}{dym}", "Unknown function {w}{dym}", "main is the entry point, not a function: move its body into a fn"],
-        Diag.UnknownType => ["Unknown type {w}{dym}"],
-        Diag.UnknownImport => ["Unknown platform import: {x}", "No file {x} ({y})"],
-        Diag.ImportCycle => ["Import cycle detected at: {x}"],
-        Diag.UnknownModule => ["Unknown module {w}{dym}", "Unknown module {w}{dym}; the file defines {x}"],
-        Diag.DuplicateDeclaration => ["Duplicate method {node}", "Duplicate capture {w}", "Duplicate protocol {w}", "Duplicate local {w}: already a parameter",
-            "${w} twice: bind it once, then write {w}", "Duplicate parameter {w}", "Duplicate variant {w}", "Duplicate local {w}", "Duplicate declaration {w}"],
-        Diag.MemTwice => ["Duplicate {mem} {w}"],
-        Diag.MemClash => ["{mem} {w} clashes with a function or global"],
-        Diag.DuplicatePattern => ["Duplicate arm {x}: never runs", "Duplicate pattern {x}"],
-        Diag.TupleLet => ["let .{…} needs a tuple, got {ta}", "A closure cannot capture tuple {w}", "{w} would hold tuple {ta}: name its values with let .{…}", "Tuple {ta} has {x} values"],
-        Diag.NotNullable => ["{w} is {ta}, which is never null", "It is {ta}, which is never null", "Expected nullable, got {ta}"],
-        Diag.UnknownMethod => ["No method {x}.{w}", "{ta}.{w} is a function, not a method: {ta}.{w}(value)", "No method {ta}.{w}{dym}", "No method {wc}.{w}", "No method {w}"],
-        Diag.UnknownOperator => ["No operator for an unknown type", "No {x} for {ta}"],
-        Diag.WrongArity => ["{w} takes {ia}, given {ib}", "Takes {ia}, given {ib}"],
-        Diag.AssignmentToImmutable => ["Cannot assign to capture {w}", "{w} is immutable"],
-        Diag.DuplicateField => ["Duplicate field {w}"],
-        Diag.InvalidNullableType => ["{w} cannot be nullable"],
-        Diag.BareNull => ["null needs a nullable type"],
-        Diag.TupleMisplaced => ["Tuple inside a tuple", "A closure cannot return a tuple", "Tuple in an array", "A tuple is only a function result"],
-        Diag.FunInField => ["{x} cannot be stored; use cl{y}"],
-        Diag.InvalidGlobalInitializer => ["return in the initializer of global {w}"],
-        Diag.RecursiveType => ["{w} contains itself; make the field nullable"],
-        Diag.IntegerOutOfRange => ["{w} does not fit {ta}", "{node} does not fit {ta}", "{w} does not fit a byte", "{node} does not fit a byte"],
-        Diag.InvalidDistinct => ["distinct wraps I32, U32, I64, U64, F32, or F64"],
-        Diag.EnumValueRange => ["{wb} does not fit {wc}"],
-        Diag.EnumValueTwice => ["{wa}.{w} and .{wb} are both {wc}"],
-        Diag.UnknownField => ["{da} has no field {w}{dym}", "No field {w}{dym}"],
-        Diag.MissingField => ["{da} needs a value for {w}", "Missing field {w}"],
-        Diag.NullableAccess => ["{ta} may be null", ".{w} on nullable {ta}"],
-        Diag.MemIndex => ["{mem} {w} takes one index"],
-        Diag.ConstMem => ["{mem} {w} is const: no {wa}", "{mem} {w} is const"],
-        Diag.MemNotValue => ["{mem} {w} is not a value: {w}[i]"],
-        Diag.MemKind => ["{mem} {w} cannot store {x}: U8 I8 U16 I16 I32 U32 I64 U64 F32 F64, an enum(U8), or a distinct type"],
-        Diag.NonDefaultable => ["{ta} has no default: Array[{ta}].new(n, fill)"],
-        Diag.InvalidModuleArity => ["{w} takes {ia} type arguments, given {ib}"],
-        Diag.NotCallable => ["{w} is {x}, not a function", "{ta} is not callable"],
-        Diag.NonExhaustive => ["match misses true", "match misses false", "match misses {tb}.{w}", "alt misses {tb}.{w}", "match over {tb} needs a default arm"],
-        Diag.MatchType => ["match takes a number or Bool, not {ta}", "match takes a number or Bool, not {ta}; use alt for enum variants"],
-        Diag.MatchPattern => ["{x} is not a Bool", "{x} cannot match {tb}", "{x} is out of range for {tb}"],
-        Diag.UnknownVariant => ["{ta} has no variant {w}{dym}"],
-        Diag.InvalidForSource => ["A generator loop binds one value",
-            "for over {ib} source binds {ib} value, got {ic}", "for over {ib} source binds {ib} value, got {ic}; for an index add a range: (xs, 0 ..< n)",
-            "for over {ib} sources bind {ib} values, got {ic}", "for over {ib} sources bind {ib} values, got {ic}; for an index add a range: (xs, 0 ..< n)",
-            "for needs an array or range, not {tb}"],
-        Diag.UnknownForeignMember => ["No member {x}.{wc}{w}"],
-        Diag.ForeignReadonly => ["{w} is readonly"],
-        Diag.ForeignRecordField => ["No property {w}"],
-        Diag.ForeignRecordMissing => ["Missing property {w}"],
-        Diag.DslError => ["{w}"],
-        Diag.WatPlace => ["@wat must be a function's whole body"],
-        Diag.AwaitInClosure => ["A function the host calls cannot await"],
-        Diag.AwaitInGlobal => ["A global's initializer cannot await"],
-        Diag.GenericGlobal => ["A global of generic {na} cannot use {w}"],
-        Diag.InvalidEscape => ["Lone surrogate", "Unknown escape {w}", "Not UTF-8", "\\u needs four hex digits", "{w} is not one character"],
-        Diag.EntrySurface => ["Two lib blocks", "Two mains", "lib and main together: a program is one or the other"],
-        Diag.StorageType => ["{w} is a storage type: use I32"],
-        Diag.ReturnValueFromVoid => ["This closure returns Void", "main returns Void", "A test returns nothing", "{w} returns Void"],
-        Diag.VoidLet => ["{w} would hold no value"],
-        Diag.ComptimeTrap => ["@comptime {w} trapped: {x}"],
-        Diag.FloatOutOfRange => ["-{node} does not fit {ta}", "{node} does not fit {ta}"],
-        Diag.EnumBase => ["enum({w}) is not an integer enum; use U8, I8, U16, I16, I32, or U32"],
-        Diag.TagEnumValue => ["{wa}.{w} has a value; only an integer enum's variants do"],
-        Diag.ProtoGeneric => ["A generic type cannot list protocol {w}"],
-        Diag.SelfUntyped => ["{w} needs a type annotation to call itself"],
-        Diag.MemberClash => ["{na}.{w} is already a protocol member", "{na}.{w} is both a field and a method"],
-        Diag.VariantNotValue => ["{na}.{w} is a type, not a value"],
-        Diag.ProtoAccess => ["{nb}.{w} is set-only", "{nb}.{w} is get-only"],
-        Diag.ProtoPairType => ["{x}.{w} gets {ta} but sets {tb}"],
-        Diag.AmbiguousName => ["{w} is ambiguous: {x}.{w} or {y}.{w}"],
-        Diag.StandardName => ["{w} is a standard type"],
-        Diag.InstanceDepth => ["{w}'s instances nest more than {ia} deep"],
-        Diag.MainParams => ["main takes no parameters"],
-        Diag.ReturnInBench => ["return in a bench"],
-        Diag.TestInGeneric => ["Bench in generic mod {w}", "Test in generic mod {w}"],
-        Diag.TestName => ["Empty test name", "Empty bench name", "Duplicate test \"{w}\"", "Duplicate bench \"{w}\"", "Duplicate test {node}", "Duplicate bench {node}"],
-        Diag.TooManyParams => ["main has {ia} parameters (max 1000)", "{w} has {ia} parameters (max 1000)"],
-        Diag.DslEmpty => ["@{w} needs a file path", "@{w} needs an expression"],
-        Diag.ComptimeCycle => ["@comptime {w} reads itself", "@comptime {w} reads {na}, which waits on it"],
-        Diag.DslTooDeep => ["DSLs nested too deeply (max {ia})"],
-        Diag.StdOwnStruct => ["{ta} is made by its own functions"],
-        Diag.TryNotResult => ["try needs a Result, not {ta}"],
-        Diag.TryPlace => ["try in a generator", "try needs a function returning a Result", "try in a function returning {tb}, not a Result",
-            "errdefer in a generator", "errdefer needs a function returning a Result", "errdefer in a function returning {tb}, not a Result"],
-        Diag.TryErrorMismatch => ["try passes on {ta}; the function's errors are {tb}"],
-        Diag.ImportNotModule => ["{w} is {x}; using imports a mod"],
-        Diag.ModNoType => ["{w} is a mod with no type &", "{w} names mod {na}, which has no type &"],
-        Diag.UsingTwice => ["{w}{x} is open already"],
-        Diag.ModNameCase => ["{w} promotes a type: a mod promoting a type is capitalized", "{w} promotes a function: a mod promoting a function is lowercase"],
-        Diag.PromotedFn => ["fn & outside a mod: & is a mod's", "A mod's & is a type or a function, not both", "{w} has no fn &(…)"],
-        Diag.AmbiguousMethod => ["{w} is both {x}'s and {y}'s"],
-        Diag.ImplNothing => ["{da}'s instances implement {db} together: fn {db}[&].{w} in {da}"],
-        Diag.WutuHole => ["A hole needs a value: this gives none", "{ta} is not a Component (a hole shows text, a number, a Bool, an element, or a Component)"],
-        Diag.WutuKey => ["A key is text or a number, not {ta}"],
-        Diag.WatHost => ["@wat needs an assembler"],
-        Diag.HostAltArm => ["Each arm must name a class"],
-        Diag.HostAltClass => ["{x}.{w} is only a type"],
-        Diag.ForeignNotArray => ["{ta} is not an array"],
-        Diag.ForeignOverload => ["No overload takes {ia}"],
-        Diag.PruneInClosure => ["prune in a closure"],
-        Diag.GeneratorMethod => ["A method cannot be a generator"],
-        Diag.UnknownLabel => ["break takes no value", "break cannot leave a closure", "No block labeled {w} around this break"],
-        Diag.GlobalCycle => ["Global {w} is read while it is being set", "Globals {w} and {na} each need the other set first"],
-        Diag.NotValue => ["{w} is a field: read it from a value", "{w} is a module, not a value", "{w} is a type, not a value"],
-        Diag.NotAssignable => ["Only a variable, field, or index can be assigned"],
-        Diag.IrUnknown => ["@ir names no parameter {w}", "@ir <{w}> is written wrong here", "No @ir type-repr {w}",
-            "@ir array element {w} is not its mod's parameter or a standard type", "No @ir element <{w}>"],
-        Diag.IrInvalid => ["@ir in {w} does not make valid Wasm: {wa}"],
-        Diag.IrType => ["@ir gives an i32, not a comparison's {ta}", "@ir gives {x}, not {ta}", "@ir <{w}> takes {x}, given {y}"],
-        Diag.CallbackArity => ["Callback takes {ia} parameters; JS passes {ib}"],
-        Diag.StreamPromise => ["A stream's values are awaited as they are read: use Stream[{x}], not Stream[{ta}]"],
-        Diag.TupleIndex => ["{ta} has no element {ib}: it has {x}", "{ta} takes a constant index: its elements differ in type"],
-        Diag.HostLiteral => ["{w} is a string enum: it takes its members, not {wa}", "{w} takes its values, not any Str", "{w} has no value {wa}"],
-        Diag.TupleLength => ["{ta} takes {x}, given {ib}"],
-        Diag.HostAbstract => ["{ta} is abstract: make one of a class that extends it"],
-        Diag.AmbiguousVariant => ["{w} is a variant of {na} and of {nb}: write {na}.{w} or {nb}.{w}"],
-        Diag.EsNative => ["{w} gets a JS function: that is a cl, not {ta}"],
-        Diag.ExportFun => ["{w}: argument {ib} comes from JS, which gives a cl, not {ta}"],
-        Diag.TemplateValue => ["{w} has a $ type: call it, or name its types (let g: fun(I32) Str = {w})"],
-        Diag.YieldPlace => ["yield T is only a generator's result type"],
-        Diag.NotStruct => ["{ta} is not a struct: it has no fields to set"],
-        Diag.NewNotHost => ["new makes host objects; {w} is not a host class"],
-        Diag.GeneratorExport => ["{w} is a generator: it expands into each for that reads it, so it cannot be exported"],
-        Diag.HostMissing => ["No Node module {w}{dym}", "No ABI in {w}: missing, or not one tools/dts/cli.mjs wrote", "No declarations for {w}; is it installed?"],
-        Diag.PruneOutside => ["prune outside a recursive generator loop"],
-        Diag.GeneratorPassThrough => ["{w} passes its values straight through"],
-        Diag.GeneratorArity => ["{w} takes {ia}, given {ib}"],
-        Diag.GeneratorRecursion => ["Generator {w} recurses"],
-        Diag.YieldOutside => ["yield outside a generator"],
-        Diag.YieldInClosure => ["yield in a closure"],
-        Diag.GeneratorReturnValue => ["A generator returns no value"],
-        Diag.GeneratorCall => ["{w} is a generator: for ({w}(…)) |v| { … }"],
-        Diag.AwaitForSource => ["await for reads a stream, not {tb}: use a plain for", "await for needs a generator call or a stream"],
-        Diag.AwaitForCapture => ["A stream loop binds one value"],
-        Diag.IteratorUnfinished => ["Unfinished pipeline: {w}"],
-        Diag.IteratorCaptures => ["{w} takes exactly {ia} names", "{w} takes {ia} name and an optional index", "{w} takes {ia} names and an optional index"],
-        Diag.OptionalOutsideStatement => ["?. only in a statement"],
-        Diag.AwaitNotPromise => ["Cannot await {ta}"],
-        Diag.ProtoMissing => ["{da} lacks {wc}.{w}"],
-        Diag.ProtoSignature => ["{wa}[{wb}].{w} does not match the protocol", "{wa}[{wb}].{w} does not match the protocol: wants {x}"],
-        Diag.MemElementRange => ["{wc} is no {x}", "{wc} does not fit {x}"],
-        Diag.MemInitializer => ["{mem} {w} takes a list, @embed, or @comptime", "{mem} {w} takes a list, @embed, or @comptime: [{node}]", "{mem} {w}: numbers only", "{mem} {w}: numbers only, each a variant's (the first variant is 0)"],
-        Diag.MemEmbed => ["{x} is {ia} bytes, not a whole number of {ib}-byte {y}s", "@embed cannot read {x}"],
-        Diag.MemView => ["view() needs using JS from std:JS"],
-        Diag.MemNoMethod => ["{x} {y} has no method {w}"],
-        Diag.InternNotBytes => ["Only U8 and I8 {mem}s intern"],
-        Diag.TooManyMems => ["Too many mems (max {x}): make {w} a vec"],
-        Diag.VecHost => ["The host cannot see vec {x}: make it a mem"],
-        Diag.InvalidDslUsage => ["@es needs a typed let"],
-        Diag.ParseError => ["{wc}", "Unclosed string", "Unclosed template string", "Not UTF-8",
-            "No \\/ ends this body",
-            "Expected ';', got {x} (a \\\\ line's ';' is text)", "Expected {wb}, got {x}", "Unexpected end of file",
-            "Unexpected {x}: a {y} goes at the top level of a file", "Unexpected {x}", "A global says its type: let {y}: T = …", "A braced fn says its result type: fn f(…) Void { … }", "A constant global is a let: let {y}: T = … (const is for const mem and const vec)", "@document goes inside html { @document { … } head { … } body { … } }, or in a wn sheet() rendered in head", "A float has its point: {y}", "A range is written in parentheses: (0 ..< n), then a pipeline's stages"],
-        Diag.Unsupported => ["Not supported yet"],
-        Diag.UnknownMember => ["{wc} has no member {w}"],
-        Diag.DslPlace => ["@{w} only fills a mem", "@ir body is empty or not well-formed IR", "No DSL @{w}"],
-        Diag.AltNotEnum => ["alt on nullable {x}", "alt on {ta}", "alt needs an enum"],
-        Diag.IteratorSource => ["A pipeline binds looser than {w}: its source is all of this", "bisect takes a range of I32, not {ta}", "{w} needs numbers, not {ta}",
-            "Cannot pipe a range of {ta}", "bisect must be the whole pipeline", "flat_map body gives {ta}, not an array", "{w} takes an array, not {ta}",
-            "Cannot pipe {ta}", "Cannot pipe this", "{w} takes an array, not a range: a stage's |x, i| has the index"],
-        Diag.IteratorTerminalInside => ["Nothing can follow {w}"],
-        Diag.ClosureParamType => ["{w} needs a type"],
-        Diag.ImplicitStructInit => ["&{…} needs a struct type, not {ta}", "&{…} needs a struct type"],
-        Diag.LazyValue => ["{w} returns {ta}, not an element", "{w} takes {ta}, which cannot cross into a lazy module"],
-        Diag.BoundMissing => ["{ta} does not implement {x} ({y}'s {dc} needs it)", "{w} does not implement {x} ({y}'s {dc} needs it)"],
-        Diag.UnboundedCall => ["{da} has no method {w}; bound it: {x}"],
-        Diag.BoundNotProto => ["{x} is an integer enum; it lists no protocols", "{x} is not a protocol; a struct lists protocols",
-            "{x} is not a protocol; an enum lists protocols", "{x} is not a protocol", "{x} is not a protocol; a bound names one"],
-        Diag.ProtoNoMember => ["{da} has no member {w}"],
-        Diag.ProtoSelfDynamic => ["{ta}.{w} uses &, so only a bounded T calls it: mod M[T[{ta}]]"],
-        Diag.InvalidDirective => ["Unknown directive #{w}", "#{w} takes no argument", "{node}: a cache holds 0 (no bound) or a power of 2 entries", "#inline and #noinline contradict each other", "Duplicate directive #{w}"],
-        Diag.InvalidCache => ["#cache {w}: parameter type {tb} cannot be a cache key", "#cache {w}: result type {tb} cannot be cached",
-            "#cache {w} returns nothing, so there is nothing to cache", "#cache cannot apply to generator {w}", "#cache cannot apply to @wat function {w}",
-            "#cache cannot apply to @es function {w}", "#cache {w} is not pure: it uses {node}, which can change between calls",
-            "#cache {w} is not pure: it calls the host ({node})", "#cache {w} is not pure: it calls {node}, which is not pure",
-            "#cache {w} is not pure: it writes into its argument ({node})"],
-        Diag.GpuError => ["{w}"],
-        Diag.LaneConstant => ["A lane is a constant, 0 to {ia}", "A shuffle takes [{ib} constants], each 0 to {ia}"],
-        ~> ["{kind}"],
+/// Fill the selected message or label. Braces in examples stay literal.
+fn diag_fill(text: Str, i: I32, x: Str, y: Str) Str {
+    let out = ""
+    let start = 0
+    let at = text_index(text, "{", 0)
+    while (at >= 0) {
+        let close = text_index(text, "}", at + 1)
+        if close < 0 { break }
+        if close - at < 8 {
+            promote diag_hole(text.slice(at + 1, close), i, x, y) {
+                |value| => {
+                    out = out + text.slice(start, at) + value
+                    start = close + 1
+                    at = close
+                },
+                ~> {},
+            }
+        }
+        at = text_index(text, "{", at + 1)
     }
+    return if start == 0 { text } else { out + text.slice(start, text.len()) }
 }
 
-/// A token as an error names it: a name, number, or symbol as written (a
-/// long one cut short), and what the others are.
+fn diag_hole(name: Str, i: I32, x: Str, y: Str) ?Str {
+    let a = diag_a[i]
+    let b = diag_b[i]
+    let c = diag_c[i]
+    if name == "w" { return word_text(diag_word[i]) }
+    if name == "dym" { return did_you_mean(i) }
+    if name == "ta" { return type_text(a) }
+    if name == "tb" { return type_text(b) }
+    if name == "ia" { return int_text(a) }
+    if name == "ib" { return int_text(b) }
+    if name == "ic" { return int_text(c) }
+    if name == "wa" { return word_text(a) }
+    if name == "wb" { return word_text(b) }
+    if name == "wc" { return word_text(c) }
+    if name == "na" { return word_text(decl_name[a]) }
+    if name == "nb" { return word_text(decl_name[b]) }
+    if name == "da" { return decl_text(a) }
+    if name == "db" { return decl_text(b) }
+    if name == "dc" { return decl_text(c) }
+    if name == "node" { return node_text(diag_node[i]) }
+    if name == "mem" { return mem_word(diag_word[i]) }
+    if name == "x" { return x }
+    if name == "y" { return y }
+    if name == "kind" { return Diag.name(Diag(diag_kind[i])) }
+    return null
+}
+
 /// Whether the line holding token `t` starts with `fn`.
 fn line_starts_fn(t: I32) Bool {
     let first = file_start[file_of_token(t)]
@@ -997,20 +1017,22 @@ fn line_starts_fn(t: I32) Bool {
     return src[s] == 102 and src[s + 1] == 110 and src[s + 2] == 32
 }
 
+/// A token as an error names it: a name, number, or symbol as written (a
+/// long one cut short), and what the others are.
 fn found_text(t: I32) Str {
     let kind = tok_kind[t]
-    if kind == Tok.End.i32() { return dgs(Dgt.TheEndOfTheFile) }
+    if kind == Tok.End.i32() { return "the end of the file" }
     if kind == Tok.String.i32() or kind == Tok.MultilineLine.i32() { return "a string" }
-    if kind == Tok.DslBody.i32() { return dgs(Dgt.ADSLBody) }
+    if kind == Tok.DslBody.i32() { return "a DSL body" }
     // The lexer stops before a character it does not know: that character.
     if kind == Tok.Error.i32() {
         let b = src[tok_start[t]]
         let n = if b >= 240 { 4 } else if b >= 224 { 3 } else if b >= 192 { 2 } else { 1 }
-        return dgs1(Dgt.Character, bytes_text(tok_start[t], tok_start[t] + n))
+        return `character '${bytes_text(tok_start[t], tok_start[t] + n)}'`
     }
     let text = bytes_text(tok_start[t], tok_end[t])
-    if text.len() > 24 { return dgs1(Dgt.TickAEllipsisTick, text.slice(0, 24)) }
-    return dgs1(Dgt.TickATick, text)
+    if text.len() > 24 { return `'${text.slice(0, 24)}…'` }
+    return `'${text}'`
 }
 
 /// Whether extra row k of diagnostic i is a place (a label on its own span,
@@ -1021,130 +1043,119 @@ fn is_place(i: I32, k: I32) Bool {
 }
 
 /// What hangs off a diagnostic's own span when its report gave no label:
-/// the shortest true thing about it, from what was reported. One of its
-/// kind's labels (@diag_label_src), as @diag_text picks a message.
+/// the shortest true thing about it, from what was reported.
 fn diag_default_label(i: I32) Str {
     let k = Diag(diag_kind[i])
     let a = diag_a[i]
     let b = diag_b[i]
     let c = diag_c[i]
     let x = ""
-    let sub = match k {
-        Diag.TypeMismatch => if b >= 0 { 0 } else { 1 },
-        Diag.UnknownOperator => if a >= 0 { 0 } else { 1 },
-        Diag.WrongArity => if named_word(diag_word[i]) { 0 } else { 1 },
-        Diag.DuplicateDeclaration => if a == 7 { 0 } else { 1 },
-        Diag.NonExhaustive => if a == 2 or a == 3 { 0 } else { 1 },
-        Diag.IntegerOutOfRange => if a >= 0 { 0 } else { 1 },
-        Diag.ParseError => if b >= 0 and comptime_parse_site(i) < 0 { 0 } else { 1 },
-        Diag.ComptimeCycle => if a >= 0 and decl_name[a] != diag_word[i] { 0 } else { 1 },
-        Diag.TryPlace => if a >= 2 { 0 } else { 1 },
-        Diag.ProtoAccess => if a == 1 { 0 } else { 1 },
-        Diag.MemberClash => if b == 1 { 0 } else { 1 },
-        Diag.UnknownLabel => if a == 2 { 0 } else if a == 1 { 1 } else { 2 },
-        Diag.GlobalCycle => if a < 0 { 0 } else { 1 },
-        Diag.IrUnknown => if a == 2 { 0 } else { 1 },
+    let message = match k {
+        Diag.TypeMismatch => if b >= 0 { "{tb}" } else { "wrong type" },
+        Diag.NotNullable => "never null",
+        Diag.NullableAccess => "may be null",
+        Diag.UnknownVariable => "not defined",
+        Diag.UnknownType => "no such type",
+        Diag.UnknownModule => "no such module",
+        Diag.UnknownMethod => "no such method",
+        Diag.UnknownMember => "no such member",
+        Diag.UnknownField => "no such field",
+        Diag.UnknownVariant => "no such variant",
+        Diag.UnknownOperator => if a >= 0 { "{ta}" } else { "here" },
+        Diag.WrongArity => if named_word(diag_word[i]) { "given {ib}" } else { "takes {ia}, given {ib}" },
+        Diag.MissingField => "{w}?",
+        Diag.DuplicateDeclaration => if a == 7 { "already listed" } else { "already declared" },
+        Diag.AmbiguousName => "ambiguous",
+        Diag.StandardName => "a prelude name",
+        Diag.InstanceDepth => "one more level",
+        Diag.DuplicateField => "already given",
+        Diag.DuplicatePattern => "already matched",
+        Diag.AssignmentToImmutable => "cannot be assigned",
+        Diag.NonExhaustive => if a == 2 or a == 3 { "no {w}" } else { "no ~>" },
+        Diag.IntegerOutOfRange => if a >= 0 { "{ta}" } else { "out of range" },
+        Diag.FloatOutOfRange => "{ta}",
+        Diag.EnumBase => "not U8, I8, U16, I16, I32, or U32",
+        Diag.TagEnumValue => "no value here",
+        Diag.BareNull => "no type",
+        Diag.NotCallable => "not a function",
+        Diag.ParseError => if b >= 0 and comptime_parse_site(i) < 0 { "{wb}?" } else { "unexpected" },
+        Diag.DslEmpty => "empty",
+        Diag.ComptimeCycle => if a >= 0 and decl_name[a] != diag_word[i] { "waits on {na}" } else { "waits on itself" },
+        Diag.DslTooDeep => "too deep",
+        Diag.TryNotResult => "{ta}",
+        Diag.TryErrorMismatch => "{ta} errors",
+        Diag.TryPlace => if a >= 2 { "in a generator" } else { "no Result to return" },
+        Diag.StdOwnStruct => "use its functions",
+        Diag.UsingTwice => "needs |alias|",
+        Diag.AmbiguousMethod => "as which protocol?",
+        Diag.ImplNothing => "an instance",
+        Diag.ProtoNoMember => "not in {da}",
+        Diag.ProtoGeneric => "on a generic type",
+        Diag.SelfUntyped => "type not known yet",
+        Diag.ProtoAccess => if a == 1 { "set-only" } else { "get-only" },
+        Diag.ProtoPairType => "one type for get and set",
+        Diag.MemberClash => if b == 1 { "also in the protocol" } else { "also a field" },
+        Diag.VariantNotValue => "make one: {na}.{w} {…}",
+        Diag.UnknownLabel => if a == 2 { "block {w} is outside the closure" } else if a == 1 { "a value, not a label" } else { "no such label" },
+        Diag.GlobalCycle => if a < 0 { "reads {w}" } else { "needs {na}" },
+        Diag.NotValue => "not a value",
+        Diag.NotAssignable => "not a variable",
+        Diag.IrUnknown => if a == 2 { "malformed" } else { "unknown" },
+        Diag.IrInvalid => "unchecked",
         Diag.IrType => {
             if c != 1 { x = vt_text(b) }
-            if c == 1 { 0 } else { 1 }
+            if c == 1 { "not {ta}" } else { "{x}" }
         },
-        Diag.TupleIndex => if b >= 0 { 0 } else { 1 },
-        Diag.HostLiteral => if c == 1 { 0 } else if c == 2 { 1 } else { 2 },
-        Diag.PromotedFn => if a == 2 { 0 } else { 1 },
-        Diag.LaneConstant => if c == 1 { 1 } else { 0 },
-        Diag.ModNameCase => if a == 0 { 0 } else { 1 },
-        Diag.InvalidDirective => a,
-        Diag.InvalidCache => a,
-        ~> 0,
+        Diag.CallbackArity => "JS passes {ib}",
+        Diag.StreamPromise => "values awaited",
+        Diag.TupleIndex => if b >= 0 { "past its end" } else { "not a constant" },
+        Diag.HostLiteral => if c == 1 { "a string" } else if c == 2 { "any Str" } else { "not one of its values" },
+        Diag.TupleLength => "{ib} elements",
+        Diag.HostAbstract => "abstract",
+        Diag.AmbiguousVariant => "ambiguous",
+        Diag.EsNative => "a cl",
+        Diag.ExportFun => "a cl",
+        Diag.TemplateValue => "which types?",
+        Diag.YieldPlace => "not a type here",
+        Diag.NotStruct => "no fields",
+        Diag.NewNotHost => "not a host class",
+        Diag.GeneratorExport => "a generator",
+        Diag.HostMissing => "not found",
+        Diag.ImportNotModule => "not a mod",
+        Diag.ModNoType => "a mod, not a type",
+        Diag.PromotedFn => if a == 2 { "no fn &" } else { "&" },
+        Diag.ModNameCase => if a == 0 { "capitalize it" } else { "lowercase it" },
+        Diag.WutuHole => "{ta}",
+        Diag.WutuKey => "{ta}",
+        Diag.GenericGlobal => "differs per instance",
+        Diag.ReturnInBench => "would end the timing",
+        Diag.TestInGeneric => "runs in no instance",
+        Diag.InvalidDirective => match a {
+            0 => "unknown",
+            1 => "no argument",
+            2 => "not a power of 2",
+            3 => "contradicts",
+            4 => "given already",
+            ~> fatal,
+        },
+        Diag.InvalidCache => match a {
+            0 => "not a key",
+            1 => "not cacheable",
+            2 => "returns nothing",
+            3 => "a generator",
+            4 => "@wat",
+            5 => "@es",
+            6 => "can change",
+            7 => "the host",
+            8 => "not pure",
+            9 => "writes its argument",
+            ~> fatal,
+        },
+        Diag.GpuError => "gpu error",
+        Diag.LaneConstant => if c == 1 { "not constant lanes in range" } else { "not a constant lane in range" },
+        ~> "here",
     }
-    return diag_fill(st_label + k.i32(), sub, i, x, x)
-}
-
-/// Each kind's labels, by the `sub` @diag_default_label picks (holes as in @diag_text_src).
-fn diag_label_src(k: Diag) Array[Str] {
-    return match k {
-        Diag.TypeMismatch => ["{tb}", "wrong type"],
-        Diag.NotNullable => ["never null"],
-        Diag.NullableAccess => ["may be null"],
-        Diag.UnknownVariable => ["not defined"],
-        Diag.UnknownType => ["no such type"],
-        Diag.UnknownModule => ["no such module"],
-        Diag.UnknownMethod => ["no such method"],
-        Diag.UnknownMember => ["no such member"],
-        Diag.UnknownField => ["no such field"],
-        Diag.UnknownVariant => ["no such variant"],
-        Diag.UnknownOperator => ["{ta}", "here"],
-        Diag.WrongArity => ["given {ib}", "takes {ia}, given {ib}"],
-        Diag.MissingField => ["{w}?"],
-        Diag.DuplicateDeclaration => ["already listed", "already declared"],
-        Diag.AmbiguousName => ["ambiguous"],
-        Diag.StandardName => ["a prelude name"],
-        Diag.InstanceDepth => ["one more level"],
-        Diag.DuplicateField => ["already given"],
-        Diag.DuplicatePattern => ["already matched"],
-        Diag.AssignmentToImmutable => ["cannot be assigned"],
-        Diag.NonExhaustive => ["no {w}", "no ~>"],
-        Diag.IntegerOutOfRange => ["{ta}", "out of range"],
-        Diag.FloatOutOfRange => ["{ta}"],
-        Diag.EnumBase => ["not U8, I8, U16, I16, I32, or U32"],
-        Diag.TagEnumValue => ["no value here"],
-        Diag.BareNull => ["no type"],
-        Diag.NotCallable => ["not a function"],
-        Diag.ParseError => ["{wb}?", "unexpected"],
-        Diag.DslEmpty => ["empty"],
-        Diag.ComptimeCycle => ["waits on {na}", "waits on itself"],
-        Diag.DslTooDeep => ["too deep"],
-        Diag.TryNotResult => ["{ta}"],
-        Diag.TryErrorMismatch => ["{ta} errors"],
-        Diag.TryPlace => ["in a generator", "no Result to return"],
-        Diag.StdOwnStruct => ["use its functions"],
-        Diag.UsingTwice => ["needs |alias|"],
-        Diag.AmbiguousMethod => ["as which protocol?"],
-        Diag.ImplNothing => ["an instance"],
-        Diag.ProtoNoMember => ["not in {da}"],
-        Diag.ProtoGeneric => ["on a generic type"],
-        Diag.SelfUntyped => ["type not known yet"],
-        Diag.ProtoAccess => ["set-only", "get-only"],
-        Diag.ProtoPairType => ["one type for get and set"],
-        Diag.MemberClash => ["also in the protocol", "also a field"],
-        Diag.VariantNotValue => ["make one: {na}.{w} {…}"],
-        Diag.UnknownLabel => ["block {w} is outside the closure", "a value, not a label", "no such label"],
-        Diag.GlobalCycle => ["reads {w}", "needs {na}"],
-        Diag.NotValue => ["not a value"],
-        Diag.NotAssignable => ["not a variable"],
-        Diag.IrUnknown => ["malformed", "unknown"],
-        Diag.IrInvalid => ["unchecked"],
-        Diag.IrType => ["not {ta}", "{x}"],
-        Diag.CallbackArity => ["JS passes {ib}"],
-        Diag.StreamPromise => ["values awaited"],
-        Diag.TupleIndex => ["past its end", "not a constant"],
-        Diag.HostLiteral => ["a string", "any Str", "not one of its values"],
-        Diag.TupleLength => ["{ib} elements"],
-        Diag.HostAbstract => ["abstract"],
-        Diag.AmbiguousVariant => ["ambiguous"],
-        Diag.EsNative => ["a cl"],
-        Diag.ExportFun => ["a cl"],
-        Diag.TemplateValue => ["which types?"],
-        Diag.YieldPlace => ["not a type here"],
-        Diag.NotStruct => ["no fields"],
-        Diag.NewNotHost => ["not a host class"],
-        Diag.GeneratorExport => ["a generator"],
-        Diag.HostMissing => ["not found"],
-        Diag.ImportNotModule => ["not a mod"],
-        Diag.ModNoType => ["a mod, not a type"],
-        Diag.PromotedFn => ["no fn &", "&"],
-        Diag.ModNameCase => ["capitalize it", "lowercase it"],
-        Diag.WutuHole => ["{ta}"],
-        Diag.WutuKey => ["{ta}"],
-        Diag.GenericGlobal => ["differs per instance"],
-        Diag.ReturnInBench => ["would end the timing"],
-        Diag.TestInGeneric => ["runs in no instance"],
-        Diag.InvalidDirective => ["unknown", "no argument", "not a power of 2", "contradicts", "given already"],
-        Diag.InvalidCache => ["not a key", "not cacheable", "returns nothing", "a generator", "@wat", "@es", "can change", "the host", "not pure", "writes its argument"],
-        Diag.GpuError => ["gpu error"],
-        Diag.LaneConstant => ["not a constant lane in range", "not constant lanes in range"],
-        ~> ["here"],
-    }
+    return diag_fill(message, i, x, x)
 }
 
 /// The span a diagnostic points at: its node's, as byte offsets.
@@ -1206,179 +1217,3 @@ fn diag_file(i: I32) I32 {
     }
     return file_of_token(node_first[node])
 }
-
-//! == Text
-//!
-//! This file's strings and templates, in the string table (strtab.utu).
-
-enum(U8) Dgt:
-    | QA
-    | DotBraceABraceEnd
-    | ABCloseSpaceC
-    | BracketABracketEnd
-    | ABDotC
-    | ABracketBBracketEnd
-    | ExpectedGotAnotherTypeOfThat
-    | ExpectedGot
-    | ACommaSpace
-    | ComptimeTakesOneExpression
-    | ComptimeLine
-    | AnArrayOf
-    | Character
-    | TickAEllipsisTick
-    | TickATick
-    | Fun
-    | BracketCommaBracketEnd
-    | BracketBracketEndEq
-    | Uint8Array
-    | Int8Array
-    | Uint16Array
-    | Int16Array
-    | Int32Array
-    | Uint32Array
-    | BigInt64Array
-    | BigUint64Array
-    | Float32Array
-    | Float64Array
-    | TypeMismatch
-    | NotCallable
-    | Nothing
-    | Eqref
-    | I8
-    | I16
-    | I31ref
-    | Externref
-    | AStruct
-    | AReference
-    | AFunction
-    | AnEnum
-    | AProtocol
-    | AGlobal
-    | U8
-    | I82
-    | U16
-    | I162
-    | UnwrapWithPromote
-    | UseMatch
-    | UseIf
-    | UnwrapWithPromoteOrOrelse
-    | UseARange0N
-    | A
-    | E
-    | O
-    | ELc
-    | OLc
-    | U
-    | An
-    | ALc
-    | BreakOutsideALoop
-    | ContinueOutsideALoop
-    | ContinueWithAStateOnlyWorks
-    | ContinueNeedsTheNextState
-    | BreakInDefer
-    | ContinueInDefer
-    | ReturnInDefer
-    | TryInDefer
-    | DeferMustBeAStatement
-    | Str
-    | GetIndex
-    | SetIndex
-    | Embed
-    | AbiJson
-    | TickSemiTick
-    | Mem
-    | Vec
-    | Comptime
-    | Ir
-    | TheEndOfTheFile
-    | ADSLBody
-
-fn dgs_src(t: Dgt) Str {
-    return match t {
-        Dgt.QA => "?{0}",
-        Dgt.DotBraceABraceEnd => ".{{0}}",
-        Dgt.ABCloseSpaceC => "{0}{1}) {2}",
-        Dgt.BracketABracketEnd => "[{0}]",
-        Dgt.ABDotC => "{0}{1}.{2}",
-        Dgt.ABracketBBracketEnd => "{0}[{1}]",
-        Dgt.ExpectedGotAnotherTypeOfThat => "Expected {0}, got {1} (another type of that name)",
-        Dgt.ExpectedGot => "Expected {0}, got {1}",
-        Dgt.ACommaSpace => "{0}, ",
-        Dgt.ComptimeTakesOneExpression => "@comptime takes one expression: {0}",
-        Dgt.ComptimeLine => "@comptime: {0} (line {1})",
-        Dgt.AnArrayOf => "an array of {0}",
-        Dgt.Character => "character '{0}'",
-        Dgt.TickAEllipsisTick => "'{0}…'",
-        Dgt.TickATick => "'{0}'",
-        Dgt.Fun => "fun(",
-        Dgt.BracketCommaBracketEnd => "[,]",
-        Dgt.BracketBracketEndEq => "[]=",
-        Dgt.Uint8Array => "Uint8Array",
-        Dgt.Int8Array => "Int8Array",
-        Dgt.Uint16Array => "Uint16Array",
-        Dgt.Int16Array => "Int16Array",
-        Dgt.Int32Array => "Int32Array",
-        Dgt.Uint32Array => "Uint32Array",
-        Dgt.BigInt64Array => "BigInt64Array",
-        Dgt.BigUint64Array => "BigUint64Array",
-        Dgt.Float32Array => "Float32Array",
-        Dgt.Float64Array => "Float64Array",
-        Dgt.TypeMismatch => "type-mismatch",
-        Dgt.NotCallable => "not-callable",
-        Dgt.Nothing => "nothing",
-        Dgt.Eqref => "eqref",
-        Dgt.I8 => "i8",
-        Dgt.I16 => "i16",
-        Dgt.I31ref => "i31ref",
-        Dgt.Externref => "externref",
-        Dgt.AStruct => "a struct",
-        Dgt.AReference => "a reference",
-        Dgt.AFunction => "a function",
-        Dgt.AnEnum => "an enum",
-        Dgt.AProtocol => "a protocol",
-        Dgt.AGlobal => "a global",
-        Dgt.U8 => "U8",
-        Dgt.I82 => "I8",
-        Dgt.U16 => "U16",
-        Dgt.I162 => "I16",
-        Dgt.UnwrapWithPromote => "Unwrap with promote",
-        Dgt.UseMatch => "Use match",
-        Dgt.UseIf => "Use if",
-        Dgt.UnwrapWithPromoteOrOrelse => "Unwrap with promote or orelse",
-        Dgt.UseARange0N => "Use a range: 0 ..< n",
-        Dgt.A => "A",
-        Dgt.E => "E",
-        Dgt.O => "O",
-        Dgt.ELc => "e",
-        Dgt.OLc => "o",
-        Dgt.U => "u",
-        Dgt.An => "an ",
-        Dgt.ALc => "a ",
-        Dgt.BreakOutsideALoop => "break outside a loop",
-        Dgt.ContinueOutsideALoop => "continue outside a loop",
-        Dgt.ContinueWithAStateOnlyWorks => "continue with a state only works inside loop match",
-        Dgt.ContinueNeedsTheNextState => "continue needs the next state",
-        Dgt.BreakInDefer => "break in defer",
-        Dgt.ContinueInDefer => "continue in defer",
-        Dgt.ReturnInDefer => "return in defer",
-        Dgt.TryInDefer => "try in defer",
-        Dgt.DeferMustBeAStatement => "defer must be a statement",
-        Dgt.Str => "str",
-        Dgt.GetIndex => "get_index",
-        Dgt.SetIndex => "set_index",
-        Dgt.Embed => "embed",
-        Dgt.AbiJson => ".abi.json",
-        Dgt.TickSemiTick => "';'",
-        Dgt.Mem => "'mem'",
-        Dgt.Vec => "'vec'",
-        Dgt.Comptime => "comptime",
-        Dgt.Ir => "ir",
-        Dgt.TheEndOfTheFile => "the end of the file",
-        Dgt.ADSLBody => "a DSL body",
-    }
-}
-
-fn dgs(t: Dgt) Str => st(st_dg + t.i32())
-fn dgs1(t: Dgt, a: Str) Str => stf(st_dg + t.i32(), a, "", "", "")
-fn dgs2(t: Dgt, a: Str, b: Str) Str => stf(st_dg + t.i32(), a, b, "", "")
-fn dgs3(t: Dgt, a: Str, b: Str, c: Str) Str => stf(st_dg + t.i32(), a, b, c, "")

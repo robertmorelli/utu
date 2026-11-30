@@ -20,6 +20,8 @@
 vec inl_state: U8
 /// By function: its body's size in nodes, once done.
 vec inl_size: I32
+/// A body with memory.grow is never copied into a caller.
+vec inl_grows_memory: U8
 /// By function: its body's greatest label, once done.
 vec inl_label: I32
 /// By function: whether its body has a `return_call` (0 not known yet, 1
@@ -88,8 +90,11 @@ fn inline_forced() Bool {
 
 /// Every function not yet inlined into.
 fn inl_begin() Void {
+    inl_calls.clear()
+    inl_call_loop.clear()
     inl_state.resize(func_kind.len())
     inl_size.resize(func_kind.len())
+    inl_grows_memory.resize(func_kind.len())
     inl_label.resize(func_kind.len())
     inl_return_call.resize(func_kind.len())
     inl_params_at.resize(func_kind.len())
@@ -97,6 +102,7 @@ fn inl_begin() Void {
     for (0 ..< func_kind.len()) |f| {
         inl_state[f] = 0
         inl_size[f] = 0
+        inl_grows_memory[f] = 0
         inl_label[f] = 0
         inl_return_call[f] = 0
         inl_params_at[f] = -1
@@ -106,42 +112,45 @@ fn inl_begin() Void {
 fn inline_into(f: I32) Void {
     if inl_state[f] != 0 { return }
     inl_state[f] = 1
-    // The calls first: inlining rewrites the body, and the callees' own
-    // inlining reuses @inl_calls.
-    inl_calls.clear()
-    inl_call_loop.clear()
+    // Each recursive visit appends its calls after the caller's.
+    let first = inl_calls.len()
     calls_in(func_body[f], false)
-    let calls = Array[I32].new(inl_calls.len(), 0)
-    let looped = Array[Bool].new(inl_calls.len(), false)
-    for (0 ..< inl_calls.len()) |i| {
-        calls[i] = inl_calls[i]
-        looped[i] = inl_call_loop[i] == 1
+    let end_ = inl_calls.len()
+    for (first ..< end_) |i| {
+        let g = w_a[inl_calls[i]]
+        if inlinable(g) { inline_into(g) }
     }
-    for (calls) |c| { if inlinable(w_a[c]) { inline_into(w_a[c]) } }
-    let size = inl_nodes(func_body[f])
-    let label = max_label(func_body[f])
+    let size = inl_measure(f, func_body[f])
+    let label = inl_label[f]
     inl_grown = 0
     let before = size
-    for (0 ..< calls.len()) |i| {
-        let c = calls[i]
+    for (first ..< end_) |i| {
+        let c = inl_calls[i]
+        let looped = inl_call_loop[i] == 1
         let g = w_a[c]
-        // `#inline`: whatever its size; `#noinline`: never.
-        let forced = func_inline[g] == 1
-        if g != f and inlinable(g) and inl_state[g] == 2 and node_holders[c] == 1 and func_inline[g] != 2
-            and (forced or inl_forced_only[0] == 0)
-            and (forced or luge_all == 0 or not looped[i] or not has_op(func_body[g], Op.Loop.i32()))
-            and not has_op(func_body[g], Op.MemoryGrow.i32())
-            and (forced or (size + inl_size[g] <= inline_caller_nodes
-                and (inl_size[g] <= inline_always_nodes or (looped[i] and inl_size[g] <= inline_loop_nodes)
-                    or (func_uses[g] == 1 and inl_size[g] <= inline_once_nodes)))) {
+        if should_inline(f, c, g, size, looped) {
             label = inline_call(f, c, g, label)
             size += inl_size[g]
         }
     }
+    inl_calls.resize(first)
+    inl_call_loop.resize(first)
     inl_state[f] = 2
     inl_size[f] = before + inl_grown
     // Each copy's labels are past those before it, and its block past them.
     inl_label[f] = label
+}
+
+fn should_inline(f: I32, c: I32, g: I32, size: I32, looped: Bool) Bool {
+    if g == f or inl_state[g] != 2 or node_holders[c] != 1 or func_inline[g] == 2 { return false }
+    if func_inline[g] != 1 {
+        let nodes = inl_size[g]
+        if inl_forced_only[0] == 1 or size + nodes > inline_caller_nodes { return false }
+        if nodes > inline_always_nodes and not (looped and nodes <= inline_loop_nodes)
+            and not (func_uses[g] == 1 and nodes <= inline_once_nodes) { return false }
+        if luge_all != 0 and looped and has_op(func_body[g], Op.Loop.i32()) { return false }
+    }
+    return inl_grows_memory[g] == 0 and inlinable(g)
 }
 
 /// A function whose body can be copied into a caller.
@@ -292,24 +301,17 @@ fn is_labelled(op: I32) Bool {
         or op == Op.Br.i32() or op == Op.BrIf.i32() or op == Op.Rethrow.i32()
 }
 
-/// The greatest label under node `n` (0 for none).
-fn max_label(n: I32) I32 {
+/// Count the nodes in a body and remember its greatest label.
+fn inl_measure(f: I32, n: I32) I32 {
     let op = w_op[n]
-    let most = 0
-    if is_labelled(op) and w_a[n] > most { most = w_a[n] }
+    if op == Op.MemoryGrow.i32() { inl_grows_memory[f] = 1 }
+    let a = w_a[n]
+    if is_labelled(op) and a > inl_label[f] { inl_label[f] = a }
     if op == Op.BrTable.i32() {
-        for (0 ..< w_b[n]) |i| { if w_aux[w_a[n] + i] > most { most = w_aux[w_a[n] + i] } }
+        for (a ..< a + w_b[n]) |i| { if w_aux[i] > inl_label[f] { inl_label[f] = w_aux[i] } }
     }
-    for (0 ..< w_count[n]) |i| {
-        let kid = max_label(w_kid(n, i))
-        if kid > most { most = kid }
-    }
-    return most
-}
-
-fn inl_nodes(n: I32) I32 {
     let total = 1
-    for (0 ..< w_count[n]) |i| { total += inl_nodes(w_kid(n, i)) }
+    for (0 ..< w_count[n]) |i| { total += inl_measure(f, w_kid(n, i)) }
     return total
 }
 
@@ -1010,14 +1012,17 @@ fn sr_returns(f: I32, t: I32) Bool {
         let n = h_node[k]
         if w_op[n] == Op.Return.i32() and (w_count[n] != 1 or not sr_fresh(w_kid(n, 0), t, true)) { return false }
     }
-    // A local returned is otherwise only the object of its fields' gets and sets.
-    for (0 ..< h_node.len()) |k| {
-        let n = h_node[k]
-        if w_op[n] == Op.LocalGet.i32() and sr_has_local(w_a[n]) and not sr_returned(n) {
-            let p = h_parent[k]
-            if p < 0 { return false }
-            let op = w_op[p]
-            if not ((op == Op.StructGet.i32() or op == Op.StructSet.i32()) and h_place[k] == 0) { return false }
+    // Every other read of a returned local must reach a field.
+    for (0 ..< sr_locals.len()) |i| {
+        let read = h_get_first[sr_locals[i]]
+        while (read >= 0) {
+            if not sr_returned(h_node[read]) {
+                let parent = h_parent[read]
+                if parent < 0 or h_place[read] != 0 { return false }
+                let op = w_op[parent]
+                if op != Op.StructGet.i32() and op != Op.StructSet.i32() { return false }
+            }
+            read = h_get_next[read]
         }
     }
     return true

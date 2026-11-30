@@ -87,6 +87,7 @@ fn unseal() Void {
 /// files are the same tokens and nodes, its words the same ids.
 fn reset_program() Void {
     missing_import = -1
+    simd_words = []
     if abi_kept > 0 {
         for (0 ..< view_import.len()) |v| { view_import[v] = -1 }
     } else {
@@ -114,7 +115,7 @@ fn reset_program() Void {
     reset_wat()
     if kept[0] > 0 { intern_kept() } else {
         intern_keywords()
-        for (0 ..< Narrow.count()) |k| { intern_text(narrow_name(Narrow(k))) }
+        for (0 ..< Narrow.count()) |k| { intern_text(Narrow.name(Narrow(k))) }
     }
     tokens_room(kept[1])
     let nodes = kept[2]
@@ -254,64 +255,47 @@ fn list_imports(file: I32, root: I32) Void {
 /// unless it declares one of those names itself.
 fn parse_program_file(file: I32) I32 {
     let root = parse_file(file)
-    if root >= 0 and file_std[file] == 0 and has_wutu(file) and not imports_browser(root) { import_browser(file, root) }
-    if root >= 0 and file_std[file] == 0 and names_simd(file) and not declares_simd_type(root) { import_generated(file, root, rss(Rst.UsingSimd)) }
+    if root < 0 or file_std[file] != 0 { return root }
+    if lexed_wutu and not imports_browser(root) { import_browser(file, root) }
+    if names_simd(file) and not declares_simd_type(root) { import_generated(file, root, "using I8x16 from std:Simd\nusing U8x16 from std:Simd\nusing I16x8 from std:Simd\nusing U16x8 from std:Simd\nusing I32x4 from std:Simd\nusing U32x4 from std:Simd\nusing I64x2 from std:Simd\nusing F32x4 from std:Simd\nusing F64x2 from std:Simd\n\n") }
     return root
 }
 
-/// Whether a file's tokens name a vector type or method (`Rst.SimdWords`).
+let simd_names: Array[Str] = [
+    "I8x16", "U8x16", "I16x8", "U16x8", "I32x4", "U32x4", "I64x2", "F32x4", "F64x2",
+    "load_v128", "store_v128", "load_splat",
+]
+
+/// By interned word: 1 for a SIMD type, 2 for a SIMD memory method.
+let simd_words: Array[I32] = []
+
+fn simd_word(id: I32) I32 => if id >= 0 and id < simd_words.len() { simd_words[id] } else { 0 }
+
 fn names_simd(file: I32) Bool {
-    let words = rss(Rst.SimdWords)
-    let ids = Array[I32].new(12, -1)
-    let n = 0
-    let at = 0
-    // (A word new now is no token's: only those already words are looked for.)
-    let before = src.interned()
-    while (at < words.len()) {
-        let end_ = text_index(words, " ", at)
-        let stop = if end_ < 0 { words.len() } else { end_ }
-        let id = intern_text(words.slice(at, stop))
-        if id < before {
-            ids[n] = id
-            n += 1
+    if simd_words.len() == 0 {
+        simd_words = Array[I32].new(src.interned() + simd_names.len(), 0)
+        for (simd_names) |name| {
+            simd_words[intern_text(name)] = if is_upper_code(name.get(0)) { 1 } else { 2 }
         }
-        at = stop + 1
     }
-    if n == 0 { return false }
     for (file_tok[file] ..< file_tok_end[file]) |t| {
-        let w = tok_word[t]
-        for (0 ..< n) |k| { if w == ids[k] { return true } }
+        if simd_word(tok_word[t]) != 0 { return true }
     }
     return false
 }
 
-/// Whether a file declares an item named as a vector type of std:Simd (`mod I32x4`).
 fn declares_simd_type(root: I32) Bool {
-    let words = rss(Rst.SimdWords)
     let item = first_child(root)
     while (item >= 0) {
-        let n = item_name_node(item)
-        if n >= 0 {
-            let name = node_text(n)
-            // (Each type's name is 5 letters, then a space: the first 9 words.)
-            for (0 ..< 9) |k| { if words.slice(k * 6, k * 6 + 5) == name { return true } }
-        }
+        let name = item_name_node(item)
+        if name >= 0 and node_last[name] == node_first[name] + 1 and simd_word(word_of(name)) == 1 { return true }
         item = next_sibling(item)
     }
     return false
 }
 
-fn has_wutu(file: I32) Bool {
-    let wutu = sms(Sml.Wutu)
-    for (file_tok[file] ..< file_tok_end[file]) |t| {
-        if tok_kind[t] == Tok.WutuBody.i32() { return true }
-        if tok_kind[t] == Tok.DslBody.i32() and bytes_text(tok_start[t - 1], tok_end[t - 1]) == wutu { return true }
-    }
-    return false
-}
-
 /// `using Browser from std:Browser`, generated, as the file's last item.
-fn import_browser(file: I32, root: I32) Void => import_generated(file, root, rss(Rst.UsingBrowserFromStdBrowser))
+fn import_browser(file: I32, root: I32) Void => import_generated(file, root, "using Browser from std:Browser\n\n")
 
 /// The `using` items of `text`, generated, as the file's last items.
 fn import_generated(file: I32, root: I32, text: Str) Void {
@@ -385,6 +369,18 @@ fn last_child(node: I32) I32 {
 fn first_child(node: I32) I32 => node_child[node]
 
 fn next_sibling(node: I32) I32 => node_next[node]
+
+/// Direct children of the given kind, in source order.
+gn children_of_kind(parent: I32, kind: Node) I32 {
+    if parent >= 0 {
+        let child = first_child(parent)
+        while (child >= 0) {
+            if is_kind(child, kind) { yield child }
+            child = next_sibling(child)
+        }
+    }
+}
+
 
 fn is_kind(node: I32, kind: Node) Bool => node >= 0 and node_kind[node] == kind.i32()
 

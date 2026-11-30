@@ -25,7 +25,6 @@ mems.utu
 host.utu
 enums.utu
 cache.utu
-strtab.utu
 diag.utu
 hints.utu
 dsl.utu

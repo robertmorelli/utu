@@ -244,7 +244,7 @@ fn ud_file(f: I32, name: Str, display: Str, text: Str) I32 {
         let node = decl_node[d]
         if node >= 0 and pl_file(pl_node_start(node)) == f and pl_definition(d) == f {
             let own_name = text.slice(pl_unit(f, pl_def_start), pl_unit(f, pl_def_end))
-            let kind = decl_kind_text(Decl(decl_kind[d]))
+            let kind = Decl.name(Decl(decl_kind[d]))
             let owner = decl_owner[d]
             // (A module's own type is `&`.)
             if ud_word(own_name) or own_name == "&" {
@@ -268,7 +268,7 @@ fn ud_file(f: I32, name: Str, display: Str, text: Str) I32 {
     for (0 ..< n) |o| {
         let d = found[order[o]]
         let i = ud_decl.len()
-        let kind = decl_kind_text(Decl(decl_kind[d]))
+        let kind = Decl.name(Decl(decl_kind[d]))
         pl_definition(d)
         let def_start = pl_unit(f, pl_def_start)
         ud_decl.push(d)

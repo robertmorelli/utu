@@ -124,13 +124,12 @@ let same_start: I32 = 0
 /// the first byte that is not UTF-8 too, an error there.
 let end_byte: I32 = 255
 
-/// One state count (minus one), the accepted and backed-off token kinds,
-/// the next start states, then transition runs of (length minus one, state).
+/// State count, token kinds, next starts, transition runs, then fast actions.
 /// Build the machine once and expand the transitions once per compiler instance.
 const vec lexer_table: U8 = @comptime/\ pack_lexer(build()) \/
 /// The machine, unpacked (@unpack_dfa): a row of 256 next states per state,
 /// then by state its token kind, its backed-off kind, and its next start
-/// state, then by byte 1 for those that continue a word.
+/// state, then a byte classification for word characters.
 mem dfa: U8
 /// By start state and byte (as @dfa's rows): how @lex_to takes a token that
 /// starts there without walking @dfa. @fast_skip, @fast_word, or
@@ -143,7 +142,7 @@ mem lex_fast: I32
 /// when written). A slot is good for the lex that wrote it: the interner
 /// may be reset between them.
 mem word_cache: I32
-vec word_cache_gen: I32 = [0]
+let word_cache_gen: I32 = 0
 
 /// In @lex_fast: whitespace, dropped.
 let fast_skip: I32 = 3
@@ -155,7 +154,7 @@ let fast_single: I32 = 2
 fn pack_lexer(machine: Machine) Array[I32] {
     let states = machine.next
     let table = machine.tabs
-    let packed = Array[I32].new(1 + states * 3 + table.len() * 2, 0)
+    let packed = Array[I32].new(1 + states * 8 + table.len() * 2, 0)
     packed[0] = states - 1
     for (0 ..< states) |state| {
         packed[1 + state] = machine.kinds[state]
@@ -173,6 +172,14 @@ fn pack_lexer(machine: Machine) Array[I32] {
         used += 2
         at = end_
     }
+    let actions = fast_actions(machine)
+    for (0 ..< states) |state| {
+        let value = actions[state]
+        if value == 0 { continue }
+        packed[used] = state
+        for (0 ..< 4) |k| { packed[used + 1 + k] = (value >>> (8 * k)) & 255 }
+        used += 5
+    }
     return packed.slice(0, used)
 }
 
@@ -183,7 +190,7 @@ fn unpack_dfa(states: I32) Void {
     dfa.resize(rows + states * 3 + 256)
     let at = 0
     let run = 1 + states * 3
-    while (run < lexer_table.len()) {
+    while (at < rows) {
         let end_ = at + lexer_table[run] + 1
         let value = lexer_table[run + 1]
         for (at ..< end_) |j| { dfa[j] = value }
@@ -191,57 +198,66 @@ fn unpack_dfa(states: I32) Void {
         run += 2
     }
     for (0 ..< states * 3) |k| { dfa[rows + k] = lexer_table[1 + k] }
-    let kinds = rows
-    let afters = rows + states * 2
-    let class_ = rows + states * 3
-    // The plain word state (any word after `.`), which word characters keep.
+
     let word = dfa[start_member * 256 + 97]
-    for (0 ..< 256) |c| { dfa[class_ + c] = if dfa[word * 256 + c] == word { 1 } else { 0 } }
-    // Whether every word state goes on by a word character to a word state
-    // and ends before any other byte: then a word is its run of word characters.
-    let plain = true
-    for (template_code + 1 ..< states) |s| {
-        if dfa[kinds + s] == Tok.Word.i32() {
-            for (0 ..< 256) |c| {
-                let to = dfa[s * 256 + c]
-                if dfa[class_ + c] == 1 {
-                    if to <= template_code or dfa[kinds + to] != Tok.Word.i32() { plain = false }
-                } else if to != accept_code { plain = false }
-            }
-        }
+    for (0 ..< 256) |c| { dfa[rows + states * 3 + c] = if dfa[word * 256 + c] == word { 1 } else { 0 } }
+    let actions = Array[I32].new(states, 0)
+    while (run < lexer_table.len()) {
+        let value = 0
+        for (0 ..< 4) |k| { value |= lexer_table[run + 1 + k] << (8 * k) }
+        actions[lexer_table[run]] = value
+        run += 5
     }
     lex_fast.resize((start_type + 1) * 256)
-    for (0 ..< start_before * 256) |k| { lex_fast[k] = 0 }
-    for (start_before ... start_type) |s| {
-        for (0 ..< 256) |c| {
-            let to = dfa[s * 256 + c]
-            let fast = 0
-            if to == skip_code { fast = fast_skip }
-            else if to > template_code and dfa[kinds + to] == Tok.Word.i32() {
-                let lengths = word_lengths(to, 1, word, dfa[afters + word], afters, class_)
-                if plain and lengths >= 0 { fast = fast_word | (lengths << 8) }
-            } else if to > template_code and dfa[afters + to] != same_start and ends_at_once(to) {
-                let kind = dfa[kinds + to]
-                let brace = if kind == Tok.LBrace.i32() or kind == Tok.RBrace.i32() { 1 } else { 0 }
-                fast = fast_single | (kind << 8) | (dfa[afters + to] << 16) | (brace << 24)
-            }
-            lex_fast[s * 256 + c] = fast
-        }
-    }
+    for (start_before * 256 ..< lex_fast.len()) |i| { lex_fast[i] = actions[dfa[i]] }
 }
 
-/// The lengths (bit L for L bytes, up to 15) of words that reach `state` at
-/// `depth` bytes and end in a state whose next start state is not the plain
-/// word state's (`word`, `after`): a word with a path of its own. -1 when
-/// such a path is longer.
-fn word_lengths(state: I32, depth: I32, word: I32, after: I32, afters: I32, class_: I32) I32 {
+/// Fast actions depend only on the state reached by the first byte.
+fn fast_actions(m: Machine) Array[I32] {
+    let actions = Array[I32].new(m.next, 0)
+    actions[skip_code] = fast_skip
+    let word = get(m, start_member, 97)
+    let plain = plain_words(m, word)
+    for (start_before * 256 ..< (start_type + 1) * 256) |i| {
+        let to = m.tabs[i]
+        if to <= template_code or actions[to] != 0 { continue }
+        if m.kinds[to] == Tok.Word.i32() {
+            if plain {
+                let lengths = word_lengths(m, to, 1, word)
+                if lengths >= 0 { actions[to] = fast_word | (lengths << 8) }
+            }
+        } else if m.afters[to] != same_start and ends_at_once(m, to) {
+            let kind = m.kinds[to]
+            let brace = if kind == Tok.LBrace.i32() or kind == Tok.RBrace.i32() { 1 } else { 0 }
+            actions[to] = fast_single | (kind << 8) | (m.afters[to] << 16) | (brace << 24)
+        }
+    }
+    return actions
+}
+
+/// Every word state consumes exactly the characters the plain word state does.
+fn plain_words(m: Machine, word: I32) Bool {
+    for (template_code + 1 ..< m.next) |s| {
+        if m.kinds[s] != Tok.Word.i32() { continue }
+        for (0 ..< 256) |c| {
+            let to = get(m, s, c)
+            if get(m, word, c) == word {
+                if to <= template_code or m.kinds[to] != Tok.Word.i32() { return false }
+            } else if to != accept_code { return false }
+        }
+    }
+    return true
+}
+
+/// Bit L marks a keyword of length L that changes the next start state.
+fn word_lengths(m: Machine, state: I32, depth: I32, word: I32) I32 {
     if state == word { return 0 }
     if depth > 15 { return -1 }
-    let lengths = if dfa[afters + state] != after { 1 << depth } else { 0 }
+    let lengths = if m.afters[state] != m.afters[word] { 1 << depth } else { 0 }
     for (0 ..< 256) |c| {
-        let to = dfa[state * 256 + c]
-        if dfa[class_ + c] == 1 and to != word {
-            let more = word_lengths(to, depth + 1, word, after, afters, class_)
+        let to = get(m, state, c)
+        if get(m, word, c) == word and to != word {
+            let more = word_lengths(m, to, depth + 1, word)
             if more < 0 { return -1 }
             lengths |= more
         }
@@ -249,9 +265,8 @@ fn word_lengths(state: I32, depth: I32, word: I32, after: I32, afters: I32, clas
     return lengths
 }
 
-/// Whether state `s`'s token ends whatever byte follows.
-fn ends_at_once(s: I32) Bool {
-    for (0 ..< 256) |c| { if dfa[s * 256 + c] != accept_code { return false } }
+fn ends_at_once(m: Machine, state: I32) Bool {
+    for (0 ..< 256) |c| { if get(m, state, c) != accept_code { return false } }
     return true
 }
 
@@ -936,21 +951,22 @@ fn runs_to(s: I32, k: I32) Bool {
     return c == 47 and src[s + 1] == 92
 }
 
+/// Whether the current lex emitted a Wutu surface or an @wutu body.
+let lexed_wutu: Bool = false
+
 fn lex_to(first: I32, n: I32) I32 {
+    lexed_wutu = false
     let states = lexer_table[0] + 1
     let kinds = states * 256
     let backs = kinds + states
     let afters = kinds + states * 2
-    let class_ = kinds + states * 3
     if dfa.len() == 0 { unpack_dfa(states) }
     let word = dfa[start_member * 256 + 97]
+    let class_ = kinds + states * 3
     let word_after = dfa[afters + word]
-    if word_cache.len() == 0 {
-        word_cache.resize(4096 * 4)
-        for (0 ..< 4096 * 4) |k| { word_cache[k] = 0 }
-    }
-    word_cache_gen[0] += 1
-    let gen = word_cache_gen[0]
+    if word_cache.len() == 0 { word_cache.resize(4096 * 4) }
+    word_cache_gen += 1
+    let gen = word_cache_gen
     // Room for a token every 4 bytes, and more as @put_token needs it
     // (@tokens_end cuts the mems back to those written).
     let t = tok_kind.len()
@@ -1044,6 +1060,7 @@ fn lex_to(first: I32, n: I32) I32 {
                 if kind == Tok.LBrace.i32() and i == wutu_at {
                     let end_ = wutu_brace_end(i, n)
                     if end_ < 0 { return tokens_end(put_token(t, Tok.Error.i32(), i, i)) }
+                    lexed_wutu = true
                     t = put_token(t, Tok.WutuBody.i32(), i, end_)
                     wutu_at = -1
                     start = start_after
@@ -1097,6 +1114,7 @@ fn lex_to(first: I32, n: I32) I32 {
                 if j < 0 {
                     return tokens_end(put_token(t, Tok.Error.i32(), i, i))
                 }
+                if t > 0 and token_spells(t - 1, "wutu") { lexed_wutu = true }
                 t = put_token(t, Tok.DslBody.i32(), i, j)
                 start = start_after
             },

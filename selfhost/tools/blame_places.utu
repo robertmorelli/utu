@@ -172,7 +172,7 @@ vec mm_place: I32
 fn kind_name(node: I32) I32 {
     let kind = node_kind[node]
     if kind_names[kind] < 0 {
-        let name = node_name_of(Node(kind))
+        let name = Node.name(Node(kind))
         kind_names[kind] = bs_add(Str.from_code_point(name.get(0) + 32) + name.slice(1, name.len()))
     }
     return kind_names[kind]

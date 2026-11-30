@@ -67,11 +67,7 @@ vec vl_table: I32
 /// The list being built.
 vec vl_pending: I32
 
-fn vl_hash(start: I32, len: I32) I32 {
-    let h = len * 31
-    for (0 ..< len) |i| { h = (h ^ vl_pending[start + i]) * 16777619 }
-    return h
-}
+fn vl_hash_item(hash: I32, item: I32) I32 => (hash ^ item) * 16777619
 
 fn vl_same(list: I32, start: I32, len: I32) Bool {
     if vl_len[list] != len { return false }
@@ -91,7 +87,9 @@ fn vl_end(mark: I32) I32 {
     let len = vl_pending.len() - mark
     if (vl_start.len() + 1) * 2 > vl_table.len() { vl_grow() }
     let mask = vl_table.len() - 1
-    let h = vl_hash(mark, len) & mask
+    let h = len * 31
+    for (mark ..< vl_pending.len()) |i| { h = vl_hash_item(h, vl_pending[i]) }
+    h &= mask
     while (vl_table[h] >= 0) {
         if vl_same(vl_table[h], mark, len) {
             vl_pending.resize(mark)
@@ -114,12 +112,12 @@ fn vl_grow() Void {
     for (0 ..< n) |i| { vl_table[i] = -1 }
     let mask = n - 1
     for (0 ..< vl_start.len()) |id| {
-        let mark = vl_pending.len()
-        for (0 ..< vl_len[id]) |i| { vl_pending.push(vl_items[vl_start[id] + i]) }
-        let h = vl_hash(mark, vl_len[id]) & mask
+        let len = vl_len[id]
+        let h = len * 31
+        for (0 ..< len) |i| { h = vl_hash_item(h, vl_item(id, i)) }
+        h &= mask
         while (vl_table[h] >= 0) { h = (h + 1) & mask }
         vl_table[h] = id
-        vl_pending.resize(mark)
     }
 }
 
@@ -181,19 +179,25 @@ fn ht_new(kind: Heap, a: I32, b: I32) I32 {
 
 fn ht_key_hash(kind: I32, a: I32, b: I32) I32 => ((kind * 31 + a) * 16777619) ^ (b * 40503)
 
+/// The matching heap type's slot, or the empty slot where it belongs.
+fn ht_slot(kind: I32, a: I32, b: I32, single: I32) I32 {
+    let mask = ht_table.len() - 1
+    let h = ht_key_hash(kind, a, b) & mask
+    while (ht_table[h] >= 0) {
+        let t = ht_table[h]
+        if ht_kind[t] == kind and ht_a[t] == a and ht_b[t] == b and ht_single[t] == single { return h }
+        h = (h + 1) & mask
+    }
+    return h
+}
+
 /// The function or array type of this shape (`a` and `b` as in @ht_a and
 /// @ht_b), made when it is new. A `single` one is a different type from
 /// the same shape in the recursion group.
 fn ht_intern(kind: Heap, a: I32, b: I32, single: Bool) I32 {
     if (ht_kind.len() + 1) * 2 > ht_table.len() { ht_grow() }
-    let mask = ht_table.len() - 1
-    let k = kind.i32()
-    let h = ht_key_hash(k, a, b) & mask
-    while (ht_table[h] >= 0) {
-        let t = ht_table[h]
-        if ht_kind[t] == k and ht_a[t] == a and ht_b[t] == b and ht_single[t] == if single { 1 } else { 0 } { return t }
-        h = (h + 1) & mask
-    }
+    let h = ht_slot(kind.i32(), a, b, if single { 1 } else { 0 })
+    if ht_table[h] >= 0 { return ht_table[h] }
     let id = ht_new(kind, a, b)
     if single { ht_single[id] = 1 }
     ht_table[h] = id
@@ -726,55 +730,35 @@ fn w_i32_op(opcode: I32, mark: I32) I32 => w_node(Op.Plain, vt_i32, opcode, 0, m
 export mem out: U8
 /// The section being written.
 vec sec: U8
-/// The function body being written: its first @cb_at bytes (the rest, room
-/// to write into without growing it per byte).
+/// The first `body_len` bytes are the current body.
 vec code_bytes: U8
-vec cb_at: I32 = [0]
+let body_len: I32 = 0
 
-/// Byte `b` next in the function body.
 fn cb_put(b: I32) Void {
-    let at = cb_at[0]
-    if at == code_bytes.len() { code_bytes.resize(at + at + 4096) }
-    code_bytes[at] = b
-    cb_at[0] = at + 1
-}
-
-fn leb_u(in_body: Bool, value: I32) Void {
-    let v = value
-    while (true) {
-        let b = v & 127
-        v = v >>> 7
-        if v != 0 { put(in_body, b | 128) } else { put(in_body, b); return }
-    }
+    if body_len == code_bytes.len() { code_bytes.resize(body_len * 2 + 4096) }
+    code_bytes[body_len] = b
+    body_len += 1
 }
 
 /// Where bytes go: the section, or (when `in_body`) the function body.
 fn put(in_body: Bool, b: I32) Void => if in_body { cb_put(b) } else { sec.push(b) }
 
-fn leb_s(in_body: Bool, value: I32) Void {
+fn leb_u(in_body: Bool, value: I32) Void {
     let v = value
-    while (true) {
-        let b = v & 127
-        v = v >> 7
-        if (v == 0 and (b & 64) == 0) or (v == -1 and (b & 64) != 0) {
-            put(in_body, b)
-            return
-        }
-        put(in_body, b | 128)
+    while ((v >>> 7) != 0) {
+        put(in_body, (v & 127) | 128)
+        v = v >>> 7
     }
+    put(in_body, v)
 }
 
-fn leb_s64(in_body: Bool, lo: I32, hi: I32) Void {
-    let v = (hi.i64() << 32) | (lo.i64() & 4294967295)
-    while (true) {
-        let b = (v & 127).i32()
+fn leb_s(in_body: Bool, value: $T) Void {
+    let v = value
+    while (v < -64 or v > 63) {
+        put(in_body, (v.i32() & 127) | 128)
         v = v >> 7
-        if (v == 0 and (b & 64) == 0) or (v == -1 and (b & 64) != 0) {
-            put(in_body, b)
-            return
-        }
-        put(in_body, b | 128)
     }
+    put(in_body, v.i32() & 127)
 }
 
 fn put_name(in_body: Bool, name: I32) Void {
@@ -787,20 +771,20 @@ fn put_text(text: Str) Void {
     for (0 ..< text.len()) |i| { sec.push(text.get(i)) }
 }
 
-fn put_u32le(in_body: Bool, v: I32) Void {
-    put(in_body, v & 255)
-    put(in_body, (v >>> 8) & 255)
-    put(in_body, (v >>> 16) & 255)
-    put(in_body, (v >>> 24) & 255)
+fn put_u32le(v: I32) Void {
+    cb_put(v)
+    cb_put(v >>> 8)
+    cb_put(v >>> 16)
+    cb_put(v >>> 24)
 }
 
 fn out_u32(value: I32) Void {
     let v = value
-    while (true) {
-        let b = v & 127
+    while ((v >>> 7) != 0) {
+        out.push((v & 127) | 128)
         v = v >>> 7
-        if v != 0 { out.push(b | 128) } else { out.push(b); break }
     }
+    out.push(v)
 }
 
 /// Write the section in `sec` to `out` with its id and size.
@@ -818,7 +802,7 @@ fn flush_section(id: I32) Void {
 /// Append the encoded body to the section without growing it per byte.
 fn append_code_bytes() Void {
     let start = sec.len()
-    let count = cb_at[0]
+    let count = body_len
     sec.resize(start + count)
     for (0 ..< count) |i| { sec[start + i] = code_bytes[i] }
 }
@@ -976,7 +960,7 @@ fn mark_memories() Void {
 
 /// Whether name `name` (-1: none) begins `__comptime_`.
 fn is_comptime_value(name: I32) Bool {
-    let prefix = sms(Sml.Comptime)
+    let prefix = "__comptime_"
     if name < 0 or name_len[name] < prefix.len() { return false }
     for (0 ..< prefix.len()) |i| { if names[name_start[name] + i] != prefix.get(i) { return false } }
     return true
@@ -999,7 +983,7 @@ vec glob_order: I32
 let func_imported: I32 = 0
 let glob_imported: I32 = 0
 
-fn assign_indices() Void {
+fn number_memories() Void {
     memory_index.resize(memory_kind.len())
     mark_memories()
     let next_m = 0
@@ -1010,13 +994,18 @@ fn assign_indices() Void {
         }
     }
     for (0 ..< memory_kind.len()) |m| {
-        memory_index[m] = if memory_kind[m] == FuncKind.Import.i32() or m == prof_memory { memory_index[m] } else if memory_live[m] == 0 { -1 } else {
+        if memory_kind[m] == FuncKind.Import.i32() or m == prof_memory { continue }
+        memory_index[m] = -1
+        if memory_live[m] == 1 {
+            memory_index[m] = next_m
             next_m += 1
-            next_m - 1
         }
     }
     // The profiler's is last, so the program's keep their indices.
     if prof_memory >= 0 { memory_index[prof_memory] = next_m }
+}
+
+fn number_types() Void {
     let n = ht_kind.len()
     sweep_types()
     type_index.resize(n)
@@ -1025,33 +1014,41 @@ fn assign_indices() Void {
     for (0 ..< n) |t| { type_alone[t] = 0 }
     for (0 ..< n) |t| { type_index[t] = -1 }
     order_types(n)
+}
+
+fn number_functions() Void {
     func_order.clear()
+    let func_key = Array[I32].new(func_kind.len(), 0)
     for ([FuncKind.Import, FuncKind.Defined]) |kind| {
         sort_items.clear()
         for (0 ..< func_kind.len()) |f| {
-            if func_kind[f] == kind.i32() and func_live[f] == 1 { sort_items.push(f) }
+            if func_kind[f] == kind.i32() and func_live[f] == 1 {
+                sort_items.push(f)
+                func_key[f] = 0 - func_uses[f]
+            }
         }
-        sort_keys.resize(func_uses.len())
-        for (0 ..< func_uses.len()) |f| { sort_keys[f] = func_uses[f] }
-        most_used_first(128 - func_order.len())
-        for (0 ..< sort_items.len()) |i| {
-            func_index[sort_items[i]] = func_order.len()
-            func_order.push(sort_items[i])
+        for (most_used_first(128 - func_order.len(), func_key)) |f| {
+            func_index[f] = func_order.len()
+            func_order.push(f)
         }
         if kind == FuncKind.Import { func_imported = func_order.len() }
     }
+}
+
+fn number_globals() Void {
     glob_order.clear()
+    let glob_key = Array[I32].new(glob_kind.len(), 0)
     for ([FuncKind.Import, FuncKind.Defined]) |kind| {
         sort_items.clear()
         for (0 ..< glob_kind.len()) |g| {
-            if glob_kind[g] == kind.i32() and glob_live[g] == 1 and not glob_folded(g) { sort_items.push(g) }
+            if glob_kind[g] == kind.i32() and glob_live[g] == 1 and not glob_folded(g) {
+                sort_items.push(g)
+                glob_key[g] = 0 - glob_uses[g]
+            }
         }
-        sort_keys.resize(glob_uses.len())
-        for (0 ..< glob_uses.len()) |g| { sort_keys[g] = glob_uses[g] }
-        most_used_first(128 - glob_order.len())
-        for (0 ..< sort_items.len()) |i| {
-            glob_index[sort_items[i]] = glob_order.len()
-            glob_order.push(sort_items[i])
+        for (most_used_first(128 - glob_order.len(), glob_key)) |g| {
+            glob_index[g] = glob_order.len()
+            glob_order.push(g)
         }
         if kind == FuncKind.Import { glob_imported = glob_order.len() }
     }
@@ -1094,7 +1091,7 @@ fn order_types(n: I32) Void {
                 // has no identity to keep (no cast tells two of them apart),
                 // so it is a single too: the one of the same signature, or
                 // one of its own.
-                let twin = ht_lookup(Heap.Func.i32(), ht_a[t], ht_b[t], 1)
+                let twin = ht_table[ht_slot(Heap.Func.i32(), ht_a[t], ht_b[t], 1)]
                 if twin >= 0 and type_live[twin] == 1 { type_twin[t] = twin }
                 else {
                     type_alone[t] = 1
@@ -1146,14 +1143,18 @@ fn place_type(t: I32) Void {
 
 /// Whether every type unit u names, outside it, has its index.
 fn unit_ready(u: I32, n: I32) Bool {
+    if u < n { return refs_ready(u, u) }
     for (0 ..< n) |t| {
-        if type_unit[t] == u {
-            refs_of(t)
-            for (0 ..< type_refs.len()) |i| {
-                let v = unit_of(type_refs[i])
-                if v >= 0 and v != u and unit_placed[v] == 0 { return false }
-            }
-        }
+        if type_unit[t] == u and not refs_ready(t, u) { return false }
+    }
+    return true
+}
+
+fn refs_ready(t: I32, unit: I32) Bool {
+    refs_of(t)
+    for (0 ..< type_refs.len()) |i| {
+        let v = unit_of(type_refs[i])
+        if v >= 0 and v != unit and unit_placed[v] == 0 { return false }
     }
     return true
 }
@@ -1213,44 +1214,28 @@ fn glob_folded(g: I32) Bool {
     return op == Op.I32Const.i32() or op == Op.I64Const.i32()
 }
 
-// The `room` items of sort_items with the greatest sort_keys first (the
-// greatest first), then the others as they were.
 vec sort_items: I32
-vec sort_keys: I32
-vec sort_rest: I32
 
-/// Reorders @sort_items by @sort_keys: the `room` greatest first, then the
-/// others in the order they were.
-fn most_used_first(room: I32) Void {
-    // Sorted by the keys negated (equals keep their order), as @sort_rest.
+/// Fill one-byte indices by use count, then keep the remaining items in source order.
+fn most_used_first(room: I32, key: Array[I32]) Array[I32] {
     let n = sort_items.len()
-    let key = Array[I32].new(sort_keys.len(), 0)
-    for (0 ..< sort_keys.len()) |k| { key[k] = 0 - sort_keys[k] }
     let order = Array[I32].new(n, 0)
-    sort_rest.clear()
-    for (0 ..< n) |i| {
-        order[i] = sort_items[i]
-        sort_rest.push(sort_items[i])
-    }
+    for (0 ..< n) |i| { order[i] = sort_items[i] }
+    if room <= 0 or n < 2 { return order }
     sort_by_key(order, key)
-    for (0 ..< n) |i| { sort_items[i] = order[i] }
-    let front = if room < sort_items.len() { if room > 0 { room } else { 0 } } else { sort_items.len() }
-    // The front is the first `front` of the sorted ones; the rest follow in their order.
-    for (0 ..< sort_rest.len()) |i| { if sort_rest[i] >= sort_front.len() { sort_front.resize(sort_rest[i] + 1) } }
-    for (0 ..< sort_rest.len()) |i| { sort_front[sort_rest[i]] = 0 }
-    for (0 ..< front) |i| { sort_front[sort_items[i]] = 1 }
-    let at = front
-    for (0 ..< sort_rest.len()) |i| {
-        let item = sort_rest[i]
-        if sort_front[item] == 0 {
-            sort_items[at] = item
+    if room >= n { return order }
+    // Counts are negated for the sort. A positive key marks an item already placed.
+    for (0 ..< room) |i| { key[order[i]] = 1 }
+    let at = room
+    for (0 ..< n) |i| {
+        let item = sort_items[i]
+        if key[item] <= 0 {
+            order[at] = item
             at += 1
         }
     }
+    return order
 }
-
-/// By item: 1 for those among the first `front` of @sort_items.
-vec sort_front: U8
 
 // The types the module uses: those of its live functions (signatures,
 // locals, and every instruction's result and type immediate), globals, and
@@ -1373,18 +1358,6 @@ fn plain_func(t: I32) Bool {
 /// Whether type t is encoded on its own (not in the recursion group).
 fn encoded_single(t: I32) Bool => ht_single[t] == 1 or type_alone[t] == 1
 
-/// The interned type of this shape, or -1.
-fn ht_lookup(kind: I32, a: I32, b: I32, single: I32) I32 {
-    let mask = ht_table.len() - 1
-    let h = ht_key_hash(kind, a, b) & mask
-    while (ht_table[h] >= 0) {
-        let t = ht_table[h]
-        if ht_kind[t] == kind and ht_a[t] == a and ht_b[t] == b and ht_single[t] == single { return t }
-        h = (h + 1) & mask
-    }
-    return -1
-}
-
 fn put_valtype(in_body: Bool, vt: I32) Void {
     if vt == vt_i32 { put(in_body, 127) }
     else if vt == vt_i64 { put(in_body, 126) }
@@ -1495,7 +1468,7 @@ fn encode_imports() Void {
     }
     if tag_used == 1 {
         put_text("utu")
-        put_text(sms(Sml.JsTag))
+        put_text("js_tag")
         sec.push(4)
         sec.push(0)
         leb_u(false, type_index[js_tag_type()])
@@ -1567,7 +1540,7 @@ fn encode_globals() Void {
         let g = glob_order[k]
         put_valtype(false, glob_type[g])
         sec.push(glob_mutable[g])
-        cb_at[0] = 0
+        body_len = 0
         emit(glob_init[g], -1)
         append_code_bytes()
         sec.push(11)
@@ -1673,7 +1646,7 @@ fn encode_code() Void {
             }
             for (wat_start[k] ..< wat_start[k] + wat_len[k]) |i| { sec.push(wat_bytes[i]) }
         } else {
-            cb_at[0] = 0
+            body_len = 0
             encode_locals(f)
             active_target_base = func_target_base[f]
             active_target_end = func_target_end[f]
@@ -1681,7 +1654,7 @@ fn encode_code() Void {
             if source_map == 1 { map_function(f) }
             emit(func_body[f], f)
             cb_put(11)
-            leb_u(false, cb_at[0])
+            leb_u(false, body_len)
             // The map's offsets, from the body's to the section's.
             for (first ..< map_at.len()) |i| { map_at[i] += sec.len() }
             append_code_bytes()
@@ -1708,11 +1681,7 @@ fn count_branch_targets(node: I32, op: I32, base: I32) Void {
 
 /// Count calls to one label up to two: once, or more.
 fn mark_target(index: I32) Void {
-    if index >= label_targeted.len() {
-        let old = label_targeted.len()
-        label_targeted.resize(index + 1)
-        for (old ..< index + 1) |i| { label_targeted[i] = 0 }
-    }
+    if index >= label_targeted.len() { label_targeted.resize(index + 1) }
     if label_targeted[index] < 2 { label_targeted[index] += 1 }
 }
 
@@ -1771,7 +1740,7 @@ fn encode_names() Void {
     for (0 ..< func_kind.len()) |f| { if func_live[f] == 1 and func_debug_name[f] >= 0 { count += 1 } }
     if count == 0 { return }
     put_text("name")
-    cb_at[0] = 0
+    body_len = 0
     leb_u(true, count)
     // In index order.
     for (0 ..< func_order.len()) |i| {
@@ -1782,13 +1751,13 @@ fn encode_names() Void {
         }
     }
     sec.push(1)
-    leb_u(false, cb_at[0])
+    leb_u(false, body_len)
     append_code_bytes()
     flush_section(0)
 }
 
 /// The module's bytes, in `out`: the live code (see @sweep), cleaned up
-/// (@optimize_module) when optimizing, numbered (@assign_indices), and
+/// (@optimize_module) when optimizing, numbered (memories, types, functions and globals), and
 /// encoded section by section. Returns their number.
 fn encode_module() I32 {
     // Nodes made from here (inlining, cleaning up) have no syntax of their own.
@@ -1809,7 +1778,10 @@ fn encode_module() I32 {
     if optimize_level != 0 { optimize_module() }
     if (optimize_level == 2 or luge_all == 1 or has_luge_directives()) and tierup_loops() { sweep() }
     write_host_json()
-    assign_indices()
+    number_memories()
+    number_types()
+    number_functions()
+    number_globals()
     out.clear()
     sec.clear()
     labels.clear()
@@ -1920,7 +1892,7 @@ fn map_note(node: I32) Void {
     let site = if near >= 0 { w_site[near] } else { -1 }
     let last = map_node.len() - 1
     if map_node[last] == s and map_site[last] == site { return }
-    map_at.push(cb_at[0])
+    map_at.push(body_len)
     map_node.push(s)
     map_site.push(site)
 }
@@ -2398,14 +2370,14 @@ fn emit_own(node: I32) Void {
             for (0 ..< b) |i| { leb_u(true, depth_of(w_aux[a + i])) }
         },
         Op.I32Const => { op1(65); leb_s(true, a) },
-        Op.I64Const => { op1(66); leb_s64(true, a, b) },
-        Op.F32Const => { op1(67); put_u32le(true, a) },
-        Op.F64Const => { op1(68); put_u32le(true, a); put_u32le(true, b) },
+        Op.I64Const => { op1(66); leb_s(true, (b.i64() << 32) | a.u32().i64()) },
+        Op.F32Const => { op1(67); put_u32le(a) },
+        Op.F64Const => { op1(68); put_u32le(a); put_u32le(b) },
         Op.Plain => {
             if a < 256 { op1(a) } else { op1(a >> 8); leb_u(true, a & 255) }
             // A vector lane, or a shuffle's sixteen bytes (in w_aux), in b past its flags.
             if a >= 64789 and a <= 64802 { op1(b >> 8) }
-            else if a == 64781 { for (0 ..< 4) |i| { put_u32le(true, w_aux[(b >> 8) + i]) } }
+            else if a == 64781 { for (0 ..< 4) |i| { put_u32le(w_aux[(b >> 8) + i]) } }
         },
         Op.Load => { memory_access(a, b) },
         Op.Store => { memory_access(a, b) },
@@ -2429,7 +2401,7 @@ fn emit_own(node: I32) Void {
         Op.V128Const => {
             op1(253)
             leb_u(true, 12)
-            for (0 ..< 4) |i| { put_u32le(true, w_aux[a + i]) }
+            for (0 ..< 4) |i| { put_u32le(w_aux[a + i]) }
         },
         Op.Held => {},
         ~> { fatal },

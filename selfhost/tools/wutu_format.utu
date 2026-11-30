@@ -630,7 +630,7 @@ fn format_template(source: Str, root: I32, page: Bool) Str {
     if tw_scope >= 0 { fb_add(0, "@island " + word_text(tw_scope)) }
     else if text_at(source, skip_js_spaces(source, 0), "@reactive") { fb_add(0, "@reactive") }
     // (A page's go first inside its `html`: see fb_element.)
-    if page and tn_kind[root] == 4 and word_text(tn_text[root]) == "html" { fb_page_css = true } else { fb_head_css(0) }
+    if page and template_nodes[root].kind == TemplateKind.Element and word_text(template_nodes[root].text) == "html" { fb_page_css = true } else { fb_head_css(0) }
     for (0 ..< tw_let_head.len()) |k| { fb_add(0, "let " + word_text(tw_let_head[k]) + " = " + compact(word_text(tw_let_value[k]))) }
     fb_node(root, 0)
     return "\n" + joined(fb_lines, fb_count, "\n") + "\n"
@@ -815,39 +815,39 @@ fn closer_goes_on(text: Str, i: I32) Bool {
 }
 
 fn fb_children(n: I32, depth: I32) Void {
-    let c = tn_first[n]
+    let c = template_nodes[n].first_child
     while (c >= 0) {
         fb_node(c, depth)
-        c = tn_next[c]
+        c = template_nodes[c].next
     }
 }
 
 fn fb_node(n: I32, depth: I32) Void {
-    let kind = tn_kind[n]
-    if kind == 5 { fb_children(n, depth) }
-    else if kind == 0 { fb_block(word_text(tn_text[n]), depth, true) }
-    else if kind == 1 { fb_block(sigil_of(n) + " " + word_text(tn_text[n]), depth, true) }
-    else if kind == 2 { fb_if(n, depth, "if") }
-    else if kind == 3 { fb_for(n, depth) }
-    else if kind == 6 { fb_match(n, depth) }
+    let kind = template_nodes[n].kind
+    if kind == TemplateKind.Fragment { fb_children(n, depth) }
+    else if kind == TemplateKind.Text { fb_block(word_text(template_nodes[n].text), depth, true) }
+    else if kind == TemplateKind.Expression { fb_block(sigil_of(n) + " " + word_text(template_nodes[n].text), depth, true) }
+    else if kind == TemplateKind.If { fb_if(n, depth, "if") }
+    else if kind == TemplateKind.For { fb_for(n, depth) }
+    else if kind == TemplateKind.Match { fb_match(n, depth) }
     else { fb_element(n, depth) }
 }
 
 /// An expression node's `|` or `|>`, as written.
-fn sigil_of(n: I32) Str => if text_at(fb_source, tn_start[n], "|>") { "|>" } else { "|" }
+fn sigil_of(n: I32) Str => if text_at(fb_source, template_nodes[n].start, "|>") { "|>" } else { "|" }
 
 /// Whether if node `e`, an if's otherwise, is written `else if` (not `else { if … }`).
 fn is_else_if(e: I32) Bool {
-    if tn_kind[e] != 2 or tn_next[e] >= 0 { return false }
-    let k = tn_start[e]
+    if template_nodes[e].kind != TemplateKind.If or template_nodes[e].next >= 0 { return false }
+    let k = template_nodes[e].start
     while (k > 0 and is_js_space(fb_source.get(k - 1))) { k -= 1 }
     return k >= 4 and fb_source.slice(k - 4, k) == "else"
 }
 
 fn fb_if(n: I32, depth: I32, keyword: Str) Void {
-    fb_add(depth, keyword + " " + grouped(compact(word_text(tn_text[n])), "{") + " {")
+    fb_add(depth, keyword + " " + grouped(compact(word_text(template_nodes[n].text)), "{") + " {")
     fb_children(n, depth + 1)
-    let e = tn_else[n]
+    let e = template_nodes[n].otherwise
     if e >= 0 and is_else_if(e) {
         fb_if(e, depth, "} else if")
         return
@@ -856,68 +856,66 @@ fn fb_if(n: I32, depth: I32, keyword: Str) Void {
         fb_add(depth, "} else {")
         while (e >= 0) {
             fb_node(e, depth + 1)
-            e = tn_next[e]
+            e = template_nodes[e].next
         }
     }
     fb_add(depth, "}")
 }
 
 fn fb_for(n: I32, depth: I32) Void {
-    let key = if tn_key[n] >= 0 { " key " + (if tn_global[n] == 1 { "global " } else { "" }) + grouped(compact(word_text(tn_key[n])), "{") } else { "" }
-    fb_add(depth, "for " + grouped(compact(word_text(tn_text[n])), "{|") + " |" + word_text(tn_captures[n]) + "|" + key + " {")
+    let key = if template_nodes[n].key >= 0 { " key " + (if template_nodes[n].global_key == 1 { "global " } else { "" }) + grouped(compact(word_text(template_nodes[n].key)), "{") } else { "" }
+    fb_add(depth, "for " + grouped(compact(word_text(template_nodes[n].text)), "{|") + " |" + word_text(template_nodes[n].captures) + "|" + key + " {")
     fb_children(n, depth + 1)
     fb_add(depth, "}")
 }
 
 fn fb_match(n: I32, depth: I32) Void {
-    fb_add(depth, "match " + grouped(compact(word_text(tn_text[n])), "{") + " {")
-    let arm = tn_first[n]
+    fb_add(depth, "match " + grouped(compact(word_text(template_nodes[n].text)), "{") + " {")
+    let arm = template_nodes[n].first_child
     while (arm >= 0) {
-        fb_add(depth + 1, if tn_text[arm] < 0 { "~> {" } else { word_text(tn_text[arm]) + " => {" })
+        fb_add(depth + 1, if template_nodes[arm].text < 0 { "~> {" } else { word_text(template_nodes[arm].text) + " => {" })
         fb_children(arm, depth + 2)
         fb_add(depth + 1, "}")
-        arm = tn_next[arm]
+        arm = template_nodes[arm].next
     }
     fb_add(depth, "}")
 }
 
 /// Whether item `i` is an `#id` written in its element's head.
-fn is_shorthand_id(i: I32) Bool {
-    if ti_kind[i] != 1 or ti_flags[i] != 0 or word_text(ti_a[i]) != "id" { return false }
-    let name = word_text(ti_b[i])
-    let at = ti_at[i] - (name.len() - 2) - 1
+fn is_shorthand_id(item: TemplateItem) Bool {
+    if item.kind != TemplateItemKind.Attribute or item.flags != 0 or word_text(item.name) != "id" { return false }
+    let name = word_text(item.value)
+    let at = item.start - (name.len() - 2) - 1
     return code_at(fb_source, at) == 35 and text_at(fb_source, at + 1, name.slice(1, name.len() - 1))
 }
 
 /// Whether CSS item `i` is a declaration (`color: red`), not a rule or an at-rule.
-fn is_declaration(i: I32) Bool => not has_code(":@&", word_text(ti_b[i]).get(0))
+fn is_declaration(item: TemplateItem) Bool => not has_code(":@&", word_text(item.value).get(0))
 
 /// The declaration at `start`, as written (to its `;`, or its line's blanks).
 fn declaration_text(start: I32) Str {
     let text = fb_source
     wp_at = start
-    let head = wp_css_until(text, wps(Wpt.ColonBraceBraceEndSemi), false, -1)
+    let head = wp_css_until(text, ":{};", false, -1)
     wp_at += 1
     wp_trivia(text)
-    let _ = wp_css_until(text, if text_at(head, 0, "--") { ";}" } else { wps(Wpt.SemiBraceBraceEnd) }, true, indent_at(text, start))
+    let _ = wp_css_until(text, if text_at(head, 0, "--") { ";}" } else { ";{}" }, true, indent_at(text, start))
     wp_end(text)
     return text.slice(start, wp_at)
 }
 
 fn fb_element(n: I32, depth: I32) Void {
-    let tag = word_text(tn_text[n])
+    let tag = word_text(template_nodes[n].text)
     let classes = ""
     let ids = ""
-    let i = tn_items[n]
-    while (i >= 0) {
-        if ti_kind[i] == 0 { classes = classes + "." + word_text(ti_a[i]) }
-        else if is_shorthand_id(i) {
-            let value = word_text(ti_b[i])
+    for (element_items(n)) |item| {
+        if item.kind == TemplateItemKind.Class { classes = classes + "." + word_text(item.name) }
+        else if is_shorthand_id(item) {
+            let value = word_text(item.value)
             ids = ids + "#" + value.slice(1, value.len() - 1)
         }
-        i = ti_next[i]
     }
-    let head = tag + classes + ids + (if tn_binding[n] >= 0 { " as " + word_text(tn_binding[n]) } else { "" }) + " {"
+    let head = tag + classes + ids + (if template_nodes[n].binding >= 0 { " as " + word_text(template_nodes[n].binding) } else { "" }) + " {"
     fb_add(depth, head)
     let from = fb_count
     if fb_page_css and tag == "html" {
@@ -925,16 +923,17 @@ fn fb_element(n: I32, depth: I32) Void {
         fb_page_css = false
     }
     // Each item where its author put it.
-    i = tn_items[n]
-    let c = tn_first[n]
-    while (i >= 0 or c >= 0) {
-        if i >= 0 and (c < 0 or ti_at[i] <= tn_start[c]) {
-            fb_item(i, depth + 1)
-            i = ti_next[i]
-        } else {
+    let c = template_nodes[n].first_child
+    for (element_items(n)) |item| {
+        while (c >= 0 and template_nodes[c].start < item.start) {
             fb_node(c, depth + 1)
-            c = tn_next[c]
+            c = template_nodes[c].next
         }
+        fb_item(item, depth + 1)
+    }
+    while (c >= 0) {
+        fb_node(c, depth + 1)
+        c = template_nodes[c].next
     }
     // An element written on one line, of one-line items, stays on one: `meta { name = "x"; content = "y" }`.
     if fb_count > from and element_on_one_line(n) {
@@ -957,22 +956,22 @@ fn fb_element(n: I32, depth: I32) Void {
 
 /// Whether element `n` is written on one line, head to `}`.
 fn element_on_one_line(n: I32) Bool {
-    let start = tn_start[n]
+    let start = template_nodes[n].start
     let open = text_index(fb_source, "{", start)
     if open < 0 { return false }
     let end = wutu_brace_end_at(fb_source, open)
     return end > 0 and text_index(fb_source.slice(start, end), "\n", 0) < 0
 }
 
-fn fb_item(i: I32, depth: I32) Void {
-    let kind = ti_kind[i]
-    let a = word_text(ti_a[i])
-    let b = word_text(ti_b[i])
-    if kind == 1 {
-        if is_shorthand_id(i) { return }
-        let property = (ti_flags[i] & 1) != 0
-        let dynamic = (ti_flags[i] & 2) != 0
-        if a == "data-wutu-unmanaged" and not text_at(fb_source, ti_at[i], a) {
+fn fb_item(item: TemplateItem, depth: I32) Void {
+    let kind = item.kind
+    let a = word_text(item.name)
+    let b = word_text(item.value)
+    if kind == TemplateItemKind.Attribute {
+        if is_shorthand_id(item) { return }
+        let property = (item.flags & 1) != 0
+        let dynamic = (item.flags & 2) != 0
+        if a == "data-wutu-unmanaged" and not text_at(fb_source, item.start, a) {
             fb_add(depth, "@unmanaged")
             return
         }
@@ -980,15 +979,15 @@ fn fb_item(i: I32, depth: I32) Void {
         let eq = if not property and (a == "if" or a == "for") { "=" } else { " = " }
         if not property and not dynamic and b == "\"\"" { fb_add(depth, a) }
         else { fb_add(depth, (if property { "." } else { "" }) + a + eq + (if dynamic { compact(b) } else { b })) }
-    } else if kind == 4 {
-        fb_block(if is_declaration(i) { declaration_text(ti_at[i]) } else { b }, depth, false)
-    } else if kind == 5 {
+    } else if kind == TemplateItemKind.Css {
+        fb_block(if is_declaration(item) { declaration_text(item.start) } else { b }, depth, false)
+    } else if kind == TemplateItemKind.Style {
         fb_block(a + ": " + b, depth, true)
-    } else if kind == 3 {
+    } else if kind == TemplateItemKind.Binding {
         fb_add(depth, "bind:" + a + " = " + compact(b))
-    } else if kind == 2 {
-        let head = "on " + a + (if (ti_flags[i] & 4) != 0 { " quiet" } else { "" })
-        if (ti_flags[i] & 1) != 0 { fb_block(head + (if ti_c[i] >= 0 { " |" + word_text(ti_c[i]) + "|" } else { "" }) + " " + b, depth, true) }
+    } else if kind == TemplateItemKind.Event {
+        let head = "on " + a + (if (item.flags & 4) != 0 { " quiet" } else { "" })
+        if (item.flags & 1) != 0 { fb_block(head + (if item.detail >= 0 { " |" + word_text(item.detail) + "|" } else { "" }) + " " + b, depth, true) }
         else { fb_block(head + " = " + b, depth, true) }
     }
 }
@@ -1054,33 +1053,6 @@ fn wutu_shape(text: Str) Str {
 
 //! == A template's tree
 
-/// `s` as a JSON string.
-fn json_quoted(s: Str) Str {
-    let codes = Array[I32].new(s.len() * 6 + 2, 0)
-    let k = 0
-    codes[k] = 34
-    k += 1
-    for (0 ..< s.len()) |i| {
-        let c = s.get(i)
-        if c == 34 or c == 92 {
-            codes[k] = 92
-            codes[k + 1] = c
-            k += 2
-        } else if c < 32 {
-            let hex = "0123456789abcdef"
-            for ([92, 117, 48, 48, hex.get(c >> 4), hex.get(c & 15)]) |d| {
-                codes[k] = d
-                k += 1
-            }
-        } else {
-            codes[k] = c
-            k += 1
-        }
-    }
-    codes[k] = 34
-    return Str.from_codes(codes, k + 1)
-}
-
 /// `s` without whitespace or `;` (`strip`), as JSON.
 fn json_word(s: Str, strip: Bool) Str {
     if not strip { return json_quoted(s) }
@@ -1130,30 +1102,30 @@ fn json_nodes(n: I32, strip: Bool) Str {
     let c = n
     while (c >= 0) {
         out = out + (if c != n { "," } else { "" }) + json_node(c, strip)
-        c = tn_next[c]
+        c = template_nodes[c].next
     }
     return "[" + out + "]"
 }
 
 fn json_node(n: I32, strip: Bool) Str {
-    let kind = tn_kind[n]
+    let kind = template_nodes[n].kind
     let names = ["text", "expression", "if", "for", "element", "fragment", "match", "arm"]
-    let out = "{\"kind\":\"" + names[kind] + "\",\"text\":" + json_of(tn_text[n], strip) + json_range(tn_from[n], tn_to[n], strip)
-    if kind == 1 { out = out + ",\"sigil\":\"" + sigil_of(n) + "\"" }
-    if kind == 2 { out = out + ",\"elseIf\":" + (if tn_parent[n] >= 0 and tn_else[tn_parent[n]] == n and is_else_if(n) { "true" } else { "false" }) + ",\"otherwise\":" + json_nodes(tn_else[n], strip) }
-    if kind == 3 { out = out + ",\"captures\":" + json_of(tn_captures[n], strip) + ",\"key\":" + json_of(tn_key[n], strip) + ",\"global\":" + tn_global[n].str() }
-    if kind == 4 {
-        out = out + ",\"binding\":" + json_of(tn_binding[n], strip) + ",\"items\":["
-        let i = tn_items[n]
-        while (i >= 0) {
+    let out = "{\"kind\":\"" + names[kind.i32()] + "\",\"text\":" + json_of(template_nodes[n].text, strip) + json_range(template_nodes[n].from, template_nodes[n].to, strip)
+    if kind == TemplateKind.Expression { out = out + ",\"sigil\":\"" + sigil_of(n) + "\"" }
+    if kind == TemplateKind.If { out = out + ",\"elseIf\":" + (if template_nodes[n].parent >= 0 and template_nodes[template_nodes[n].parent].otherwise == n and is_else_if(n) { "true" } else { "false" }) + ",\"otherwise\":" + json_nodes(template_nodes[n].otherwise, strip) }
+    if kind == TemplateKind.For { out = out + ",\"captures\":" + json_of(template_nodes[n].captures, strip) + ",\"key\":" + json_of(template_nodes[n].key, strip) + ",\"global\":" + template_nodes[n].global_key.str() }
+    if kind == TemplateKind.Element {
+        out = out + ",\"binding\":" + json_of(template_nodes[n].binding, strip) + ",\"items\":["
+        let first_item = true
+        for (element_items(n)) |item| {
             let kinds = ["class", "attribute", "event", "bind", "css", "style"]
-            let flags = ti_flags[i] + (if is_shorthand_id(i) { 8 } else { 0 })
-            out = out + (if i != tn_items[n] { "," } else { "" }) + "{\"kind\":\"" + kinds[ti_kind[i]] + "\",\"a\":" + json_of(ti_a[i], strip) + ",\"b\":" + json_of(ti_b[i], strip) + ",\"c\":" + json_of(ti_c[i], strip) + ",\"flags\":" + flags.str() + json_range(ti_from[i], ti_to[i], strip) + "}"
-            i = ti_next[i]
+            let flags = item.flags + (if is_shorthand_id(item) { 8 } else { 0 })
+            out = out + (if first_item { "" } else { "," }) + "{\"kind\":\"" + kinds[item.kind.i32()] + "\",\"a\":" + json_of(item.name, strip) + ",\"b\":" + json_of(item.value, strip) + ",\"c\":" + json_of(item.detail, strip) + ",\"flags\":" + flags.str() + json_range(item.from, item.to, strip) + "}"
+            first_item = false
         }
         out = out + "]"
     }
-    return out + ",\"children\":" + json_nodes(tn_first[n], strip) + "}"
+    return out + ",\"children\":" + json_nodes(template_nodes[n].first_child, strip) + "}"
 }
 
 /// Template `text`'s tree as JSON (template_json), or `{"error":…,"at":…}`: the
@@ -1253,10 +1225,10 @@ fn wutu_completion_words(source: Str, offset: I32) Str {
     let s = e
     while (s > 0 and is_js_space(prefix.get(s - 1))) { s -= 1 }
     if s < e and s >= 2 and prefix.slice(s - 2, s) == "on" and (s == 2 or not is_word_code(prefix.get(s - 3))) {
-        return "event\n" + wps(Wpt.ClickDblclickAuxclickContextmenuMousedow)
+        return "event\n" + wutu_event_names()
     }
-    let tags = wps(Wpt.HtmlHeadEmbedParamScriptArea)
-    let names = wps(Wpt.IdClassTitleRoleTabindexHidden)
+    let tags = html_tag_names()
+    let names = global_attribute_names()
     for (tags.split(" ")) |tag| {
         for (tag_attributes(tag).split(" ")) |name| {
             if name.len() > 0 and not in_words(names, name) { names = names + " " + name }
