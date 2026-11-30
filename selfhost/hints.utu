@@ -271,6 +271,15 @@ fn report_unknown(kind: Diag, node: I32, word: I32, seek: Seek) Void {
             return
         }
     }
+    // `box.showModal()` in a for's handler, `dialog as box` after the for: the loop's body is
+    // built where it stands, before box is made. (Said by its own name, not its local's.)
+    for (0 ..< wu_alias_local.len()) |k| {
+        if wu_alias_local[k] == word {
+            report(kind, node, wu_alias_name[k])
+            diag_note(`${word_text(wu_alias_name[k])} is used before its element is made: name it before the for that uses it (a for's body is built where it stands)`)
+            return
+        }
+    }
     report(kind, node, word)
     if diag_fresh == 0 { return }
     let t = word_text(word)
@@ -281,12 +290,7 @@ fn report_unknown(kind: Diag, node: I32, word: I32, seek: Seek) Void {
         diag_note(if m == t { line } else { hs2(Ht.TheModuleIs, line, m) })
         return
     }
-    // `box.showModal()` in a for's handler, `dialog as box` after the for: the loop's body is built where
-    // it is, before box is made (its name, renamed, is the one said).
-    if t.starts_with("__wutu_") and t.index_of("_node", 0) > 0 {
-        diag_note("An element named with `as` is used here before it is made: name it before the for that uses it (a for's body is built where it stands)")
-        return
-    }
+
     // `take(3) sum` on its own line: a stage goes on with the pipeline above only after its capture.
     if seek == Seek.Value and iterator_form(word) >= 0 {
         diag_note(`${t} is a pipeline stage: one on its own line goes on with the pipeline above only when it has a capture (map |x| …); put it at the end of the line before`)

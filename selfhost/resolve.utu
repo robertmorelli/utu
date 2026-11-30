@@ -609,6 +609,8 @@ fn enter_file(f: I32) Void {
 }
 
 fn reset_resolve() Void {
+    wu_alias_local.clear()
+    wu_alias_name.clear()
     decl_kind.clear()
     decl_name.clear()
     decl_node.clear()

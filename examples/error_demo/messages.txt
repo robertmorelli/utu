@@ -5251,7 +5251,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/1328_named_element_after_loop.utu
- ERROR  Unknown variable __wutu_0_node5
+ ERROR  Unknown variable box
         unknown-variable · examples/error_demo/platform/1328_named_element_after_loop.utu:12:29
 
 10 │                     button {
@@ -5262,7 +5262,7 @@ ok
 13 │                         }
 14 │                         | i.str()
 
-  note  An element named with `as` is used here before it is made: name it before the for that uses it (a for's body is built where it stands)
+  note  box is used before its element is made: name it before the for that uses it (a for's body is built where it stands)
 --- exit 1
 
 === utu check examples/error_demo/platform/13_mem_embed_size_mismatch.utu

@@ -88,7 +88,13 @@ export async function buildCommand(app, { prerender: shouldPrerender, extra = []
   if ((await fs.stat(app.out).catch(() => null))?.isDirectory() === false) throw new Error(`cannot write ${app.out}: a file is in the way`);
   try {
     const report = await compileApp(app, candidate);
-    if (shouldPrerender) await prerender(candidate, { title: app.titleGiven ?? null });
+    if (shouldPrerender) await prerender(candidate, { title: app.titleGiven ?? null }).catch(async error => {
+      // Where the page trapped, from the module's source map when the build has one.
+      // (The map is one of the files written after prerendering.)
+      const mapText = extra.find(([file]) => file.endsWith('app.wasm.map'))?.[1] ?? null;
+      const at = error.trapStack ? await trapPlace(candidate, error.trapStack, mapText, app.out) : null;
+      throw Object.assign(new Error(`The page trapped while prerendering: ${error.message}${at ? ` at ${at}` : ' (build with -O debug to see where, or --no-prerender to skip it)'}`), { prerender: true });
+    });
     // [file under app.out, contents]: made with the rest, moved with it.
     for (const [file, contents] of extra) await fs.writeFile(path.join(candidate, path.relative(app.out, file)), contents);
     await moveInto(candidate, app.out);
@@ -98,6 +104,35 @@ export async function buildCommand(app, { prerender: shouldPrerender, extra = []
   } finally {
     await fs.rm(candidate, { recursive: true, force: true });
   }
+}
+
+/** `file:line:column` of the first app.wasm offset in `stack`, by the module's map (`mapText`, else
+ * `dir`'s app.wasm.map; its sources are relative to `out`, where it goes), or null. */
+async function trapPlace(dir, stack, mapText = null, out = dir) {
+  const offset = /app\.wasm:wasm-function\[\d+\]:0x([0-9a-f]+)/.exec(stack);
+  const map = offset && JSON.parse(mapText ?? await fs.readFile(path.join(dir, 'app.wasm.map'), 'utf8').catch(() => 'null'));
+  if (!map) return null;
+  const target = parseInt(offset[1], 16);
+  const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let column = 0, source = 0, line = 0, sourceColumn = 0, best = null;
+  for (const segment of map.mappings.split(/[;,]/)) {
+    if (!segment) continue;
+    const values = [];
+    let value = 0, shift = 0;
+    for (const ch of segment) {
+      let d = digits.indexOf(ch);
+      const more = d & 32;
+      d &= 31;
+      value += d << shift;
+      if (more) shift += 5;
+      else { values.push(value & 1 ? -(value >>> 1) : value >>> 1); value = 0; shift = 0; }
+    }
+    column += values[0];
+    if (values.length > 1) { source += values[1]; line += values[2]; sourceColumn += values[3]; }
+    if (column <= target) best = [map.sources[source], line + 1, sourceColumn + 1];
+    else break;
+  }
+  return best && `${path.relative(process.cwd(), path.resolve(out, best[0]))}:${best[1]}:${best[2]}`;
 }
 
 /** Each file under `from` to its place under `to`, all or none; on a failure, `to` is as it was (the directories made for it removed). */

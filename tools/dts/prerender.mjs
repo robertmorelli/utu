@@ -20,13 +20,17 @@ export async function prerender(outDir, { title = null } = {}) {
   let browser;
   try {
     browser=await chromium.launch();const page=await browser.newPage();const errors=[];
-    // (Its stack too: a debug build's names say where the page trapped.)
+    // (Its stack too: a debug build's names say where the page trapped. A trap the page
+    // caught is logged: its stack, with the module's offsets, says where.)
     page.on('pageerror',e=>errors.push(e.stack?.split('\n').slice(0,8).join('\n')??e.message));
+    const logged=[];
+    page.on('console',m=>{if(m.type()==='error')logged.push(m.text());});
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(()=>document.documentElement.hasAttribute('data-utu-ready')||document.documentElement.hasAttribute('data-utu-error'));
     // Lazy modules (using … lazy) arrive in chunks after main.
     await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-wutu-loading'));
-    const failure=await page.locator('html').getAttribute('data-utu-error');if(failure)throw Error(failure);
+    const failure=await page.locator('html').getAttribute('data-utu-error');
+    if(failure)throw Object.assign(Error(failure),{trapStack:logged.find(text=>/app\.wasm:wasm-function/.test(text))??null});
     if(errors.length)throw Error(errors.join('\n'));
     const html=await page.evaluate((shellTitle)=>{
       const clone=document.documentElement.cloneNode(true);

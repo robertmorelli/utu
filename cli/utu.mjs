@@ -722,7 +722,8 @@ async function build(file, options) {
       wasm = withMapUrl(wasm, 'app.wasm.map');
     }
     const top = blame ? await blameOutputs(utu, built, wasm, app.out, 'app', extra) : null;
-    await (await import('./site.mjs')).buildCommand({ ...app, compiled: { ...built, wasm } }, { prerender: !options.noPrerender, extra });
+    await (await import('./site.mjs')).buildCommand({ ...app, compiled: { ...built, wasm } }, { prerender: !options.noPrerender, extra })
+      .catch(error => { if (error.prerender) fail(error.message, 'prerender-trap'); throw error; });
     if (top) console.log(top);
     return;
   }

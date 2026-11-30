@@ -14,6 +14,9 @@ let wu_serial: I32 = 0
 let wu_node_count: I32 = 0
 /// Elements with an `as` alias, in order.
 vec wu_aliases: I32
+/// Every template's aliases, for the program: each one's local (`__wutu_0_node5`) and its name (`box`).
+vec wu_alias_local: I32
+vec wu_alias_name: I32
 /// The site's stylesheets: keys and CSS (words), in order.
 vec wu_style_key: I32
 vec wu_style_css: I32
@@ -303,7 +306,12 @@ fn wutu_prepare(n: I32) Void {
     if tn_kind[n] == 4 {
         tn_index[n] = wu_node_count
         wu_node_count += 1
-        if tn_binding[n] >= 0 { wu_aliases.push(n) }
+        if tn_binding[n] >= 0 {
+            wu_aliases.push(n)
+            // (Its local's name, and its own: a mistake about the one says the other.)
+            wu_alias_local.push(intern_text(node_uid(n)))
+            wu_alias_name.push(tn_binding[n])
+        }
     }
     let c = tn_first[n]
     while (c >= 0) {
