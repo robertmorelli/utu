@@ -66,6 +66,10 @@ const VIEW_COMMANDS = new Set(['display', 'display:tests', 'display:benches', 'd
 async function main() {
   const [command, fileArg, ...rest] = process.argv.slice(2);
   if (!command || command === '-h' || command === '--help' || command === 'help') usage(0);
+  if (command === '-v' || command === '--version' || command === 'version') {
+    console.log(`utu ${JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version}`);
+    return;
+  }
   // `utu build --help`: that command's options (not after `--`: the program's).
   const own = process.argv.slice(3);
   if ((own.includes('--') ? own.slice(0, own.indexOf('--')) : own).some(a => a === '-h' || a === '--help')) commandUsage(command);

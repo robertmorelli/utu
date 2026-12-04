@@ -1022,7 +1022,7 @@ fn binding_update(kind: Str, id: Str, target: Str) Str {
 }
 
 /// The event a binding listens to.
-fn binding_event(kind: Str) Str => if kind == "value" or kind == "number" { "input" } else { "change" }
+fn binding_event(kind: Str) Str => if kind == "value" or kind == "number" { "=input" } else { "=change" }
 
 /// The children from `first`, as ops into `o`, then their listeners.
 fn wd_fragment(first: I32, svg: Bool, o: WOps) Str {

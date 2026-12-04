@@ -468,6 +468,10 @@ export function createWutuRuntime() {
     }
     const quiet = event[0] === '~';
     if (quiet) event = event.slice(1);
+    // `=event`: a binding's. One on input reads back on change too, and every one as its form is submitted: autofill may fire neither.
+    const bound = event[0] === '=';
+    if (bound) event = event.slice(1);
+    if (bound && event === 'input') listen(node, 'change', handler);
     let map = listeners.get(node);
     if (!map) listeners.set(node, map = new Map());
     let record = map.get(event);
@@ -500,7 +504,7 @@ export function createWutuRuntime() {
       record.handlers = [];
       record.generation = generation;
     }
-    record.handlers.push([handler, quiet]);
+    record.handlers.push([handler, quiet, bound]);
     record.view = active;
   }
 
@@ -795,6 +799,16 @@ export function createWutuRuntime() {
     }
     for (const child of node.childNodes ?? []) dispose(child);
   }
+
+  // A form's bound fields are read back before its own submit handlers run.
+  globalThis.document?.addEventListener('submit', e => {
+    for (const field of e.target.elements ?? []) {
+      for (const record of listeners.get(field)?.values() ?? []) {
+        for (const [handler, , bound] of record.handlers) if (bound) { handler(e); schedule(record.view); }
+      }
+    }
+    autoSave();
+  }, true);
 
   // (Where there is a window: a DOM without one, in tests, has no routes.)
   globalThis.addEventListener?.('hashchange', refresh);

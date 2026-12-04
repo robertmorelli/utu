@@ -663,6 +663,41 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu: a bound field filled with no input event is read on change and on submit (autofill)', async ({ ROOT }) => {
+    await withDom(async (document) => {
+      const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_autofill.utu', source: `${BROWSER}
+        struct State:
+            | user: Str
+            | pass: Str
+        lib { fn run() Browser.HTMLElement {
+          let state = State { user: "", pass: "" }
+          return @wutu/\\
+          @reactive
+          main {
+            form {
+              input { bind:value = state.user }
+              input { type = "password"; bind:value = state.pass }
+            }
+            p { | state.user + ":" + state.pass }
+          }
+          \\/
+        } }
+      `});
+      const root = instance.exports.run();
+      document.body.append(root);
+      const [user, pass] = root.querySelectorAll('input');
+      user.value = 'ann';
+      user.dispatchEvent(new globalThis.Event('change'));
+      pass.value = 'secret';
+      // (linkedom has no form.elements, and runs a capture listener after the target's:
+      // a browser reads the fields back before the form's own submit handler.)
+      root.querySelector('form').elements = [user, pass];
+      root.querySelector('form').dispatchEvent(new globalThis.Event('submit', { bubbles: true }));
+      await settle();
+      assertEq(root.querySelector('p').textContent, 'ann:secret');
+    });
+  });
+
   test('wutu: a handler that awaits redraws when its promise settles', async ({ ROOT }) => {
     await withDom(async (document) => {
       globalThis.__wutuGate = [];
