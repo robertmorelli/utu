@@ -310,7 +310,32 @@ fn report_unknown(kind: Diag, node: I32, word: I32, seek: Seek) Void {
         diag_note(`Write ${word_text(decl_name[decl_owner[v]])}.${t}: an integer enum's variants are written with its name`)
         return
     }
+    // `encodeURIComponent(…)` for `Browser.encodeURIComponent(…)`: a host module's export, named with it.
+    if seek == Seek.Value {
+        let host = host_export_named(word)
+        if host.len() > 0 {
+            let first = node_first[node]
+            diag_fix(tok_start[first], tok_end[first], host, `Use ${host}`)
+            return
+        }
+    }
     suggest(node, near_in_scope(word, seek), near_decl)
+}
+
+/// `.fillRect` on a `?T` (`getContext("2d")`, `querySelector(…)`): how to reach the T.
+fn promote_hint(word: I32, call: Bool) Void {
+    diag_note(`check it first: promote value { |v| => v.${word_text(word)}${if call { "(…)" } else { "" }}, ~> … }`)
+}
+
+/// `Browser.encodeURIComponent` for `encodeURIComponent`: the first host
+/// module imported (`using Browser from std:Browser`) that exports `word`, or "".
+fn host_export_named(word: I32) Str {
+    for (0 ..< decl_name.len()) |d| {
+        if decl_is(d, Decl.Foreign) and decl_a[d] >= 0 and jget_word(jget(view_json[decl_a[d]], "exports"), word) >= 0 {
+            return `${word_text(decl_name[d])}.${word_text(word)}`
+        }
+    }
+    return ""
 }
 
 /// The modules with a function (not a method) named `word`, as calls:

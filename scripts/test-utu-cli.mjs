@@ -537,6 +537,25 @@ using console from std:console
     assert.match(r.stderr, /No main in lib\.utu/);
     await assert.rejects(fs.access(path.join(dir, 'lib')));
   }
+  // display:host: what a host type binds, in utu's types (a file's mistakes or not).
+  {
+    await write('host.utu', `using Browser from std:Browser
+main { let c = Browser.document.createElement("canvas"); c.nope() }
+`);
+    let r = utu('display:host', 'host.utu', 'Browser.HTMLCanvasElement');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^width: F64$/m);
+    assert.match(r.stdout, /^getContext\(contextId: "2d", options\?: \?Browser\.CanvasRenderingContext2DSettings\) \?Browser\.CanvasRenderingContext2D$/m);
+    assert.doesNotMatch(r.stdout + r.stderr, /nope/);
+    r = utu('display:host', 'host.utu', 'Browser');
+    assert.match(r.stdout, /^encodeURIComponent\(uriComponent: \?Browser\.\(Str \| F64 \| Bool\)\) Str$|^encodeURIComponent\(/m);
+    r = utu('display:host', 'host.utu', 'Browser.Nope');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /No host type or module Browser\.Nope/);
+    r = utu('display:host', 'host.utu');
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /No host type/);
+  }
   console.log('utu cli: check, run, test, bench, build, build-exe, views and their mistakes pass');
 } finally {
   await fs.rm(dir, { recursive: true, force: true });

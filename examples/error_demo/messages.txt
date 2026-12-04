@@ -120,6 +120,8 @@
    │            ━━━━━━
    │            ╰─ may be null
 10 │ }
+
+  note  check it first: promote value { |v| => v.name, ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/02_field_chain_through_nullable.utu
@@ -133,6 +135,8 @@
    │                 ╰─ may be null
 10 │ }
 11 │ using console from std:console
+
+  note  check it first: promote value { |v| => v.name, ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/03_method_on_nullable_str.utu
@@ -145,6 +149,8 @@
    │            ━━━━━━━━
    │            ╰─ may be null
  5 │ }
+
+  note  check it first: promote value { |v| => v.len(…), ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/04_method_on_nullable_struct.utu
@@ -157,6 +163,8 @@
    │            ━━━━━━━━━━
    │            ╰─ may be null
 11 │ }
+
+  note  check it first: promote value { |v| => v.area(…), ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/05_index_nullable_array.utu
@@ -193,6 +201,8 @@
    │            ━━━━━
    │            ╰─ may be null
 10 │ }
+
+  note  check it first: promote value { |v| => v.str(…), ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/08_assign_field_of_nullable.utu
@@ -205,6 +215,8 @@
    │     ━━━━━━━
    │     ╰─ may be null
  8 │ }
+
+  note  check it first: promote value { |v| => v.count, ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/09_promote_non_nullable.utu
@@ -526,6 +538,8 @@ ok
    │               ━━━━━━━━━━━━━━━━
    │               ╰─ may be null
 11 │ }
+
+  note  check it first: promote value { |v| => v.active, ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/25_alt_missing_variant.utu
@@ -1477,6 +1491,8 @@ ok
    │                ╰─ may be null
  6 │     return t;
  7 │ }
+
+  note  check it first: promote value { |v| => v.len(…), ~> … }
 --- exit 1
 
 === utu check examples/error_demo/control/84_let_of_void.utu
@@ -5265,6 +5281,78 @@ ok
   note  box is used before its element is made: name it before the for that uses it (a for's body is built where it stands)
 --- exit 1
 
+=== utu check examples/error_demo/platform/1329_host_member_typo.utu
+ ERROR  No member Browser.Document.bodyy; did you mean body?
+        unknown-foreign-member · examples/error_demo/platform/1329_host_member_typo.utu:7:5
+
+ 5 │ main {
+ 6 │     let d = Browser.document
+ 7 │     d.bodyy.append("x")
+   │     ━━━━━━━
+   │     ╰─ here
+ 8 │ }
+
+  fix   Use body
+ 7 │     d.body.append("x")
+--- exit 1
+
+=== utu check examples/error_demo/platform/1330_host_global_unqualified.utu
+ ERROR  Unknown function encodeURIComponent; did you mean Browser.encodeURIComponent?
+        unknown-function · examples/error_demo/platform/1330_host_global_unqualified.utu:6:13
+
+ 4 │
+ 5 │ main {
+ 6 │     let s = encodeURIComponent("a b")
+   │             ━━━━━━━━━━━━━━━━━━
+   │             ╰─ not defined
+ 7 │ }
+
+  fix   Use Browser.encodeURIComponent
+ 6 │     let s = Browser.encodeURIComponent("a b")
+--- exit 1
+
+=== utu check examples/error_demo/platform/1331_host_overload_arity.utu
+ ERROR  No signature of createElement takes 0 arguments
+        foreign-overload · examples/error_demo/platform/1331_host_overload_arity.utu:6:13
+
+ 4 │
+ 5 │ main {
+ 6 │     let e = Browser.document.createElement()
+   │             ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │             ╰─ here
+ 7 │ }
+
+  note  its signatures: createElement(tagName: K, options?: ?Browser.ElementCreationOptions) HTMLElementTagNameMap[K]; createElement(tagName: K, options?: ?Browser.ElementCreationOptions) HTMLElementDeprecatedTagNameMap[K]; createElement(tagName: Str, options?: ?Browser.ElementCreationOptions) Browser.HTMLElement
+--- exit 1
+
+=== utu check examples/error_demo/platform/1332_host_struct_for_record.utu
+ ERROR  Expected Browser.BlobPropertyBag, got Options
+        type-mismatch · examples/error_demo/platform/1332_host_struct_for_record.utu:9:37
+
+ 7 │
+ 8 │ main {
+ 9 │     let b = new Browser.Blob(["a"], Options { type: "text/plain" })
+   │                                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │                                     ╰─ Options
+10 │ }
+
+  note  a host object is written as a record, &{ name: value, … }; a struct stays utu's
+--- exit 1
+
+=== utu check examples/error_demo/platform/1333_host_nullable_method.utu
+ ERROR  .fillRect on nullable ?Browser.CanvasRenderingContext2D
+        nullable-access · examples/error_demo/platform/1333_host_nullable_method.utu:7:5
+
+ 5 │ main {
+ 6 │     let c = Browser.document.createElement("canvas")
+ 7 │     c.getContext("2d").fillRect(0.0, 0.0, 1.0, 1.0)
+   │     ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │     ╰─ may be null
+ 8 │ }
+
+  note  check it first: promote value { |v| => v.fillRect(…), ~> … }
+--- exit 1
+
 === utu check examples/error_demo/platform/13_mem_embed_size_mismatch.utu
  ERROR  odd_size.bin is 5 bytes, not a whole number of 4-byte I32s
         mem-embed · examples/error_demo/platform/13_mem_embed_size_mismatch.utu:3:18
@@ -5701,7 +5789,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/43_foreign_member_typo.utu
- ERROR  No member Browser.HTMLDivElement.innerHtml
+ ERROR  No member Browser.HTMLDivElement.innerHtml; did you mean innerHTML?
         unknown-foreign-member · examples/error_demo/platform/43_foreign_member_typo.utu:7:5
 
  5 │ main {
@@ -5711,6 +5799,9 @@ ok
    │     ╰─ here
  8 │     Browser.document.body.appendChild(div);
  9 │ }
+
+  fix   Use innerHTML
+ 7 │     div.innerHTML = "<b>hi</b>";
 --- exit 1
 
 === utu check examples/error_demo/platform/440_comptime_reads_itself.utu
@@ -5956,7 +6047,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/47_foreign_overload_no_args.utu
- ERROR  No overload takes 0
+ ERROR  No signature of createElement takes 0 arguments
         foreign-overload · examples/error_demo/platform/47_foreign_overload_no_args.utu:6:14
 
  4 │
@@ -5965,6 +6056,8 @@ ok
    │              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    │              ╰─ here
  7 │ }
+
+  note  its signatures: createElement(tagName: K, options?: ?Browser.ElementCreationOptions) HTMLElementTagNameMap[K]; createElement(tagName: K, options?: ?Browser.ElementCreationOptions) HTMLElementDeprecatedTagNameMap[K]; createElement(tagName: Str, options?: ?Browser.ElementCreationOptions) Browser.HTMLElement
 --- exit 1
 
 === utu check examples/error_demo/platform/48_foreign_not_array.utu
@@ -11942,6 +12035,8 @@ ok
    │                 ╰─ may be null
  6 │ }
  7 │ using console from std:console
+
+  note  check it first: promote value { |v| => v.len(…), ~> … }
 --- exit 1
 
 === utu check examples/error_demo/types/61_arity_function_few.utu

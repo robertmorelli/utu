@@ -1,0 +1,7 @@
+// What: a host method called with a count of arguments none of its signatures takes.
+// Expect: No signature of createElement takes 0 arguments, with a note listing its signatures
+using Browser from std:Browser
+
+main {
+    let e = Browser.document.createElement()
+}

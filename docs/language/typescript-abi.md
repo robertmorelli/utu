@@ -148,6 +148,24 @@ primitive. `any` absorbs unions (`any | undefined` is `any`), and a dynamic
 value is nullable as the subject of `promote` or `orelse`. A closure passed to
 a dynamic slot receives dynamic arguments.
 
+## What a host type binds
+
+`utu display:host FILE Module.Type` lists what a host type binds, as the
+file imports it, one member a line in utu's types: each overload of a method
+(a literal parameter as written, `getContext(contextId: "2d", …)`; a generic
+one by name, `createElement(tagName: K, …) HTMLElementTagNameMap[K]`), and
+each property's type. `utu display:host FILE Module` lists a module's root:
+`Browser` its globals, `Api` a package's exports. It lists whatever the file's
+mistakes, so it answers "is this member there, and as what?" for a call that
+does not check.
+
+A call that does not bind says why: a misspelled member suggests the nearest
+(`No member Browser.Document.bodyy; did you mean body?`); a host global used
+bare names its module (`encodeURIComponent` → `Browser.encodeURIComponent`); a
+call no signature takes lists the signatures; an argument that fits none of an
+overload's lists them; a struct where a host object is wanted says to write a
+record (`&{ … }`); a method on a value that may be null says to `promote` it.
+
 ## Identity and inference
 
 Generic calls infer bindings from arguments, array elements (`firstOf([1.0])`

@@ -1,0 +1,10 @@
+// What: a utu struct passed where a host object (an options record) is wanted.
+// Expect: a type mismatch, with a note that a host object is written as a record, &{ … }
+using Browser from std:Browser
+
+struct Options:
+    | type: Str
+
+main {
+    let b = new Browser.Blob(["a"], Options { type: "text/plain" })
+}

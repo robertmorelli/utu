@@ -1,0 +1,8 @@
+// What: a method called on a host result that may be null (getContext gives ?CanvasRenderingContext2D).
+// Expect: .fillRect on nullable ?Browser.CanvasRenderingContext2D, with a note to promote it first
+using Browser from std:Browser
+
+main {
+    let c = Browser.document.createElement("canvas")
+    c.getContext("2d").fillRect(0.0, 0.0, 1.0, 1.0)
+}

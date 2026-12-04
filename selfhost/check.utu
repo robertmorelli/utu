@@ -601,6 +601,15 @@ fn mismatch(at: I32, expected: I32, actual: I32) Void {
     let k = want_for(site, expected)
     if k >= 0 { report_wanted(k, site, expected, actual) } else { report2(Diag.TypeMismatch, site, -1, expected, actual) }
     float_let_hint(site, expected, actual)
+    record_hint(expected, actual)
+}
+
+/// A struct where a host object is wanted (`opts(O { a: 1.0 })`): a host object is a record.
+fn record_hint(expected: I32, actual: I32) Void {
+    let want = if expected >= 0 and ty_is(expected, Ty.Nullable) { ty_a[expected] } else { expected }
+    if not is_foreign(want) or actual < 0 or not ty_is(actual, Ty.Named) or not decl_is(ty_a[actual], Decl.Struct) { return }
+    if jfirst(desc_get(describe(ref_of(want)), "properties")) < 0 { return }
+    diag_note("a host object is written as a record, &{ name: value, … }; a struct stays utu's")
 }
 
 /// `let x = 0.0` where an F64 is wanted of x: x is F32, and `let x: F64` fixes it.
@@ -2792,6 +2801,7 @@ fn call_method(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I
     let via_bound = false
     if ty_is(rt, Ty.Nullable) {
         report2(Diag.NullableAccess, callee, word_of(name), rt, -1)
+        promote_hint(word_of(name), true)
         return finish_error(args, m, cx)
     }
     if decl < 0 {

@@ -61,7 +61,7 @@ function compileEarly() {
 /** The compiler's Node host (src/selfhost/node.js): loaded by a command that builds. */
 const selfhost = () => import('../src/selfhost/node.js');
 
-const VIEW_COMMANDS = new Set(['display', 'display:tests', 'display:benches', 'display:modules', 'display:exports', 'display:debug', 'graph', 'wat', 'syntax']);
+const VIEW_COMMANDS = new Set(['display', 'display:tests', 'display:benches', 'display:modules', 'display:exports', 'display:debug', 'display:host', 'graph', 'wat', 'syntax']);
 
 async function main() {
   const [command, fileArg, ...rest] = process.argv.slice(2);
@@ -262,6 +262,9 @@ async function viewCommand(command, given) {
     else files.push(arg);
   }
   if (!files.length) fail('No file', 'missing-file', [], `utu ${command} <file.utu>`);
+  // `utu display:host FILE Api.Box`: the file, then the host type or module named.
+  const host = command === 'display:host' ? files.splice(1, 1)[0] : undefined;
+  if (command === 'display:host' && !host) fail('No host type', 'missing-argument', [], `utu display:host ${files[0]} Browser.Document`);
   if (files.length > 1) fail(`Extra argument ${files[1]}`, 'extra-argument', [`utu ${command} takes one file.`]);
   const file = path.resolve(files[0]);
   let stat;
@@ -280,9 +283,16 @@ async function viewCommand(command, given) {
     if (FS_REASONS[error?.code] && error.path) fail(`cannot read ${displayPath(error.path)}: ${FS_REASONS[error.code]}`, 'read-failed');
     fail(String(error.message ?? error).split('\n')[0], 'build-error');
   }
-  if (built.diagnostics.length) {
+  // (A host listing is of what the file imports, its mistakes or not.)
+  if (built.diagnostics.length && command !== 'display:host') {
     await report(utu, built, built.diagnostics);
     if (built.diagnostics.some(d => d.severity === 'error')) process.exitCode = 1;
+  }
+  if (command === 'display:host') {
+    const listing = utu.host_listing_text(host);
+    if (!listing) fail(`No host type or module ${host}`, 'unknown-host-type', ['Name one the file imports: Api, Api.Box, Browser.Document.']);
+    process.stdout.write(listing);
+    return;
   }
   if (command === 'wat') {
     if (!built.wasm) return;
@@ -1095,7 +1105,9 @@ const MODE_LINES = `  -O small        the smallest module (the default)
   -O fastUnsafe   fast, without them (Buffer indexing, a last alt arm, …)
   -O debug        the module as code generation leaves it, checked`;
 
-const VIEWS = `  display[:tests|:benches|:modules|:exports|:debug] <file> [--noln]
+const VIEWS = `  display:host <file> <Module[.Type]>
+                               what a host module or type binds, in utu's types
+  display[:tests|:benches|:modules|:exports|:debug] <file> [--noln]
                                highlighted source or selected declarations
   graph <file> [-o out.html]  binding, call, import and type relationships
   syntax <file>                self-hosted syntax tree
@@ -1109,7 +1121,7 @@ const FS_REASONS = {
 };
 
 /** The problems with how utu was run (not with the program): they exit 2, as grep's do. */
-const USAGE = new Set(['unknown-command', 'unknown-option', 'missing-output', 'missing-file', 'extra-argument', 'file-not-found', 'not-a-file', 'build-mode', 'source-map']);
+const USAGE = new Set(['unknown-command', 'unknown-option', 'missing-output', 'missing-file', 'missing-argument', 'extra-argument', 'file-not-found', 'not-a-file', 'build-mode', 'source-map']);
 
 /**
  * Report a problem, in the shape of every other problem utu reports, with

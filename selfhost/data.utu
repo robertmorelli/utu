@@ -283,6 +283,7 @@ fn field_of(t: I32, name: I32) I32 {
     if decl_is(decl, Decl.Proto) { return -2 }
     if ty_is(t, Ty.Nullable) {
         report2(Diag.NullableAccess, parent_of(name), word_of(name), t, -1)
+        promote_hint(word_of(name), false)
         return -1
     }
     let field = member(decl, word_of(name), Space.Member)

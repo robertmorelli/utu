@@ -386,7 +386,14 @@ fn foreign_text(t: I32) Str {
     let view = fty_view[t]
     // (a boxed number is utu's F64, of no view)
     let prefix = if view >= 0 and boxed_primitive(t) < 0 { `${word_text(view_prefix[view])}.` } else { "" }
-    return prefix + display(ref_of(t), 0)
+    let text = display(ref_of(t), 0)
+    // (`any` is no module's)
+    if text == "any" { return text }
+    // (`?Api.(Str | F64)`: the prefix is the whole union's, after its `?`.)
+    let absent = text.len() > 0 and text.get(0) == 63
+    let body = if absent { text.slice(1, text.len()) } else { text }
+    if prefix.len() > 0 and top_level_bar(body) { body = `(${body})` }
+    return (if absent { "?" } else { "" }) + prefix + body
 }
 
 fn display(r: Ref, depth: I32) Str {
@@ -422,9 +429,13 @@ fn display(r: Ref, depth: I32) Str {
             while (m >= 0) {
                 if is_absence(m) { absent = true }
                 else {
-                    if text.len() > 0 { text = `${text} | ` }
-                    text = text + display(d.child(m), depth + 1)
-                    n += 1
+                    // (`boolean` is `true | false`: one Bool)
+                    let member_text = display(d.child(m), depth + 1)
+                    if text_index(` | ${text} | `, ` | ${member_text} | `, 0) < 0 {
+                        if text.len() > 0 { text = `${text} | ` }
+                        text = text + member_text
+                        n += 1
+                    }
                 }
                 m = jnext(m)
             }
@@ -435,6 +446,18 @@ fn display(r: Ref, depth: I32) Str {
         return decl_name_text(d.at)
     }
     return bytes_text(at, jend(at))
+}
+
+/// Whether a type's text is a union at its top level (a `|` outside brackets).
+fn top_level_bar(s: Str) Bool {
+    let depth = 0
+    for (0 ..< s.len()) |i| {
+        let c = s.get(i)
+        if c == 40 or c == 91 or c == 123 or c == 60 { depth += 1 }
+        else if c == 41 or c == 93 or c == 125 or c == 62 { depth -= 1 }
+        else if c == 124 and depth == 0 { return true }
+    }
+    return false
 }
 
 fn has_byte(s: Str, b: I32) Bool {
@@ -1092,6 +1115,15 @@ fn missing_member(at: I32, owner: I32, key: I32, m: I32) I32 {
 fn unknown_member(at: I32, view: I32, owner: I32, key: I32) I32 {
     let owner_text = if owner >= 0 { `${decl_name_text(describe(ref_of(owner)).at)}.` } else { "" }
     report3(Diag.UnknownForeignMember, at, key, view, -1, intern_text(owner_text))
+    // The nearest member (or export) by name: `ok` for `okk`.
+    let names = if owner >= 0 { desc_get(describe(ref_of(owner)), "properties") } else { jget(view_json[view], "exports") }
+    near_start(key)
+    let k = jfirst(names)
+    while (k >= 0) {
+        near_consider(key, jstring_word(k), -1)
+        k = jnext(k)
+    }
+    suggest(if child_count(at) > 0 { last_child(at) } else { at }, near_found(), -1)
     return error_value()
 }
 
@@ -2161,8 +2193,10 @@ fn check_foreign_invoke(node: I32, fn_ref: Ref, view: I32, args: I32, receiver: 
     let use_ctors = construct or (jlen(calls) == 0 and jlen(ctors) > 0)
     let sig = pick_signature(if use_ctors { ctors } else { calls }, a, n, d, view, cx)
     let dynamic = ref_dynamic(fn_ref)
+    let sigs = if use_ctors { ctors } else { calls }
     if sig < 0 and not dynamic {
-        report2(Diag.ForeignOverload, node, -1, n, -1)
+        report2(Diag.ForeignOverload, node, key, n, -1)
+        diag_note(signatures_text(if key >= 0 { word_text(key) } else { "" }, sigs, d, view))
         w_node(Op.Unreachable, vt_unreachable, 0, 0, m)
         return error_value()
     }
@@ -2173,9 +2207,15 @@ fn check_foreign_invoke(node: I32, fn_ref: Ref, view: I32, args: I32, receiver: 
     let mt = vl_begin()
     if receiver >= 0 { vl_add(erased(receiver, view)) }
     let invocation = ""
+    let before = diag_kind.len()
     for (0 ..< n) |i| {
         let slot = if sig >= 0 { sig_slot(sig, i, env, d.doc) } else { any_slot(d.doc) }
         let pt = check_argument(slot, a[i], view, cx)
+        // An overload's argument that fits none: the signatures there are (`over(true)`: F64 or Str).
+        if diag_kind.len() > before and jlen(sigs) > 1 and diag_kind[diag_kind.len() - 1] == Diag.TypeMismatch.i32() and closure_node(a[i]) < 0 and overloads_differ_at(sigs, i, d, view) {
+            diag_note(signatures_text(if key >= 0 { word_text(key) } else { "" }, sigs, d, view))
+            before = diag_kind.len()
+        }
         vl_add(erased(pt, view))
         let name = `p${int_text(i)}`
         if i > 0 { invocation = `${invocation},` }
@@ -2193,6 +2233,115 @@ fn check_foreign_invoke(node: I32, fn_ref: Ref, view: I32, args: I32, receiver: 
     w_leaf(Op.Unreachable, vt_unreachable, 0, 0)
     w_node(Op.Seq, vt_unreachable, 0, 0, m)
     return ty_never()
+}
+
+/// Whether the signatures take different types as argument `i` (else listing them says nothing).
+fn overloads_differ_at(sigs: I32, i: I32, d: Ref, view: I32) Bool {
+    let first = -2
+    let s = jfirst(sigs)
+    while (s >= 0) {
+        let params = jget(s, "params")
+        let np = jlen(params)
+        let t = if np == 0 { -1 } else { foreign_type(d.child(jget(jitem(params, if i < np { i } else { np - 1 }), "type")), view) }
+        if first == -2 { first = t } else if t != first { return true }
+        s = jnext(s)
+    }
+    return false
+}
+
+/// `over(x: F64) F64; over(x: Str) Str`: a host function's signatures, in
+/// utu's types, for a message (at most four).
+fn signatures_text(name: Str, sigs: I32, d: Ref, view: I32) Str {
+    let out = ""
+    let count = 0
+    let s = jfirst(sigs)
+    while (s >= 0 and count < 4) {
+        out = out + (if count > 0 { "; " } else { "" }) + signature_text(name, s, d, view)
+        count += 1
+        s = jnext(s)
+    }
+    if jlen(sigs) > count { out = out + "; …" }
+    return (if jlen(sigs) == 1 { "its signature: " } else { "its signatures: " }) + out
+}
+
+/// `over(x: F64) F64`: one signature, in utu's types.
+fn signature_text(name: Str, s: I32, d: Ref, view: I32) Str {
+    let params = ""
+    let p = jfirst(jget(s, "params"))
+    while (p >= 0) {
+        let label = if jis_string(jget(p, "name")) { word_text(jstring_word(jget(p, "name"))) } else { "_" }
+        let opt = if jis_true(jget(p, "optional")) { "?" } else { "" }
+        let rest = if jis_true(jget(p, "rest")) { "..." } else { "" }
+        params = params + (if params.len() > 0 { ", " } else { "" }) + `${rest}${label}${opt}: ${slot_text(d.child(jget(p, "type")), view)}`
+        p = jnext(p)
+    }
+    return `${name}(${params}) ${slot_text(d.child(jget(s, "result")), view)}`
+}
+
+/// A signature's parameter or result, for a listing: a literal as written
+/// (`"2d"`, the overload's), a generic parameter by name (`K`), what utu
+/// makes no more of than `any` as its declaration says (`HTMLElementTagNameMap[K]`),
+/// else its utu type.
+fn slot_text(r: Ref, view: I32) Str {
+    let literal = jget(r.at, "literal")
+    if literal >= 0 { return bytes_text(literal, jend(literal)) }
+    let parameter = jget(r.at, "parameter")
+    if parameter >= 0 and binding_of(r.env, jstring_word(parameter)) < 0 { return jstring_text(parameter) }
+    let text = type_text(foreign_type(r, view))
+    if text != "any" or jis_string(r.at) { return text }
+    let indexed = jget(r.at, "indexed")
+    if indexed >= 0 { return `${display(r.child(indexed), 0)}[${slot_text(r.child(jget(r.at, "key")), view)}]` }
+    let declared = display(r, 0)
+    return if declared.len() > 0 and declared.get(0) != 123 { declared } else { text }
+}
+
+/// `utu display:host FILE Api.Box`: what a host type binds, or a host
+/// module's root (`Api`), one member a line in utu's types: a method's
+/// signatures (each overload), a property's type. "" when nothing is named so.
+fn host_listing(path: Str) Str {
+    let dot = text_index(path, ".", 0)
+    let module = if dot < 0 { path } else { path.slice(0, dot) }
+    for (0 ..< view_json.len()) |view| {
+        if view_prefix[view] >= 0 and word_text(view_prefix[view]) == module {
+            if dot < 0 { return members_listing(jget(view_json[view], "exports"), Ref { doc: view_doc[view], at: -1, env: -1 }, view, false) }
+            let t = foreign_named_type(view, intern_text(path.slice(dot + 1, path.len())))
+            if t < 0 { return "" }
+            let d = describe(ref_of(t))
+            let out = members_listing(desc_get(d, "properties"), d, view, true)
+            let ctors = desc_get(d, "constructors")
+            let c = jfirst(ctors)
+            while (c >= 0) {
+                out = `${signature_text("new", c, d, view)}\n${out}`
+                c = jnext(c)
+            }
+            return out
+        }
+    }
+    return ""
+}
+
+/// One line per entry of `names` (properties, `typed`: each a `{type, readonly}`; or exports, each a type).
+fn members_listing(names: I32, d: Ref, view: I32, typed: Bool) Str {
+    let out = ""
+    let k = jfirst(names)
+    while (k >= 0) {
+        let name = word_text(jstring_word(k))
+        let value = jvalue(k)
+        let r = d.child(if typed { jget(value, "type") } else { value })
+        let readonly = typed and jis_true(jget(value, "readonly"))
+        let calls = desc_get(describe(r), "calls")
+        if jlen(calls) > 0 and jlen(desc_get(describe(r), "properties")) == 0 {
+            let s = jfirst(calls)
+            while (s >= 0) {
+                out = `${out}${signature_text(name, s, describe(r), view)}\n`
+                s = jnext(s)
+            }
+        } else {
+            out = `${out}${if readonly { "readonly " } else { "" }}${name}: ${type_text(foreign_type(r, view))}\n`
+        }
+        k = jnext(k)
+    }
+    return out
 }
 
 /// `f(args)`: a host value of a function type, `callee` (its type `t`), called.

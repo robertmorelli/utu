@@ -1,0 +1,7 @@
+// What: a host global called without its module (encodeURIComponent for Browser.encodeURIComponent).
+// Expect: Unknown function encodeURIComponent; did you mean Browser.encodeURIComponent?, with a fix
+using Browser from std:Browser
+
+main {
+    let s = encodeURIComponent("a b")
+}

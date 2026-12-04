@@ -74,7 +74,11 @@ fn type_text(t: I32) Str {
     if kind == Ty.Void.i32() { return "Void" }
     if kind == Ty.Never.i32() { return "never" }
     if kind == Ty.Null.i32() { return "null" }
-    if kind == Ty.Nullable.i32() { return `?${type_text(ty_a[t])}` }
+    if kind == Ty.Nullable.i32() {
+        // (A host union with null already says so: `?Browser.(Bool | AddEventListenerOptions)`.)
+        let inner = type_text(ty_a[t])
+        return if inner.len() > 0 and inner.get(0) == 63 { inner } else { `?${inner}` }
+    }
     if kind == Ty.Tuple.i32() { return `.{${type_list_text(ty_a[t])}}` }
     if kind == Ty.Foreign.i32() { return foreign_text(t) }
     if kind == Ty.Fun.i32() or kind == Ty.Closure.i32() {
@@ -601,7 +605,7 @@ fn diag_text(i: I32) Str {
         },
         Diag.UnknownForeignMember => {
             x = word_text(view_prefix[a])
-            "No member {x}.{wc}{w}"
+            "No member {x}.{wc}{w}{dym}"
         },
         Diag.ForeignReadonly => "{w} is readonly",
         Diag.ForeignRecordField => "No property {w}",
@@ -704,7 +708,10 @@ fn diag_text(i: I32) Str {
             "{x}.{w} is only a type"
         },
         Diag.ForeignNotArray => "{ta} is not an array",
-        Diag.ForeignOverload => "No overload takes {ia}",
+        Diag.ForeignOverload => {
+            x = if a == 1 { "argument" } else { "arguments" }
+            if word >= 0 { "No signature of {w} takes {ia} {x}" } else { "No signature takes {ia} {x}" }
+        },
         Diag.PruneInClosure => "prune in a closure",
         Diag.GeneratorMethod => "A method cannot be a generator",
         Diag.UnknownLabel => if a == 1 { "break takes no value" }

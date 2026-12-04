@@ -1,0 +1,8 @@
+// What: a host member misspelled (bodyy for body).
+// Expect: No member Browser.Document.bodyy; did you mean body?, with a fix
+using Browser from std:Browser
+
+main {
+    let d = Browser.document
+    d.bodyy.append("x")
+}

@@ -163,6 +163,9 @@ lib {
 
     fn css_text(k: I32) Str => word_text(wu_css_out[k])
 
+    /// After an analysis build: what host type `path` (`Api.Box`) or module (`Api`) binds, a member a line.
+    fn host_listing_text(path: Str) Str => host_listing(path)
+
     /// The last module's source map: its entries, each an instruction's
     /// byte offset in the module and its syntax node's byte span in src
     /// (-1 for none), kind (as node_kind_name takes it), and function.
