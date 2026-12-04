@@ -698,6 +698,50 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu: state changed in a callback JavaScript calls (.then, a subscription) redraws with no refresh', async ({ ROOT }) => {
+    await withDom(async (document) => {
+      globalThis.__wutuFeed = [];
+      try {
+        const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_touched.utu', source: `${BROWSER}
+          let later: fun(I32) Promise[I32] = @es/\\ (n) => Promise.resolve(n) \\/
+          let subscribe: fun(cl(I32) Void) Void = @es/\\ (f) => { globalThis.__wutuFeed.push(f); } \\/
+          let renders: fun() Void = @es/\\ () => { globalThis.__wutuRenders = (globalThis.__wutuRenders ?? 0) + 1; } \\/
+          struct State:
+              | n: I32
+              | fed: I32
+          lib { fn run() Browser.HTMLElement {
+            let state = State { n: 0, fed: 0 }
+            subscribe(cl(v) { state.fed = v })
+            return @wutu/\\
+            @reactive
+            main {
+              p.n { | state.n }
+              p.fed { | state.fed }
+              button { on click { later(7).then(cl(v) { state.n = v }) } }
+              i { | { wutu.after_render(cl() { renders() }); "" } }
+            }
+            \\/
+          } }
+        `});
+        const root = instance.exports.run();
+        document.body.append(root);
+        await settle();
+        globalThis.__wutuRenders = 0;
+        root.querySelector('button').dispatchEvent(new globalThis.Event('click'));
+        await settle();
+        assertEq(root.querySelector('.n').textContent, '7');
+        globalThis.__wutuFeed[0](3);
+        await settle();
+        assertEq(root.querySelector('.fed').textContent, '3');
+        const settled = globalThis.__wutuRenders;
+        await settle();
+        await settle();
+        // (An after-render callback is Wutu's own call: it does not ask for another.)
+        assertEq(globalThis.__wutuRenders, settled);
+      } finally { delete globalThis.__wutuFeed; delete globalThis.__wutuRenders; }
+    });
+  });
+
   test('wutu: a handler that awaits redraws when its promise settles', async ({ ROOT }) => {
     await withDom(async (document) => {
       globalThis.__wutuGate = [];

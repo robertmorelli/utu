@@ -126,6 +126,14 @@ export function createWutuRuntime() {
     api.autoSave?.();
   }
 
+  // > 0 while Wutu itself calls utu (a redraw and its after-render callbacks, a
+  // timer, a store's encode or apply): that call is no change from outside.
+  let calling = 0, touching = false;
+  function quietly(f) {
+    calling++;
+    try { return f(); } finally { calling--; }
+  }
+
   function invalidate(name) {
     const view = scopes.get(name)?.deref();
     if (!view) return;
@@ -761,12 +769,14 @@ export function createWutuRuntime() {
     scheduled = false;
     const batch = [...dirty];
     dirty.clear();
-    for (const view of batch) {
-      if (!connected(view.root)) continue;
-      view.dirty = false;
-      render(view);
-    }
-    for (const callback of afterRender.splice(0)) callback();
+    quietly(() => {
+      for (const view of batch) {
+        if (!connected(view.root)) continue;
+        view.dirty = false;
+        render(view);
+      }
+      for (const callback of afterRender.splice(0)) callback();
+    });
   }
 
   /** Synchronously re-render every connected view. */
@@ -829,6 +839,22 @@ export function createWutuRuntime() {
         if (view && connected(view.root)) schedule(view);
       }
     },
+    quietly,
+    /**
+     * JavaScript called a utu closure (a promise's `.then`, a subscription's
+     * callback, a listener utu added): it may have changed state, so every
+     * view redraws once after it, and stores save; one whose body awaits
+     * (`promise`), again as it settles. Not when Wutu called it (a render, a
+     * handler, `on mount`, a timer): those redraw as they need.
+     */
+    touched(promise) {
+      if (active || owner || calling) return;
+      if (!touching) {
+        touching = true;
+        queueMicrotask(() => { touching = false; autoSave(); api.notify(); });
+      }
+      promise?.then(() => api.touched(), error => { api.touched(); setTimeout(() => { throw error; }); });
+    },
     /**
      * A timer, started once per key. Started by a render, the view owns it:
      * the first render that does not start it again stops it. Started by an
@@ -848,7 +874,7 @@ export function createWutuRuntime() {
       const entry = { callback, id: 0, node };
       entry.id = setInterval(() => {
         if (node && !node.isConnected) { clearInterval(entry.id); effects.delete(key); return; }
-        entry.callback(); autoSave(); schedule(view);
+        quietly(entry.callback); autoSave(); schedule(view);
       }, Math.max(16, milliseconds));
       effects.set(key, entry);
     },
@@ -1021,7 +1047,7 @@ export function installWutuStorage(api) {
     for (const [key, store] of stores) {
       if (!store.dirty || store.conflict) continue;
       try {
-        const value = store.encode();
+        const value = api.quietly(store.encode);
         if (value !== store.last) {
           localStorage.setItem(key, value);
           store.last = value;
@@ -1057,7 +1083,7 @@ export function installWutuStorage(api) {
     if (!store) return;
     try {
       const raw = localStorage.getItem(key);
-      store.apply?.(raw ?? '');
+      api.quietly(() => store.apply?.(raw ?? ''));
       store.last = raw;
       store.dirty = false;
       store.conflict = false;
@@ -1081,7 +1107,7 @@ export function installWutuStorage(api) {
         continue;
       }
       try {
-        store.apply?.(event.newValue ?? '');
+        api.quietly(() => store.apply?.(event.newValue ?? ''));
         store.last = event.newValue;
         api.storageError = '';
         api.refresh();

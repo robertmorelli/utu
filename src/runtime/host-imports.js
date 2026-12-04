@@ -126,11 +126,16 @@ export const closureNew = (fn, env, flags, record, sigs) => {
     }
     return call(...args);
   } : call;
-  const closure = flags & ASYNC ? (flags & 13 ? (...args) => invoke(...args).then(v => flags & 1 ? !!v : flags & 4 ? v >>> 0 : BigInt.asUintN(64, v)) : invoke)
+  const plain = flags & ASYNC ? (flags & 13 ? (...args) => invoke(...args).then(v => flags & 1 ? !!v : flags & 4 ? v >>> 0 : BigInt.asUintN(64, v)) : invoke)
     : flags & 1 ? (...args) => !!invoke(...args)
     : flags & 4 ? (...args) => invoke(...args) >>> 0
     : flags & 8 ? (...args) => BigInt.asUintN(64, invoke(...args))
     : invoke;
+  // (JavaScript calling it may change what a Wutu page shows: std:wutu redraws after it.)
+  const closure = (...args) => {
+    let result;
+    try { return result = plain(...args); } finally { globalThis.__utuWutu?.touched?.(flags & ASYNC ? result : undefined); }
+  };
   closure[CLOSURE_REC] = record;
   if (fun) DECAYED.set(fn, closure);
   return closure;

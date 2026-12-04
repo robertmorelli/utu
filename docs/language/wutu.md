@@ -559,10 +559,14 @@ Every template goes through the reconciler, so a component behaves the same
 wherever it is rendered: under an `@reactive` root it re-renders with the root
 (and `bind:` keeps both sides in step); rendered anywhere else it renders once.
 A handler that awaits (`on click { state.items = await api.load() }`) redraws
-again when its promise settles, so it needs no `wutu.refresh()`. Callbacks
-outside a handler (a timer's, a network subscription's `.then`) call
-`wutu.refresh()` after changing state. A refresh visits connected roots; this is explicit whole-view
-rendering, not dependency tracking or list virtualization.
+again when its promise settles, so it needs no `wutu.refresh()`. So does a
+callback JavaScript calls outside a handler (a promise's `.then`, a network
+subscription's, a listener added with `addEventListener`): every view redraws
+once after it, and again as an awaiting one settles. The same assignment
+updates the screen wherever it runs. `wutu.refresh()` is left for state that
+JavaScript changes itself, and redraws at once. A refresh visits connected
+roots; this is explicit whole-view rendering, not dependency tracking or list
+virtualization.
 
 **Unchanged components are reused.** A hole that calls a function,
 `|> tag(item.title)`, is skipped on a re-render when its arguments are the same
