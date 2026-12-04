@@ -3046,6 +3046,20 @@ ok
    │      ╰─ first here
 --- exit 1
 
+=== utu check examples/error_demo/names/1243_local_hides_module.utu
+ ERROR  No method Str.log
+        unknown-method · examples/error_demo/names/1243_local_hides_module.utu:7:5
+
+ 5 │ main {
+ 6 │     let console = "x"
+ 7 │     console.log("hi")
+   │     ━━━━━━━━━━━━━━━━━
+   │     ╰─ no such method
+ 8 │ }
+
+  note  the local console hides module console: rename the local to reach the module
+--- exit 1
+
 === utu check examples/error_demo/names/12_unknown_type_lowercase_i32.utu
  ERROR  Unknown type i32; did you mean I32?
         unknown-type · examples/error_demo/names/12_unknown_type_lowercase_i32.utu:3:11

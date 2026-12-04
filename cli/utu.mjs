@@ -61,7 +61,7 @@ function compileEarly() {
 /** The compiler's Node host (src/selfhost/node.js): loaded by a command that builds. */
 const selfhost = () => import('../src/selfhost/node.js');
 
-const VIEW_COMMANDS = new Set(['display', 'display:tests', 'display:benches', 'display:modules', 'display:exports', 'display:debug', 'display:host', 'graph', 'wat', 'syntax']);
+const VIEW_COMMANDS = new Set(['display', 'display:tests', 'display:benches', 'display:modules', 'display:exports', 'display:debug', 'display:host', 'display:host-calls', 'graph', 'wat', 'syntax']);
 
 async function main() {
   const [command, fileArg, ...rest] = process.argv.slice(2);
@@ -277,7 +277,7 @@ async function viewCommand(command, given) {
   try {
     built = await compileFile(utu, file, {
       target: command === 'wat' ? 'normal' : 'analysis', optimize: command === 'wat' ? 'none' : 'size',
-      debugNames: command === 'wat', sourceMap: command === 'wat',
+      debugNames: command === 'wat', sourceMap: command === 'wat', hostCalls: command === 'display:host-calls',
     });
   } catch (error) {
     if (FS_REASONS[error?.code] && error.path) fail(`cannot read ${displayPath(error.path)}: ${FS_REASONS[error.code]}`, 'read-failed');
@@ -287,6 +287,11 @@ async function viewCommand(command, given) {
   if (built.diagnostics.length && command !== 'display:host') {
     await report(utu, built, built.diagnostics);
     if (built.diagnostics.some(d => d.severity === 'error')) process.exitCode = 1;
+  }
+  if (command === 'display:host-calls') {
+    // Each host call: where, and the JS it runs (its conversions: `? 1 : 0`, `>>> 0`, a callback kept).
+    for (const call of built.hostCalls ?? []) console.log(`${displayPath(call.file)}:${call.line}:${call.column}  ${call.inLoop ? 'in a loop  ' : ''}${call.glue}`);
+    return;
   }
   if (command === 'display:host') {
     const listing = utu.host_listing_text(host);
@@ -1107,6 +1112,7 @@ const MODE_LINES = `  -O small        the smallest module (the default)
 
 const VIEWS = `  display:host <file> <Module[.Type]>
                                what a host module or type binds, in utu's types
+  display:host-calls <file>    each host call: where, and the JS glue it runs
   display[:tests|:benches|:modules|:exports|:debug] <file> [--noln]
                                highlighted source or selected declarations
   graph <file> [-o out.html]  binding, call, import and type relationships

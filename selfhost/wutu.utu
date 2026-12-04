@@ -734,6 +734,21 @@ fn quiet_handler(body: Str, param: I32) Bool {
     while (b > a and is_space_code(code.get(b - 1))) { b -= 1 }
     if a < b and code.get(a) == 123 and code.get(b - 1) == 125 { a += 1; b -= 1 }
     code = code.slice(a, b)
+    // `e.preventDefault()`, `e.stopPropagation()` on its own event: quiet, a statement each.
+    let calls = 0
+    if param >= 0 {
+        for (["preventDefault", "stopPropagation", "stopImmediatePropagation"]) |method| {
+            let call = `${word_text(param)}.${method}()`
+            let at = text_index(code, call, 0)
+            while (at >= 0) {
+                let before = if at > 0 { code.get(at - 1) } else { 32 }
+                if word_byte(before) or before == 46 { at = text_index(code, call, at + 1); continue }
+                code = code.slice(0, at) + code.slice(at + call.len(), code.len())
+                calls += 1
+                at = text_index(code, call, at)
+            }
+        }
+    }
     for (0 ..< code.len()) |k| {
         let c = code.get(k)
         if c == 40 or c == 41 or c == 123 or c == 125 or c == 91 or c == 93 { return false }
@@ -751,7 +766,7 @@ fn quiet_handler(body: Str, param: I32) Bool {
         }
         start = end + 1
     }
-    return statements > 0
+    return statements + calls > 0
 }
 
 /// `alias.property (op)= value` where the value reads only elements, the

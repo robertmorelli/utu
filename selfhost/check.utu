@@ -1209,7 +1209,7 @@ fn is_wutu_fn(callee: I32, name: Str) Bool {
 //! memo-safe: it, and every function it calls, reads no global or mem,
 //! calls no host function or `@es` binding of its own (std's and the
 //! template's helpers are trusted), and uses none of std:wutu's effects
-//! (route, refresh, timers, cleanups, storage).
+//! (route, refresh, redraw, timers, cleanups, storage).
 
 /// `wutu.memo_key(f(…), `…`)`: the key's template when f(…) may be reused, else "".
 fn check_memo_key(node: I32, args: I32, cx: Cx) I32 {
@@ -2835,6 +2835,7 @@ fn call_method(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I
         report2(Diag.UnknownMethod, node, word_of(name), rt, if module_fn_of(rt, word_of(name)) >= 0 { 1 } else { -1 })
         suggest_member(ty_decl(rt), name, Space.Method)
         method_note(rt, word_of(name))
+        shadow_note(recv)
         return finish_error(args, m, cx)
     }
     // `x.m()` with both `fn Pa[X].m` and `fn Pb[X].m`: which is not said,

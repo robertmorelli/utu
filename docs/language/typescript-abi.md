@@ -166,6 +166,46 @@ call no signature takes lists the signatures; an argument that fits none of an
 overload's lists them; a struct where a host object is wanted says to write a
 record (`&{ … }`); a method on a value that may be null says to `promote` it.
 
+## What crosses, and what it costs
+
+Each host call is one small JS function the build makes (its glue) and one
+Wasm import. `utu display:host-calls FILE` lists every one: where it is, the
+glue it runs, and `in a loop` when it runs once per iteration (in a `for`'s
+body, a `while`, a pipeline; a `for`'s source runs once). The glue is the whole
+cost model:
+
+- Numbers and `Str` pass as they are: an `F64` is a JS number, and a `Str` is
+  a JS string (an externref, operated on by the JS string builtins), so
+  `g.fillRect(x, 0.0, 1.0, 1.0)` is `self["fillRect"](p0,p1,p2,p3)`, and a
+  string crosses without a copy or an encoding.
+- A `Bool` is 1 or 0 in Wasm: written to the host it is `!!value`, read
+  back `? 1 : 0`.
+- A result that may be `undefined` is made `null` (`?? null`), utu's absence.
+- An array literal in a host array or typed-array slot is built there, as that
+  JS array or typed array; a native `Array[T]` is utu's own (WasmGC), not a JS array.
+
+A call in a loop crosses once per iteration. Where that matters, give the host
+one call for the batch (one `@es` function that loops in JS, or one method
+taking an array) rather than one call per item.
+
+### Closures handed to JS
+
+A `cl` is a plain JS function (a utu closure the host can call): `.then`,
+`addEventListener`, `setTimeout`, observers and subscriptions take it as it is.
+
+- **Who keeps it:** whatever JS holds it, for as long as it holds it, as for
+  any JS function. Its captures live as long as it does. Nothing on utu's side
+  pins it: a listener removed, a timer cleared or a subscription ended, and the
+  garbage collector takes it and what it captured.
+- **Identity:** each evaluation of a `cl(…) { … }` makes a new JS function, so
+  to remove a listener later, keep the one you added (`let h = cl(e) Void { … }`,
+  `add…(h)`, later `remove…(h)`). A named `fn` passed as a callback is the same
+  JS function every time.
+- **Wutu:** handlers written in a template (`on click { … }`) are Wutu's: one DOM
+  listener per element and event, released with the element, nothing to remove.
+  `wutu.interval` stops with its element or view. A `cl` you hand to the host
+  yourself is yours to release; Wutu redraws after JS calls it.
+
 ## Identity and inference
 
 Generic calls infer bindings from arguments, array elements (`firstOf([1.0])`

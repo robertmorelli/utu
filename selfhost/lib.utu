@@ -166,6 +166,24 @@ lib {
     /// After an analysis build: what host type `path` (`Api.Box`) or module (`Api`) binds, a member a line.
     fn host_listing_text(path: Str) Str => host_listing(path)
 
+    /// Record each host call a build checks (1), for the `host_call_…` functions; off (0) by default.
+    fn set_host_report(on: I32) Void { host_report = on }
+
+    fn host_call_count() I32 => host_site.len()
+
+    /// Host call k: its file (as diagnostic_file), its span, and its JS glue.
+    fn host_call_file(k: I32) I32 => file_of_token(node_first[host_site[k]])
+
+    fn host_call_start(k: I32) I32 => tok_start[node_first[host_site[k]]]
+
+    fn host_call_end(k: I32) I32 => tok_end[node_last[host_site[k]] - 1]
+
+    fn host_call_glue(k: I32) Str => word_text(host_glue[k])
+
+    /// Whether host call k runs once per iteration: in a loop's body (a for's, a
+    /// while's, a pipeline's stage) within its function.
+    fn host_call_in_loop(k: I32) Bool => in_loop_body(host_site[k])
+
     /// The last module's source map: its entries, each an instruction's
     /// byte offset in the module and its syntax node's byte span in src
     /// (-1 for none), kind (as node_kind_name takes it), and function.

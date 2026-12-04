@@ -556,6 +556,39 @@ main { let c = Browser.document.createElement("canvas"); c.nope() }
     assert.equal(r.status, 2);
     assert.match(r.stderr, /No host type/);
   }
+  // display:host-calls: each host call's place and JS glue, the boundary's cost model:
+  // numbers and strings pass as they are; a Bool is converted, a nullable result
+  // made null; a call in a loop's body is marked, one in its source is not.
+  {
+    await write('calls.utu', `using Browser from std:Browser
+
+main {
+    let c = Browser.document.createElement("canvas")
+    promote c.getContext("2d") {
+        |g| => {
+            for (0 ..< c.width.i32()) |i| {
+                g.fillRect(i.f64(), 0.0, 1.0, 1.0)
+            }
+        },
+        ~> { },
+    }
+    c.hidden = true
+    let s = Browser.encodeURIComponent("a b")
+}
+`);
+    const r = utu('display:host-calls', 'calls.utu');
+    assert.equal(r.status, 0, r.stderr);
+    const lines = r.stdout.trim().split('\n').map(line => line.replace(/^.*calls\.utu:/, ''));
+    assert.deepEqual(lines, [
+      '4:13  () => globalThis["document"]',
+      '4:13  (self,p0) => self["createElement"](p0)',
+      '5:13  (self,p0) => (self["getContext"](p0)) ?? null',
+      '7:24  (self) => self["width"]',
+      '8:17  in a loop  (self,p0,p1,p2,p3) => self["fillRect"](p0,p1,p2,p3)',
+      '13:5  (self,value) => { self["hidden"] = !!value; }',
+      '14:13  (p0) => globalThis["encodeURIComponent"](p0)',
+    ]);
+  }
   console.log('utu cli: check, run, test, bench, build, build-exe, views and their mistakes pass');
 } finally {
   await fs.rm(dir, { recursive: true, force: true });

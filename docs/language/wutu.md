@@ -493,8 +493,10 @@ div as chart {
 A handler normally schedules a render after it runs. A **quiet** handler does
 not: write `on scroll quiet { … }`. Wutu also infers it: a handler whose every
 statement assigns a property of an `as` element from those elements, `event`,
-and literals, calling nothing, is quiet without the word (nothing a render
-reads changed). `on scroll { overlay.scrollTop = field.scrollTop; }` is quiet;
+and literals, calling nothing but its own event's `preventDefault()`,
+`stopPropagation()` or `stopImmediatePropagation()`, is quiet without the word
+(nothing a render reads changed). `on scroll { overlay.scrollTop = field.scrollTop; }`
+and `on touchmove |e| { e.preventDefault() }` are quiet;
 `on scroll { state.top = field.scrollTop; }` is not.
 
 ## Lazy pages
@@ -564,7 +566,11 @@ callback JavaScript calls outside a handler (a promise's `.then`, a network
 subscription's, a listener added with `addEventListener`): every view redraws
 once after it, and again as an awaiting one settles. The same assignment
 updates the screen wherever it runs. `wutu.refresh()` is left for state that
-JavaScript changes itself, and redraws at once. A refresh visits connected
+JavaScript changes itself, and redraws at once; `wutu.redraw()` asks for one
+redraw after what runs now instead, so a helper a handler calls (a toast, a
+search) can ask without drawing twice: the handler's own redraw and any number
+of `redraw()` calls are one. From a render it does nothing. Back or Forward
+across a `#` route draws once, at its `hashchange`. A refresh visits connected
 roots; this is explicit whole-view rendering, not dependency tracking or list
 virtualization.
 
@@ -783,6 +789,13 @@ p.clock {
 `wutu.route()`
 reads the hash path, and hash/history changes refresh views. This is a small route
 primitive, not a route table, network loader or authentication framework.
+
+Wutu adds its `hashchange` and `popstate` listeners on `window` once, the first
+time a template is evaluated (`wutu.init()`). Listeners on one target run in
+the order they were added, so an app's own `hashchange` listener added before
+its first template runs before Wutu's redraw, and one added after runs after
+it. To update state from the new route before the redraw, add the listener
+before rendering (or read `wutu.route()` in the template itself).
 
 Optional `std:NumberField` keeps numeric draft text separate from validated
 numbers. Arrays have a fixed length; a list that grows is an `Array[T]` in state,

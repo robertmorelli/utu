@@ -47,6 +47,7 @@ const commands = [
   ['node', './scripts/test-wutu-components.mjs'],
   ['node', './scripts/test-wutu-fragments.mjs'],
   ['node', './scripts/test-wutu-scoped.mjs'],
+  ['node', './scripts/test-wutu-history.mjs'],
   ['node', './scripts/test-utu-cli.mjs'],
   ['node', './scripts/test-blame.mjs'],
   ['node', './scripts/test-error-messages.mjs'],

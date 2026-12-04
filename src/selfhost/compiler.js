@@ -80,7 +80,7 @@ export async function compile(utu, entry, host) {
   // (Own names only: `constructor` is no mode.)
   const chosen = host.mode && Object.hasOwn(MODES, host.mode) ? MODES[host.mode] : null;
   if (host.mode && !chosen) throw new Error(`no build mode ${host.mode}: ${Object.keys(MODES).join(', ')}`);
-  const { target = 'normal', optimize = 'size', debugNames = false, safe = false, sourceMap = false, blame = false, profile = false, run = false, luge = false, externalCss = false } = { ...host, ...chosen };
+  const { target = 'normal', optimize = 'size', debugNames = false, safe = false, sourceMap = false, blame = false, profile = false, run = false, luge = false, externalCss = false, hostCalls = false } = { ...host, ...chosen };
   utu.set_optimize(OPTIMIZE[optimize] ?? OPTIMIZE.size);
   utu.set_luge?.(luge ? 1 : 0);
   utu.set_safe(safe ? 1 : 0);
@@ -91,6 +91,7 @@ export async function compile(utu, entry, host) {
   utu.set_profile?.(profile ? 1 : 0);
   // A site build ships Wutu's CSS as a file (`css`); otherwise the program installs it.
   utu.set_external_css?.(externalCss ? 1 : 0);
+  utu.set_host_report?.(hostCalls ? 1 : 0);
   // utu run's: readers of an array main's result (`run:len:k`, `run:at:k`).
   utu.set_run?.(run ? 1 : 0);
   let files, size;
@@ -112,6 +113,7 @@ export async function compile(utu, entry, host) {
     tests: target === 'test' ? readTests(utu) : [], benches: target === 'bench' ? readBenches(utu) : [],
     map: sourceMap && utu.map_count ? readSourceMap(utu, files) : null,
     css: externalCss && utu.css_count ? Array.from({ length: utu.css_count() }, (_, k) => utu.css_text(k)) : [],
+    ...(hostCalls && utu.host_call_count ? { hostCalls: readHostCalls(utu, files) } : {}),
     ...(profile ? { frames: readFrames(utu, files) } : {}),
     ...(run && utu.run_leaf?.() ? { array: { levels: utu.run_levels(), leaf: utu.run_leaf() } } : {}),
   };
@@ -748,6 +750,21 @@ export function builtModule(utu, size) {
   const n = utu.host_json_size();
   const spec = n ? JSON.parse(textAt(utu.host_json, 0, n)) : {};
   return { wasm, spec };
+}
+
+/**
+ * The host calls the last build checked (with `hostCalls`): where each is, by
+ * file and line, and its JS glue, once per place and glue, in source order.
+ */
+export function readHostCalls(utu, files) {
+  const out = new Map();
+  for (let k = 0; k < utu.host_call_count(); k++) {
+    const file = files[utu.host_call_file(k)];
+    if (!file) continue;
+    const call = { file: file.key, ...place(file, utu.host_call_start(k), utu.host_call_end(k)), glue: utu.host_call_glue(k), inLoop: !!utu.host_call_in_loop?.(k) };
+    out.set(`${call.file}\0${call.start}\0${call.glue}`, call);
+  }
+  return [...out.values()].sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : a.start - b.start);
 }
 
 /**

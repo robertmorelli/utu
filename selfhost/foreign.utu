@@ -43,6 +43,8 @@ vec fty_env: I32
 vec fty_view: I32
 
 fn reset_foreign() Void {
+    host_site.clear()
+    host_glue.clear()
     fty_doc.clear()
     fty_at.clear()
     fty_env.clear()
@@ -640,6 +642,39 @@ fn gen_text_utf8(text: Str) Void {
 
 /// The operation's call, its arguments pushed since `m`.
 fn foreign_call_op(params: I32, result: I32, body: Str, m: I32) I32 {
+    note_host_call(body)
+    return foreign_call_emit(params, result, body, m)
+}
+
+/// `set_host_report(1)`: each host call checked, by its syntax node (@cur_src)
+/// and its JS glue, what it does at the boundary (`(self,p0) => self.getContext(p0)`,
+/// `p0 ? 1 : 0`, a callback kept). The report is a build's; nothing is emitted for it.
+let host_report: I32 = 0
+vec host_site: I32
+vec host_glue: I32
+
+/// Whether `node` runs once per iteration of a loop in its function: in a
+/// `for`'s body (not its source, evaluated once), a `while`, a loop `match`,
+/// or a pipeline. A closure's body is its own function.
+fn in_loop_body(node: I32) Bool {
+    let c = node
+    let p = parent_of(c)
+    while (p >= 0 and not is_kind(p, Node.Fn_decl) and not is_kind(p, Node.Closure_expr)) {
+        if is_kind(p, Node.For_expr) and c == last_child(p) { return true }
+        if is_kind(p, Node.While_expr) or is_kind(p, Node.Loop_match_expr) or is_kind(p, Node.Iterator_expr) { return true }
+        c = p
+        p = parent_of(c)
+    }
+    return false
+}
+
+fn note_host_call(body: Str) Void {
+    if host_report == 0 or cur_src < 0 { return }
+    host_site.push(cur_src)
+    host_glue.push(intern_text(body))
+}
+
+fn foreign_call_emit(params: I32, result: I32, body: Str, m: I32) I32 {
     let f = foreign_op(params, result, body)
     w_node(Op.Call, repr(result), f, 0, m)
     return result
@@ -660,15 +695,16 @@ let safe_checks: I32 = 0
 /// `(self,k) => self[k]`, with the name a string constant, which JS string
 /// builtins make free. Other builds keep one import per name.
 fn foreign_member_op(params: I32, result: I32, body: Str, m: I32, key: I32, root: Bool) I32 {
-    if optimize_level != 1 { return foreign_call_op(params, result, body, m) }
+    note_host_call(body)
+    if optimize_level != 1 { return foreign_call_emit(params, result, body, m) }
     let named = `${(if root { "globalThis[" } else { "self[" })}${js_key(key)}]`
     let at = text_index(body, named, 0)
-    if at < 0 or text_index(body, named, at + 1) >= 0 { return foreign_call_op(params, result, body, m) }
+    if at < 0 or text_index(body, named, at + 1) >= 0 { return foreign_call_emit(params, result, body, m) }
     let shared = body.slice(0, at) + (if root { "globalThis[k]" } else { "self[k]" }) + body.slice(at + named.len(), body.len())
     if root {
         shared = if text_at(shared, 0, "()") { `(k)${shared.slice(2, shared.len())}` } else { `(k,${shared.slice(1, shared.len())}` }
     } else {
-        if not text_at(shared, 0, "(self") { return foreign_call_op(params, result, body, m) }
+        if not text_at(shared, 0, "(self") { return foreign_call_emit(params, result, body, m) }
         shared = `(self,k${shared.slice(5, shared.len())}`
     }
     // The name, as a string constant, after the receiver (first, at a root).
@@ -683,7 +719,7 @@ fn foreign_member_op(params: I32, result: I32, body: Str, m: I32, key: I32, root
     let g = string_global(key)
     w_leaf(Op.GlobalGet, vt_extern, g, 0)
     w_insert(m + at_arg, w_pop())
-    return foreign_call_op(with_key, result, shared, m)
+    return foreign_call_emit(with_key, result, shared, m)
 }
 
 /// A JS string literal of a word: `"value"`.

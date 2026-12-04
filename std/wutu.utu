@@ -813,8 +813,10 @@ mod wutu {
   }, true);
 
   // (Where there is a window: a DOM without one, in tests, has no routes.)
-  globalThis.addEventListener?.('hashchange', refresh);
-  globalThis.addEventListener?.('popstate', refresh);
+  // Back or Forward across a hash fires popstate, then hashchange: one render, at the hashchange.
+  let lastHash = globalThis.location?.hash;
+  globalThis.addEventListener?.('hashchange', () => { lastHash = globalThis.location.hash; refresh(); });
+  globalThis.addEventListener?.('popstate', () => { if (globalThis.location.hash === lastHash) refresh(); });
 
   const api = {
     enter, append, attr, url, listen, leave, mount, refresh, invalidate, selectValue, here,
@@ -832,6 +834,12 @@ mod wutu {
       }
     },
     quietly,
+    /** `wutu.redraw()`: every view, once, after what runs now (nothing from a render). */
+    redraw() {
+      if (active) return;
+      autoSave();
+      api.notify();
+    },
     /**
      * JavaScript called a utu closure (a promise's `.then`, a subscription's
      * callback, a listener utu added): it may have changed state, so every
@@ -900,7 +908,8 @@ mod wutu {
     fn page(root: Externref) Void {
         // The page's <html>: in place of the document's, with the styles Wutu
         // has put in the old head (a prerendered page adopts its own: no swap).
-        let attach: fun(Externref) Void = @es/\ root=>{if(root===document.documentElement)return;const head=root.querySelector(':scope>head')??root.insertBefore(document.createElement('head'),root.firstChild);for(const s of document.head.querySelectorAll('style,[data-wutu-style]'))head.append(s);document.replaceChild(root,document.documentElement)} \/;
+        // (A head with no style at all: WebKit lays out no new <html> then, so one, empty.)
+        let attach: fun(Externref) Void = @es/\ root=>{if(root===document.documentElement)return;const head=root.querySelector(':scope>head')??root.insertBefore(document.createElement('head'),root.firstChild);for(const s of document.head.querySelectorAll('style,[data-wutu-style]'))head.append(s);if(!head.querySelector('style,link'))head.append(document.createElement('style'));document.replaceChild(root,document.documentElement)} \/;
         attach(root);
     }
     fn storage_init() Void {
@@ -1137,6 +1146,13 @@ mod wutu {
     }
     fn refresh() Void {
         let update: fun() Void = @es/\ () => globalThis.__utuWutu?.refresh() \/;
+        update();
+    }
+    /// Every view redraws once, after what runs now (a handler, a callback):
+    /// calls made meanwhile, and the handler's own redraw, are that one.
+    /// From a render it does nothing. (refresh() redraws at once.)
+    fn redraw() Void {
+        let update: fun() Void = @es/\ () => globalThis.__utuWutu?.redraw() \/;
         update();
     }
 }

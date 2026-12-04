@@ -742,6 +742,98 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu: a handler that only calls preventDefault or stopPropagation is quiet', async ({ ROOT }) => {
+    await withDom(async (document) => {
+      try {
+        const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_quiet_event.utu', source: `${BROWSER}
+          let renders: fun() Void = @es/\\ () => { globalThis.__wutuRenders = (globalThis.__wutuRenders ?? 0) + 1; } \\/
+          struct State:
+              | n: I32
+          lib { fn run() Browser.HTMLElement {
+            let state = State { n: 0 }
+            return @wutu/\\
+            @reactive
+            main {
+              p.quiet {
+                on click |e| {
+                  e.preventDefault()
+                  e.stopPropagation()
+                }
+              }
+              p.loud {
+                on click |e| {
+                  e.preventDefault()
+                  state.n += 1
+                }
+              }
+              i { | { wutu.after_render(cl() { renders() }); state.n.str() } }
+            }
+            \\/
+          } }
+        `});
+        const root = instance.exports.run();
+        document.body.append(root);
+        await settle();
+        const before = globalThis.__wutuRenders;
+        const down = () => new globalThis.Event('click', { cancelable: true });
+        const event = down();
+        root.querySelector('.quiet').dispatchEvent(event);
+        await settle();
+        assert(event.defaultPrevented, 'the quiet handler still runs');
+        assertEq(globalThis.__wutuRenders, before);
+        root.querySelector('.loud').dispatchEvent(down());
+        await settle();
+        assertEq(root.querySelector('i').textContent, '1');
+      } finally { delete globalThis.__wutuRenders; }
+    });
+  });
+
+  test('wutu: redraw() is one render after what runs now, with the handler\'s own', async ({ ROOT }) => {
+    await withDom(async (document) => {
+      try {
+        const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_redraw.utu', source: `${BROWSER}
+          let renders: fun() Void = @es/\\ () => { globalThis.__wutuRenders = (globalThis.__wutuRenders ?? 0) + 1; } \\/
+          struct State:
+              | n: I32
+          lib {
+            fn run() Browser.HTMLElement {
+              let state = State { n: 0 }
+              return @wutu/\\
+              @reactive
+              main {
+                button {
+                  on click {
+                    state.n += 1
+                    wutu.redraw()
+                    wutu.redraw()
+                    wutu.redraw()
+                  }
+                }
+                i { | { renders(); state.n.str() } }
+              }
+              \\/
+            }
+            fn again() Void { wutu.redraw() }
+          }
+        `});
+        const root = instance.exports.run();
+        document.body.append(root);
+        await settle();
+        const before = globalThis.__wutuRenders;
+        root.querySelector('button').dispatchEvent(new globalThis.Event('click'));
+        await settle();
+        assertEq(root.querySelector('i').textContent, '1');
+        assertEq(globalThis.__wutuRenders, before + 1);
+        // (An export called from JavaScript asks too: one render, later.)
+        instance.exports.again();
+        instance.exports.again();
+        assertEq(globalThis.__wutuRenders, before + 1);
+        await settle();
+        assertEq(globalThis.__wutuRenders, before + 2);
+      } finally { delete globalThis.__wutuRenders; }
+    });
+  });
+
   test('wutu: a handler that awaits redraws when its promise settles', async ({ ROOT }) => {
     await withDom(async (document) => {
       globalThis.__wutuGate = [];

@@ -29,6 +29,10 @@ Then run, check, format, or build a program with the CLI:
 ./cli/utu.mjs build examples/wutu-five/folio/main.utu --out dist/folio
 ```
 
+The CLI refuses a `dist/utu.wasm` built from other sources than `selfhost/`'s
+(run `bun run build`). While the compiler is being edited, `UTU_ANY_BUILD=1`
+runs the build there is.
+
 Run the test suite:
 
 ```sh

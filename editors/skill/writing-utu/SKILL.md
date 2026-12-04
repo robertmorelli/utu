@@ -396,6 +396,8 @@ bun cli/utu.mjs test FILE           # run test blocks (node cli/utu.mjs test FIL
 bun cli/utu.mjs bench FILE          # time bench blocks: bench "name" { setup; measure { timed } }
 bun cli/utu.mjs build FILE -o dir   # NAME.wasm + NAME.mjs, or a prerendered site
 bun cli/utu.mjs format FILES [--check]
+bun cli/utu.mjs display:host FILE Browser.HTMLCanvasElement   # what a host type binds, in utu's types
+bun cli/utu.mjs display:host-calls FILE   # each host call: where, its JS glue, `in a loop`
 ```
 
 - `format` puts one statement on a line: `{ a; b }` becomes a block of two lines, and `fn f() T { return e }` becomes `fn f() T => e`. Run it rather than matching its layout by hand.
@@ -403,7 +405,7 @@ bun cli/utu.mjs format FILES [--check]
 - `-O small` (default), `-O fast`, `-O debug`, `-O smallUnsafe`, `-O fastUnsafe`.
 - `build --blame` writes NAME.blame.json/html: each wasm byte on its source.
 - `wat FILE` prints the generated wasm text; `grep '$v.push($x)' paths` searches by syntax and type.
-- In this repo, compiler builds are `bun run build`, tests `bun run test`.
+- In this repo, compiler builds are `bun run build`, tests `bun run test`. `UTU_ANY_BUILD=1` runs a `dist/` build older than `selfhost/`.
 
 ## Common mistakes
 

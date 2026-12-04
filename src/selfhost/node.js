@@ -30,14 +30,15 @@ export const CORE_WASM = path.join(ROOT, 'dist', 'utu-core.wasm');
  * The compiler's exports, from dist/utu.wasm (or the given bytes and spec).
  * In this repository, one built from other sources than selfhost/'s is
  * refused: it is not the compiler they are. `module`: dist/utu.wasm's,
- * compiling already (or null), as cli/utu.mjs starts it.
+ * compiling already (or null), as cli/utu.mjs starts it. UTU_ANY_BUILD=1
+ * runs the one there is (an app's work while the compiler is being edited).
  */
 export async function loadNodeCompiler({ wasm, spec, module = null, file = COMPILER_WASM } = {}) {
   if (!wasm) {
     const base = file.replace(/\.wasm$/, '');
     if (!fs.existsSync(file)) throw new Error(`${file} is missing: run \`bun run build\``);
-    if (!builtFromCurrentSources(`${base}.sources`, file !== CORE_WASM)) {
-      throw new Error(`${file} was built from other sources than selfhost/: run \`bun run build\``);
+    if (process.env.UTU_ANY_BUILD !== '1' && !builtFromCurrentSources(`${base}.sources`, file !== CORE_WASM)) {
+      throw new Error(`${file} was built from other sources than selfhost/: run \`bun run build\` (or set UTU_ANY_BUILD=1 to run this build anyway)`);
     }
     wasm = await module ?? fs.readFileSync(file);
     spec = JSON.parse(fs.readFileSync(`${base}.host.json`, 'utf8'));

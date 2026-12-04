@@ -821,8 +821,10 @@ export function createWutuRuntime() {
   }, true);
 
   // (Where there is a window: a DOM without one, in tests, has no routes.)
-  globalThis.addEventListener?.('hashchange', refresh);
-  globalThis.addEventListener?.('popstate', refresh);
+  // Back or Forward across a hash fires popstate, then hashchange: one render, at the hashchange.
+  let lastHash = globalThis.location?.hash;
+  globalThis.addEventListener?.('hashchange', () => { lastHash = globalThis.location.hash; refresh(); });
+  globalThis.addEventListener?.('popstate', () => { if (globalThis.location.hash === lastHash) refresh(); });
 
   const api = {
     enter, append, attr, url, listen, leave, mount, refresh, invalidate, selectValue, here,
@@ -840,6 +842,12 @@ export function createWutuRuntime() {
       }
     },
     quietly,
+    /** `wutu.redraw()`: every view, once, after what runs now (nothing from a render). */
+    redraw() {
+      if (active) return;
+      autoSave();
+      api.notify();
+    },
     /**
      * JavaScript called a utu closure (a promise's `.then`, a subscription's
      * callback, a listener utu added): it may have changed state, so every

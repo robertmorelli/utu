@@ -1,0 +1,8 @@
+// What: a local named as an imported module, then a module function called through it.
+// Expect: No method Str.log, with a note that the local console hides module console
+using console from std:console
+
+main {
+    let console = "x"
+    console.log("hi")
+}

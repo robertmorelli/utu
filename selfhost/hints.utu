@@ -322,6 +322,22 @@ fn report_unknown(kind: Diag, node: I32, word: I32, seek: Seek) Void {
     suggest(node, near_in_scope(word, seek), near_decl)
 }
 
+/// `profile.left()` where a local `profile` hides module `profile`: the
+/// method was meant for the module.
+fn shadow_note(recv: I32) Void {
+    if not is_kind(recv, Node.Identifier) { return }
+    let local = node_decl[recv]
+    if local < 0 or not (decl_is(local, Decl.Local) or decl_is(local, Decl.Param)) { return }
+    let word = word_of(recv)
+    for (0 ..< decl_name.len()) |d| {
+        if decl_name[d] == word and (decl_is(d, Decl.Module) or decl_is(d, Decl.Foreign)) {
+            let name = word_text(word)
+            diag_note(`the local ${name} hides module ${name}: rename the local to reach the module`)
+            return
+        }
+    }
+}
+
 /// `.fillRect` on a `?T` (`getContext("2d")`, `querySelector(…)`): how to reach the T.
 fn promote_hint(word: I32, call: Bool) Void {
     diag_note(`check it first: promote value { |v| => v.${word_text(word)}${if call { "(…)" } else { "" }}, ~> … }`)

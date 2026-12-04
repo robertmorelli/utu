@@ -1,0 +1,25 @@
+// Back and Forward across # routes: scripts/test-wutu-history.mjs counts the renders.
+let count: fun() Void = @es/\ () => { globalThis.renders = (globalThis.renders ?? 0) + 1 } \/
+
+html {
+    head {
+        title {
+            "History"
+        }
+    }
+    body {
+        main {
+            p.route {
+                | { count(); wutu.route() }
+            }
+            a.one {
+                href = "#/one"
+                "One"
+            }
+            a.two {
+                href = "#/two"
+                "Two"
+            }
+        }
+    }
+}
