@@ -773,6 +773,21 @@
     "fields": {}
   },
   {
+    "type": "scoped",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "css_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "style_use",
     "named": true,
     "fields": {},
@@ -841,6 +856,10 @@
         },
         {
           "type": "reactive",
+          "named": true
+        },
+        {
+          "type": "scoped",
           "named": true
         },
         {
@@ -1125,6 +1144,10 @@
   },
   {
     "type": "@reactive",
+    "named": false
+  },
+  {
+    "type": "@scoped",
     "named": false
   },
   {

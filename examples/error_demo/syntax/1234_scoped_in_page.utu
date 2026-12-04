@@ -1,0 +1,14 @@
+// What: @scoped in a page's html: a page's CSS is document-wide.
+// Expect: a page's CSS is @document: @scoped is a component's
+html {
+    @scoped {
+        p {
+            color: red
+        }
+    }
+    body {
+        p {
+            "x"
+        }
+    }
+}

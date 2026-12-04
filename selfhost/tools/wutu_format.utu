@@ -636,10 +636,11 @@ fn format_template(source: Str, root: I32, page: Bool) Str {
     return "\n" + joined(fb_lines, fb_count, "\n") + "\n"
 }
 
-/// The template's `@style` uses and `@document` blocks, at `depth`.
+/// The template's `@style` uses, `@document` and `@scoped` blocks, at `depth`.
 fn fb_head_css(depth: I32) Void {
     for (0 ..< tw_style_value.len()) |k| { fb_add(depth, "@style " + compact(word_text(tw_style_value[k]))) }
     for (0 ..< tw_global.len()) |k| { fb_block("@document {" + word_text(tw_global[k]) + "}", depth, false) }
+    for (0 ..< tw_scoped.len()) |k| { fb_block("@scoped {" + word_text(tw_scoped[k]) + "}", depth, false) }
 }
 
 /// Lay out raw CSS or Utu code one statement per line, indenting by brace

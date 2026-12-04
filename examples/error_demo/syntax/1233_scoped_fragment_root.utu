@@ -1,0 +1,21 @@
+// What: @scoped in a component with two root elements: no one element carries its class.
+// Expect: @scoped needs one root element: wrap the template in one, or use @document
+wn pair() {
+    @scoped {
+        p {
+            color: red
+        }
+    }
+    p {
+        "a"
+    }
+    p {
+        "b"
+    }
+}
+
+html {
+    body {
+        | pair()
+    }
+}

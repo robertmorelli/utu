@@ -1,4 +1,4 @@
-; `@document { … }` is CSS.
+; `@document { … }` and `@scoped { … }` are CSS.
 ((css_text) @injection.content
   (#set! injection.language "css"))
 

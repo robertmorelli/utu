@@ -5070,7 +5070,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/1140_wutu_directive_repeated.utu
- ERROR  @reactive is repeated or out of order: a template begins with @reactive @island @style @document, in that order, @reactive and @island at most once
+ ERROR  @reactive is repeated or out of order: a template begins with @reactive @island @style @document @scoped, in that order, @reactive and @island at most once
         dsl-error · examples/error_demo/platform/1140_wutu_directive_repeated.utu:8:5
 
  6 │     let app = @wutu/\
@@ -8497,6 +8497,45 @@ FAIL after tests: boom
    │     ╰─ unexpected
  5 │         fn id(x: T) T => x
  6 │     }
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1233_scoped_fragment_root.utu
+ ERROR  @scoped needs one root element: wrap the template in one, or use @document
+        dsl-error · examples/error_demo/syntax/1233_scoped_fragment_root.utu:4:5
+
+ 2 │ // Expect: @scoped needs one root element: wrap the template in one, or use @document
+ 3 │ wn pair() {
+ 4 │     @scoped {
+   │     ━
+   │     ╰─ here
+ 5 │         p {
+ 6 │             color: red
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1234_scoped_in_page.utu
+ ERROR  a page's CSS is @document: @scoped is a component's
+        dsl-error · examples/error_demo/syntax/1234_scoped_in_page.utu:4:5
+
+ 2 │ // Expect: a page's CSS is @document: @scoped is a component's
+ 3 │ html {
+ 4 │     @scoped {
+   │     ━
+   │     ╰─ here
+ 5 │         p {
+ 6 │             color: red
+--- exit 1
+
+=== utu check examples/error_demo/syntax/1235_scoped_at_top_level.utu
+ ERROR  @scoped goes first in a wn, before its root element: wn card() { @scoped { … } article { … } }
+        parse-error · examples/error_demo/syntax/1235_scoped_at_top_level.utu:3:1
+
+ 1 │ // What: @scoped CSS written at the file's top level.
+ 2 │ // Expect: @scoped goes first in a wn, before its root element: wn card() { @scoped { … } article { … } }
+ 3 │ @scoped {
+   │ ━
+   │ ╰─ unexpected
+ 4 │     p {
+ 5 │         color: red
 --- exit 1
 
 === utu check examples/error_demo/syntax/12_js_arrow_return_type.utu

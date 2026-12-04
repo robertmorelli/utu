@@ -20,6 +20,9 @@ vec wu_alias_name: I32
 /// The site's stylesheets: keys and CSS (words), in order.
 vec wu_style_key: I32
 vec wu_style_css: I32
+/// The root that carries the template's `@scoped` CSS (-1: none), and that CSS's class.
+let wu_scoped_root: I32 = -1
+let wu_scoped_class: Str = ""
 /// 1: the program's CSS is the build's (set_external_css), not installed by its code.
 let wu_external_css: I32 = 0
 /// That CSS (words), each sheet once, in order.
@@ -124,6 +127,7 @@ fn expand_wutu(site: I32) Void {
     let template = dsl_body(site)
     let root = parse_template(template)
     wutu_prepare(root)
+    wutu_scoped(root)
     // `@document` CSS, each block once, goes in its own layer (below).
     let document = ""
     for (0 ..< tw_global.len()) |k| {
@@ -291,6 +295,25 @@ fn without_hash_lines(css: Str) Str {
         }
     }
     return out
+}
+
+/// `@scoped` CSS: a `@scope` from the root's class to the next scoped root
+/// inside it, in the `wutu.scoped` layer, after `wutu.document`'s (a style
+/// written on an element, unlayered, still wins). Each block once.
+fn wutu_scoped(root: I32) Void {
+    wu_scoped_root = -1
+    wu_scoped_class = ""
+    if tw_scoped.len() == 0 { return }
+    let css = ""
+    for (0 ..< tw_scoped.len()) |k| {
+        let seen = false
+        for (0 ..< k) |j| { if tw_scoped[j] == tw_scoped[k] { seen = true } }
+        if not seen { css = css + word_text(tw_scoped[k]) }
+    }
+    let key = `s${wutu_hash(css)}`
+    wu_scoped_root = root
+    wu_scoped_class = `${key} wutu-scope`
+    wutu_style(key, `@layer wutu.document,wutu.scoped;@layer wutu.scoped{@scope (.${key}) to (.wutu-scope){${without_hash_lines(css)}}}`)
 }
 
 /// Add stylesheet `key` to the site's; a repeated key replaces the CSS.
@@ -788,6 +811,7 @@ fn wutu_classes(n: I32) Str {
         wutu_style(key, `.${key}{${css}}`)
         classes = classes + (if classes.len() > 0 { " " } else { "" }) + key
     }
+    if n == wu_scoped_root { classes = classes + (if classes.len() > 0 { " " } else { "" }) + wu_scoped_class }
     return classes
 }
 

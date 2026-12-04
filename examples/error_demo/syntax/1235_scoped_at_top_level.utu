@@ -1,0 +1,15 @@
+// What: @scoped CSS written at the file's top level.
+// Expect: @scoped goes first in a wn, before its root element: wn card() { @scoped { … } article { … } }
+@scoped {
+    p {
+        color: red
+    }
+}
+
+html {
+    body {
+        p {
+            "x"
+        }
+    }
+}

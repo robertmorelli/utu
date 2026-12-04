@@ -1375,5 +1375,8 @@
  "examples/wutu-round-two/theme.utu speed": "93a44bbb96c751218e4c00d479e4c14358122a389acca16205b1e4d0dc5f9476",
  "examples/wutu-round-two/venue/main.utu none": "527828466f1d218d5a17b0e7c82326841fd94aa957263a09c2179d40fcb3ec05",
  "examples/wutu-round-two/venue/main.utu size": "86a22e5ddff5065408c242504d876c943c725d7c3c41edae2ef9606001f18d56",
- "examples/wutu-round-two/venue/main.utu speed": "914fd9f164387c2cb65a5b30e4c5f33fc2d4ec4cbef951be091769d463ae92e0"
+ "examples/wutu-round-two/venue/main.utu speed": "914fd9f164387c2cb65a5b30e4c5f33fc2d4ec4cbef951be091769d463ae92e0",
+ "examples/wutu-scoped/main.utu none": "d62d2d942eb2d025c0bb7df0250bb421bda82ed5b6a9806f01b2890438e03d52",
+ "examples/wutu-scoped/main.utu size": "71979da1c7d9a5055b5f1cefe7374bf9d1ca375963ed6d6a55f33380e228230a",
+ "examples/wutu-scoped/main.utu speed": "3212b78c54d42818a86d916e229d9ed8cab34306f7707ff0ac870b77e85987c8"
 }

@@ -1,0 +1,65 @@
+// @scoped CSS: scripts/test-wutu-scoped.mjs checks it in Chromium and WebKit.
+wn plain() {
+    button.plain {
+        "plain"
+    }
+}
+
+wn inner() {
+    @scoped {
+        :scope {
+            border-top-width: 5px
+            border-top-style: solid
+        }
+    }
+    section.inner {
+        button.in {
+            "in"
+        }
+    }
+}
+
+wn outer() {
+    @scoped {
+        :scope {
+            border-top-width: 3px
+            border-top-style: solid
+        }
+        button {
+            color: rgb(2, 2, 2)
+        }
+    }
+    article.outer {
+        button.own {
+            "own"
+        }
+        button.local {
+            color: rgb(4, 4, 4)
+            "local"
+        }
+        | plain()
+        | inner()
+    }
+}
+
+html {
+    @document {
+        body main button {
+            color: rgb(1, 1, 1)
+        }
+    }
+    head {
+        title {
+            "Scoped"
+        }
+    }
+    body {
+        main {
+            | outer()
+            | outer()
+            button.page {
+                "page"
+            }
+        }
+    }
+}

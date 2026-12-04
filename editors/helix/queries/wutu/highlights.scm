@@ -5,7 +5,7 @@
 (template_string) @string
 
 ; Directives
-["@reactive" "@island" "@style" "@document" "@unmanaged"] @keyword.directive
+["@reactive" "@island" "@style" "@document" "@scoped" "@unmanaged"] @keyword.directive
 
 ; Elements
 (tag (name) @tag)

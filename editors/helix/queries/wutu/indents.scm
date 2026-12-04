@@ -7,6 +7,7 @@
   (bracket_group)
   (css_rule)
   (document)
+  (scoped)
 ] @indent
 
 [ "}" ")" "]" ] @outdent

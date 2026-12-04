@@ -98,7 +98,7 @@ a loop. An element has one id. An event name one edit (or swap) from a common
 DOM event (`on clik`, `on chnage`) is an error; another name is a custom
 event: two edits from one (`on unmount`), or one that adds to a DOM event's
 name (`on changed`, `on resized`). `@reactive`,
-`@island`, `@style` and `@document` come before the root element; inside an
+`@island`, `@style`, `@document` and `@scoped` come before the root element; inside an
 element, `@unmanaged;` and CSS at-rules (`@media`, `@container`, …) are the
 only `@` forms, and any other is an error. Interpolated strings become text, never HTML.
 Written strings take Utu's escapes: `"say \"hi\"";`, `"\u2192";`, `"\\";`.
@@ -398,6 +398,37 @@ fn editor() Browser.HTMLElement {
     \/
 }
 ```
+
+**`@scoped` stays inside its component.** A component's own CSS goes in
+`@scoped { … }`, after any `@document`: it styles the template's root
+(`:scope`) and what is inside it, and stops at a nested component that has
+its own `@scoped` (one without passes through). Its rules sit in the
+`wutu.scoped` layer, after `wutu.document`: a component's rule beats the
+page's however specific the page's selector, and a declaration written on an
+element still beats both. The template needs one root element, and a page's
+`html` takes `@document`, not `@scoped`. Every use of the component shares one
+rule (`@scope (.sHASH) to (.wutu-scope) { … }`, its root carrying both classes):
+
+```utu
+wn card(e: Entry) {
+    @scoped {
+        :scope {
+            display: grid
+        }
+        .title {
+            font-weight: 600
+        }
+    }
+    article {
+        span.title {
+            | e.title
+        }
+    }
+}
+```
+
+What a parent passes into a scoped child's holes is inside the child's scope,
+not the parent's.
 
 Strings in a payload are text, so a `/\` or `\/` inside one does not open or
 close a DSL: `"Envelope: /\\ … \\/";` (a written backslash is `\\`, as in

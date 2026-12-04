@@ -72,6 +72,8 @@ vec tw_style_from: I32
 vec tw_style_to: I32
 /// `@document { … }` blocks (words)
 vec tw_global: I32
+/// `@scoped { … }` blocks (words): CSS for the template's root and what is inside it, to a nested scope.
+vec tw_scoped: I32
 /// Its `let name: T = value` statements: each name and type, its value's
 /// source (words), and the value's range.
 vec tw_let_head: I32
@@ -97,6 +99,7 @@ fn reset_template() Void {
     tw_style_from.clear()
     tw_style_to.clear()
     tw_global.clear()
+    tw_scoped.clear()
     tw_let_head.clear()
     tw_let_value.clear()
     tw_let_from.clear()
@@ -898,6 +901,14 @@ fn parse_template(text: Str) I32 {
         tw_global.push(intern_text(wp_css_block(text)))
         wp_trivia(text)
     }
+    let scoped_at = wp_at
+    while (wp_at_text(text, "@scoped")) {
+        wp_at += 7
+        wp_trivia(text)
+        if wp_char(text) != 123 { wutu_fail("expected scoped CSS block", wp_at) }
+        tw_scoped.push(intern_text(wp_css_block(text)))
+        wp_trivia(text)
+    }
     if wp_char(text) == 64 { at_directive(text, wp_at, false) }
     let fragment = new_tnode(TemplateKind.Fragment, wp_at)
     while (not wp_done(text)) {
@@ -914,8 +925,10 @@ fn parse_template(text: Str) I32 {
     if first >= 0 and template_nodes[first].next < 0 and template_nodes[first].kind == TemplateKind.Element {
         template_nodes[first].parent = -1
         if word_text(template_nodes[first].text) == "html" { tw_reactive = 1 }
+        if tw_scoped.len() > 0 and word_text(template_nodes[first].text) == "html" { wutu_fail("a page's CSS is @document: @scoped is a component's", scoped_at) }
         return first
     }
+    if tw_scoped.len() > 0 { wutu_fail("@scoped needs one root element: wrap the template in one, or use @document", scoped_at) }
     return fragment
 }
 
@@ -1215,6 +1228,7 @@ fn parse_telement(text: Str) I32 {
             tw_global.push(intern_text(wp_css_block(text)))
             continue
         }
+        if tag == "html" and wp_at_text(text, "@scoped") { wutu_fail("a page's CSS is @document: @scoped is a component's", wp_at) }
         if tag == "html" and wp_at_text(text, "@style") {
             wp_style(text)
             continue
@@ -1396,7 +1410,7 @@ fn at_directive(text: Str, p: I32, inside: Bool) Void {
     while (q < text.len() and is_name_code(text.get(q))) { q += 1 }
     let name = text.slice(p + 1, q)
     if name.len() == 0 { return }
-    let head = "@reactive @island @style @document"
+    let head = "@reactive @island @style @document @scoped"
     if inside and in_words("media supports container layer keyframes font-face starting-style scope page property counter-style font-feature-values font-palette-values position-try view-transition", name) { return }
     if inside and text_at(name, 0, "-") { return }
     if inside and name == "unmanaged" { wutu_fail("expected a line break or ; after @unmanaged", q) }

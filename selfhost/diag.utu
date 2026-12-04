@@ -948,6 +948,8 @@ fn parse_error_message(i: I32) Str {
         else if tok_kind[a] == Tok.End.i32() { "Unexpected end of file" }
         // `@document { … }` at the top level: it is a page's, inside html or a wn.
         else if x == "'@'" and tok_text(a + 1) == "document" { "@document goes inside html { @document { … } head { … } body { … } }, or in a wn sheet() rendered in head" }
+        // `@scoped { … }` at the top level: it is a component's, first in its wn.
+        else if x == "'@'" and tok_text(a + 1) == "scoped" { "@scoped goes first in a wn, before its root element: wn card() { @scoped { … } article { … } }" }
         // A mem is one program's memory: not a module's (made per instance) or a function's.
         // (A mod is too: modules do not nest.)
         else if x == "'mem'" or x == "'vec'" or x == "'mod'" {

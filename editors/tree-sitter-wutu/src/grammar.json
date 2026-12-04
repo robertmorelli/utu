@@ -122,6 +122,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "scoped"
+        },
+        {
+          "type": "SYMBOL",
           "name": "unmanaged"
         }
       ]
@@ -192,6 +196,35 @@
         {
           "type": "STRING",
           "value": "@document"
+        },
+        {
+          "type": "STRING",
+          "value": "{"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "css_text"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "STRING",
+          "value": "}"
+        }
+      ]
+    },
+    "scoped": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "@scoped"
         },
         {
           "type": "STRING",

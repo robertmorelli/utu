@@ -388,7 +388,7 @@
               "match": "^\\s*#\\s.*$"
             },
             {
-              "match": "@(?:reactive|document)\\b",
+              "match": "@(?:reactive|document|scoped)\\b",
               "name": "keyword.control.wutu"
             },
             {

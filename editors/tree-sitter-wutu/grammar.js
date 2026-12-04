@@ -29,12 +29,14 @@ module.exports = grammar({
     string: _ => token(seq('"', repeat(choice(/[^"\\\n]+/, /\\./)), '"')),
 
     // Directives
-    _directive: $ => choice($.reactive, $.island, $.style_use, $.document, $.unmanaged),
+    _directive: $ => choice($.reactive, $.island, $.style_use, $.document, $.scoped, $.unmanaged),
     _end: $ => choice(';', $._statement_end),
     reactive: $ => seq('@reactive', $._end),
     island: $ => seq('@island', $.string, $._end),
     style_use: $ => seq('@style', $.expression, $._end),
     document: $ => seq('@document', '{', optional($.css_text), '}'),
+    // `@scoped { … }`: a component's CSS, scoped to its root.
+    scoped: $ => seq('@scoped', '{', optional($.css_text), '}'),
     // (Ahead of a CSS at-rule's selector, which `@unmanaged }` would also match.)
     unmanaged: $ => seq(alias(token(prec(1, '@unmanaged')), '@unmanaged'), $._end),
 
