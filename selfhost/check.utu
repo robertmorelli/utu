@@ -1250,6 +1250,10 @@ fn memoizable_call(call: I32, cx: Cx) Bool {
     let a = if args >= 0 { first_child(args) } else { -1 }
     while (a >= 0) {
         if not memo_safe_node(a) { return false }
+        // (A bare null, for a nullable: not a key's scalar or Str, and no type alone.)
+        let bare = a
+        while (is_kind(bare, Node.Splice) or is_kind(bare, Node.Paren_expr)) { bare = first_child(bare) }
+        if is_null_literal(bare) { return false }
         // Its type, by checking it once and dropping the code.
         let m = w_mark()
         let t = check_expr(a, -1, cx)

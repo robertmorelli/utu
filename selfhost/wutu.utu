@@ -510,6 +510,10 @@ fn wutu_helper(kind: Str) Str {
     } else if kind == "put_text" {
         params = "Str"
         js = "(v)=>globalThis.__utuWutu.put(v)"
+    } else if kind == "put_attribute" {
+        // (An attribute's value: null, absent.)
+        params = "?Str"
+        js = "(v)=>globalThis.__utuWutu.put(v)"
     } else if kind == "url" {
         params = "Browser.Element, Str, Str"
         js = "(n,k,v)=>globalThis.__utuWutu.url(n,k,v)"
@@ -955,8 +959,8 @@ fn wd_element(n: I32, outer_svg: Bool, o: WOps) Str {
                 code = `${code}${wutu_helper("flag")}((${value}));\n`
             } else {
                 wd_op(o, if name == "class" and classes.len() > 0 { `["m",${json_quoted(`${classes} `)}]` } else { `["a",${json_quoted(name)}]` })
-                // (An attribute's value is text.)
-                code = `${code}${wutu_helper("put_text")}((${value}));\n`
+                // (An attribute's value is text, or null for none.)
+                code = `${code}${wutu_helper(if name == "class" { "put_text" } else { "put_attribute" })}((${value}));\n`
             }
         }
     }

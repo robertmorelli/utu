@@ -834,6 +834,53 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu: a ?Str attribute is absent while null; a component takes a bare null', async ({ ROOT }) => {
+    await withDom(async (document) => {
+      const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_null_attribute.utu', source: `${BROWSER}
+        struct State:
+            | mode: ?Str
+        wn sec(mode: ?Str) {
+          section {
+            data-mode = mode
+          }
+        }
+        lib {
+          fn run() Browser.HTMLElement {
+            let state = State { mode: "repair" }
+            return @wutu/\\
+            @reactive
+            main {
+              p {
+                data-mode = state.mode
+              }
+              | sec(null)
+              | sec("ranking")
+              button {
+                on click {
+                  state.mode = if state.mode == null { "repair" } else { null }
+                }
+              }
+            }
+            \\/
+          }
+        }
+      `});
+      const root = instance.exports.run();
+      document.body.append(root);
+      await settle();
+      const sections = root.querySelectorAll('section');
+      assertEq(sections[0].hasAttribute('data-mode'), false);
+      assertEq(sections[1].getAttribute('data-mode'), 'ranking');
+      assertEq(root.querySelector('p').getAttribute('data-mode'), 'repair');
+      root.querySelector('button').dispatchEvent(new globalThis.Event('click'));
+      await settle();
+      assertEq(root.querySelector('p').hasAttribute('data-mode'), false);
+      root.querySelector('button').dispatchEvent(new globalThis.Event('click'));
+      await settle();
+      assertEq(root.querySelector('p').getAttribute('data-mode'), 'repair');
+    });
+  });
+
   test('wutu: a handler that awaits redraws when its promise settles', async ({ ROOT }) => {
     await withDom(async (document) => {
       globalThis.__wutuGate = [];

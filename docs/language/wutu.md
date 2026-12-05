@@ -65,7 +65,7 @@ children directly, without a wrapper element.
 | `tag as name { ... }` | Name the node within its template subtree |
 | `property: value` | CSS declaration attached to this element |
 | `name = "value"` | HTML attribute (`=` where CSS has `:`) |
-| `name = expression` | Utu-valued attribute; ordinary attributes expect Str |
+| `name = expression` | Utu-valued attribute; ordinary attributes expect Str, or `?Str` (`null`: no attribute) |
 | `disabled` / `disabled = condition` | Boolean attribute presence |
 | `.value = expression` | Typed DOM **property** assignment |
 | `"text"` | A text node |

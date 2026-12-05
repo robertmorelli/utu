@@ -615,6 +615,7 @@ fn q_inlay_hints(f: I32) Str {
             let k = q_co[i]
             let at = q_place(co_node[k])
             if at.file != f { continue }
+            if q_attribute_value(co_node[k]) { continue }
             positions.push(at.end_)
             hints.push(q_hint(at.end_, " → " + type_text(co_to[k]), "conversion", at))
         }
@@ -877,4 +878,15 @@ mod Pile[T] {
     }
 
     fn &.finish |self| () Array[T] => self.values.slice(0, self.length)
+}
+
+/// Whether `n` is a Wutu attribute's value, given to the template's helper
+/// that takes a `?Str`: its `Str` made `?Str` is not the code's own conversion.
+fn q_attribute_value(n: I32) Bool {
+    // (Or an arm of one, an `if`'s or a `match`'s: the nearest call's argument.)
+    let p = parent_of(n)
+    while (p >= 0 and not is_kind(p, Node.Arg_list)) { p = parent_of(p) }
+    if p >= 0 { p = parent_of(p) }
+    if p < 0 or not is_kind(p, Node.Call_expr) or not is_kind(first_child(p), Node.Identifier) { return false }
+    return word_text(word_of(first_child(p))).ends_with("put_attribute")
 }
