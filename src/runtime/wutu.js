@@ -250,15 +250,18 @@ export function createWutuRuntime() {
   function looseNode(identity, tag) {
     const root = frames[0]?.node;
     if (loose?.root !== root) loose = { root, index: null, used: new Set() };
+    // Each identity's elements in document order: one call site that makes a
+    // component twice (`pair(side("x"), side("y"))`) takes them in turn.
     if (!loose.index) {
       loose.index = new Map();
       for (const node of descendants(root)) {
         const id = identityOfNode(node);
-        if (!loose.index.has(id)) loose.index.set(id, node);
+        if (loose.index.has(id)) loose.index.get(id).push(node);
+        else loose.index.set(id, [node]);
       }
     }
-    const node = loose.index.get(identity);
-    if (!node || node.localName !== tag || loose.used.has(node)) return undefined;
+    const node = loose.index.get(identity)?.find(node => !loose.used.has(node));
+    if (!node || node.localName !== tag) return undefined;
     loose.used.add(node);
     return node;
   }

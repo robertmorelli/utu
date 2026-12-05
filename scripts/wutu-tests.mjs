@@ -881,6 +881,57 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu: one call site that makes a component twice, outside a hole, reuses both', async ({ ROOT }) => {
+    await withDom(async (document) => {
+      const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_loose_twice.utu', source: `${BROWSER}
+        struct State:
+            | n: I32
+        wn card(t: Str) {
+          button.card {
+            | t
+          }
+        }
+        fn side(t: Str) Externref {
+          return card(t)
+        }
+        wn pair(a: Externref, b: Externref) {
+          section {
+            | a
+            | b
+          }
+        }
+        lib {
+          fn run() Browser.HTMLElement {
+            let state = State { n: 0 }
+            return @wutu/\\
+            @reactive
+            main {
+              |> pair(side("x"), side("y"))
+              button.bump {
+                on click {
+                  state.n += 1
+                }
+                | state.n
+              }
+            }
+            \\/
+          }
+        }
+      `});
+      const root = instance.exports.run();
+      document.body.append(root);
+      await settle();
+      const [x, y] = root.querySelectorAll('.card');
+      root.querySelector('.bump').dispatchEvent(new globalThis.Event('click'));
+      await settle();
+      assertEq(root.querySelector('.bump').textContent, '1');
+      const [x2, y2] = root.querySelectorAll('.card');
+      assertEq(x2 === x, true);
+      assertEq(y2 === y, true);
+      assertEq(y2.textContent, 'y');
+    });
+  });
+
   test('wutu: a handler that awaits redraws when its promise settles', async ({ ROOT }) => {
     await withDom(async (document) => {
       globalThis.__wutuGate = [];
