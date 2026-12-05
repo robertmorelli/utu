@@ -757,10 +757,15 @@ mod wutu {
     return root;
   }
 
+  // The event being dispatched when views last rendered: a later listener of
+  // the same event (Wutu's hashchange, after the app's) need not render again.
+  let renderedFor = null;
+
   function drain() {
     scheduled = false;
     const batch = [...dirty];
     dirty.clear();
+    if (batch.length) renderedFor = globalThis.event ?? null;
     quietly(() => {
       for (const view of batch) {
         if (!connected(view.root)) continue;
@@ -815,7 +820,8 @@ mod wutu {
   // (Where there is a window: a DOM without one, in tests, has no routes.)
   // Back or Forward across a hash fires popstate, then hashchange: one render, at the hashchange.
   let lastHash = globalThis.location?.hash;
-  globalThis.addEventListener?.('hashchange', () => { lastHash = globalThis.location.hash; refresh(); });
+  // (An app's own hashchange listener, added first, has drawn the new route already.)
+  globalThis.addEventListener?.('hashchange', () => { lastHash = globalThis.location.hash; if (!renderedFor || renderedFor !== globalThis.event) refresh(); });
   globalThis.addEventListener?.('popstate', () => { if (globalThis.location.hash === lastHash) refresh(); });
 
   const api = {

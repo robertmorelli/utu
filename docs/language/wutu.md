@@ -570,7 +570,8 @@ JavaScript changes itself, and redraws at once; `wutu.redraw()` asks for one
 redraw after what runs now instead, so a helper a handler calls (a toast, a
 search) can ask without drawing twice: the handler's own redraw and any number
 of `redraw()` calls are one. From a render it does nothing. Back or Forward
-across a `#` route draws once, at its `hashchange`. A refresh visits connected
+across a `#` route draws once, at its `hashchange`. An app's own `hashchange` listener, added before
+the first template, runs first; its redraw is the route's one. A refresh visits connected
 roots; this is explicit whole-view rendering, not dependency tracking or list
 virtualization.
 

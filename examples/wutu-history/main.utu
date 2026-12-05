@@ -1,25 +1,38 @@
-// Back and Forward across # routes: scripts/test-wutu-history.mjs counts the renders.
+// Back and Forward across # routes, and links, with the app's own hashchange
+// listener: scripts/test-wutu-history.mjs counts the renders (one each).
+using Browser from std:Browser
+
 let count: fun() Void = @es/\ () => { globalThis.renders = (globalThis.renders ?? 0) + 1 } \/
 
-html {
-    head {
-        title {
-            "History"
+struct State:
+    | seen: Str
+
+let state: State = State { seen: "" }
+
+fn view() Browser.HTMLElement {
+    // The app's own listener, added before its first template: it runs before Wutu's.
+    Browser.window.addEventListener("hashchange", cl(e) Void { state.seen = wutu.route() })
+    return @wutu/\
+    @reactive
+    main {
+        p.route {
+            | { count(); wutu.route() }
+        }
+        p.seen {
+            | state.seen
+        }
+        a.one {
+            href = "#/one"
+            "One"
+        }
+        a.two {
+            href = "#/two"
+            "Two"
         }
     }
-    body {
-        main {
-            p.route {
-                | { count(); wutu.route() }
-            }
-            a.one {
-                href = "#/one"
-                "One"
-            }
-            a.two {
-                href = "#/two"
-                "Two"
-            }
-        }
-    }
+    \/
+}
+
+main {
+    Browser.document.body.append(view())
 }

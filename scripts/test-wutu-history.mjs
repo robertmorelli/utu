@@ -1,5 +1,6 @@
-// Back and Forward across `#` routes in Chromium and WebKit: one render each
-// (popstate, then hashchange, fire for one step; Wutu draws at the hashchange).
+// One render per step in Chromium and WebKit: Back and Forward across `#`
+// routes (popstate, then hashchange, fire for one step) and a link, with the
+// app's own hashchange listener, which redraws first, then Wutu's.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -12,7 +13,7 @@ const browsers = [];
 try {
   const entry = path.join(out, 'main.utu');
   await fs.writeFile(entry, await fs.readFile('examples/wutu-history/main.utu', 'utf8'));
-  const build = spawnSync('node', ['cli/utu.mjs', 'build', entry, '--out', out, '--no-prerender'], { encoding: 'utf8' });
+  const build = spawnSync('node', ['cli/utu.mjs', 'build', entry, '--out', out], { encoding: 'utf8' });
   assert.equal(build.status, 0, build.stderr || build.stdout);
   for (const engine of [chromium, webkit]) {
     let browser;
@@ -36,14 +37,18 @@ try {
     const name = engine.name();
     const route = () => page.locator('.route').textContent();
     const renders = () => page.evaluate(() => globalThis.renders);
-    await page.click('.one');
-    await page.waitForFunction(() => document.querySelector('.route').textContent === '/one');
-    await page.click('.two');
-    await page.waitForFunction(() => document.querySelector('.route').textContent === '/two');
     // (Settled: a late second render would land here.)
     const settle = () => page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+    await page.click('.one');
+    await page.waitForFunction(() => document.querySelector('.route').textContent === '/one');
     await settle();
     let before = await renders();
+    await page.click('.two');
+    await page.waitForFunction(() => document.querySelector('.route').textContent === '/two');
+    await settle();
+    assert.equal(await renders(), before + 1, `${name}: a link renders once`);
+    assert.equal(await page.locator('.seen').textContent(), '/two', `${name}: the app's listener ran first`);
+    before = await renders();
     await page.goBack();
     await page.waitForFunction(() => document.querySelector('.route').textContent === '/one');
     await settle();
@@ -55,7 +60,7 @@ try {
     assert.equal(await renders(), before + 1, `${name}: Forward across a hash renders once`);
     assert.equal(await route(), '/two');
     assert.deepEqual(errors, []);
-    console.log(`Wutu history: ${name} Back and Forward render once`);
+    console.log(`Wutu history: ${name} links, Back and Forward render once each`);
   }
 } finally {
   for (const browser of browsers) await browser.close();
