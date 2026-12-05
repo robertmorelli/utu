@@ -199,13 +199,15 @@ mod wutu {
 
   /** The previous render's element for this identity, if one can be reused. */
   function reusable(parent, identity, tag, global) {
-    // Usually it is where it was last time.
+    // Usually it is where it was last time. (Not one a component root took:
+    // one call site's two cards have insides of one identity.)
+    const taken = node => parent.used.has(node) || looseTaken(node);
     const at = parent?.old[parent.wanted.length];
-    if (at?.nodeType === 1 && at.localName === tag && identityOfNode(at) === identity && !parent.used.has(at)) return at;
+    if (at?.nodeType === 1 && at.localName === tag && identityOfNode(at) === identity && !taken(at)) return at;
     const queue = parent && byKey(parent).get(identity);
     while (queue && queue.index < queue.nodes.length) {
       const candidate = queue.nodes[queue.index++];
-      if (!parent.used.has(candidate) && candidate.localName === tag) return candidate;
+      if (!taken(candidate) && candidate.localName === tag) return candidate;
     }
     return global ? globalNode(identity) : undefined;
   }
@@ -239,20 +241,29 @@ mod wutu {
    * argument to another component lands inside it, not in the frame open
    * while it is made. (By identity, from the outermost element's subtree.)
    */
-  function looseNode(identity, tag) {
+  /** This render's loose lookup, under its root. */
+  function looseState() {
     const root = frames[0]?.node;
     if (loose?.root !== root) loose = { root, index: null, used: new Set() };
+    return loose;
+  }
+  const looseTaken = node => loose?.root === frames[0]?.node && loose.used.has(node);
+
+  function looseNode(identity, tag, parent) {
+    looseState();
     // Each identity's elements in document order: one call site that makes a
     // component twice (`pair(side("x"), side("y"))`) takes them in turn.
     if (!loose.index) {
       loose.index = new Map();
-      for (const node of descendants(root)) {
+      for (const node of descendants(loose.root)) {
         const id = identityOfNode(node);
         if (loose.index.has(id)) loose.index.get(id).push(node);
         else loose.index.set(id, [node]);
       }
     }
-    const node = loose.index.get(identity)?.find(node => !loose.used.has(node));
+    // (One inside the frame it is made in first: its own card's.)
+    const nodes = loose.index.get(identity) ?? [];
+    const node = nodes.find(node => !loose.used.has(node) && parent?.node?.contains(node)) ?? nodes.find(node => !loose.used.has(node));
     if (!node || node.localName !== tag) return undefined;
     loose.used.add(node);
     return node;
@@ -283,7 +294,8 @@ mod wutu {
     }
     claimIdentity(parent, identity, global, explicit);
     let node = reusable(parent, identity, tag, global);
-    if (isLoose && parent) node ??= looseNode(identity, tag);
+    if (node && parent) looseState().used.add(node);
+    if (isLoose && parent) node ??= looseNode(identity, tag, parent);
     else if (node) active?.retained.add(node);
     // A root reuses its own previous element, or adopts prerendered markup:
     // its controls, disabled until now, take input again (but a lazy

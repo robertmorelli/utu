@@ -932,6 +932,76 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu: two components from one call site keep their own insides when each changes', async ({ ROOT }) => {
+    await withDom(async (document) => {
+      const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_loose_insides.utu', source: `${BROWSER}
+        struct State:
+            | bx: Bool
+            | by: Bool
+        let state: State = State { bx: false, by: false }
+        wn pic(t: Str) {
+          img {
+            alt = t
+          }
+        }
+        wn plate(t: Str) {
+          i {
+            data-t = t
+          }
+        }
+        fn art(t: Str) Externref {
+          return if (t == "x" and state.bx) or (t == "y" and state.by) { plate(t) } else { pic(t) }
+        }
+        wn card(t: Str) {
+          button.card {
+            |> art(t)
+          }
+        }
+        fn side(t: Str) Externref {
+          return card(t)
+        }
+        wn pair(a: Externref, b: Externref) {
+          section {
+            | a
+            | b
+          }
+        }
+        lib {
+          fn run() Browser.HTMLElement {
+            return @wutu/\\
+            @reactive
+            main {
+              |> pair(side("x"), side("y"))
+              button.x {
+                on click {
+                  state.bx = true
+                }
+              }
+              button.y {
+                on click {
+                  state.by = true
+                }
+              }
+            }
+            \\/
+          }
+        }
+      `});
+      const root = instance.exports.run();
+      document.body.append(root);
+      await settle();
+      const shown = () => [...root.querySelectorAll('.card')].map(c => [...c.children].map(k => k.localName + '=' + (k.getAttribute('data-t') ?? k.getAttribute('alt'))).join(' ')).join('|');
+      root.querySelector('.x').dispatchEvent(new globalThis.Event('click'));
+      await settle();
+      assertEq(shown(), 'i=x|img=y');
+      const plate = root.querySelector('.card i');
+      root.querySelector('.y').dispatchEvent(new globalThis.Event('click'));
+      await settle();
+      assertEq(shown(), 'i=x|i=y');
+      assertEq(root.querySelector('.card i') === plate, true);
+    });
+  });
+
   test('wutu: a handler that awaits redraws when its promise settles', async ({ ROOT }) => {
     await withDom(async (document) => {
       globalThis.__wutuGate = [];
