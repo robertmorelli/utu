@@ -28,7 +28,7 @@ export async function grep(utu, entries, hostFor, { pattern = null, where = {}, 
   for (const entry of entries) {
     // Both builds: the exports' functions are checked in one, the tests in the other.
     for (const target of ['normal', 'test']) {
-      const built = await compile(utu, entry, { ...hostFor(entry), target, optimize: 'none' });
+      const built = await compile(utu, entry, { ...hostFor(entry), target, optimize: 'none', nodeTypes: true });
       for (const file of built.files) texts.set(file.key, file.text);
       // A file that does not parse has no tree to search.
       for (const d of built.diagnostics) if (d.kind === 'parse-error' && d.file != null) skipped.add(d.file);

@@ -74,18 +74,21 @@ fn inline_module() Void {
 /// 1 while only calls to `#inline` functions are inlined (@inline_forced).
 vec inl_forced_only: U8 = [0]
 
+let inl_forced_did: I32 = 0
+
 /// -O small, first: each call to an `#inline` function becomes its body, as
 /// at -O3, whatever its size (a call back into a function being inlined
-/// into still stays a call). Whether any function is `#inline` (then sweep).
+/// into still stays a call). Whether any function was inlined (then sweep).
 fn inline_forced() Bool {
     let any = false
     for (0 ..< func_kind.len()) |f| { if func_inline[f] == 1 and optimizable(f) { any = true } }
     if not any { return false }
     inl_begin()
     inl_forced_only[0] = 1
+    inl_forced_did = 0
     for (0 ..< func_kind.len()) |f| { if optimizable(f) and func_code[f] < 0 { inline_into(f) } }
     inl_forced_only[0] = 0
-    return true
+    return inl_forced_did == 1
 }
 
 /// Every function not yet inlined into.
@@ -116,9 +119,24 @@ fn inline_into(f: I32) Void {
     let first = inl_calls.len()
     calls_in(func_body[f], false)
     let end_ = inl_calls.len()
+    let forced_only = inl_forced_only[0] == 1
+    let has_forced = false
     for (first ..< end_) |i| {
         let g = w_a[inl_calls[i]]
-        if inlinable(g) { inline_into(g) }
+        if forced_only {
+            if func_inline[g] == 1 {
+                has_forced = true
+                if inlinable(g) { inline_into(g) }
+            }
+        } else if inlinable(g) {
+            inline_into(g)
+        }
+    }
+    if forced_only and not has_forced and func_inline[f] != 1 {
+        inl_calls.resize(first)
+        inl_call_loop.resize(first)
+        inl_state[f] = 2
+        return
     }
     let size = inl_measure(f, func_body[f])
     let label = inl_label[f]
@@ -131,6 +149,7 @@ fn inline_into(f: I32) Void {
         if should_inline(f, c, g, size, looped) {
             label = inline_call(f, c, g, label)
             size += inl_size[g]
+            if forced_only { inl_forced_did = 1 }
         }
     }
     inl_calls.resize(first)
@@ -880,7 +899,7 @@ fn struct_returns() Bool {
     }
     for (0 ..< n) |f| { if sr_twin[f] >= 0 { sr_to_fields(f, sr_twin[f], sr_type[f]) } }
     // Direct calls call the twins.
-    for (0 ..< all) |f| { if optimizable(f) { sr_rewrite_calls(f, func_body[f], -1) } }
+    for (0 ..< all) |f| { if optimizable(f) and (f >= n or sr_calls[f] == 1) { sr_rewrite_calls(f, func_body[f], -1) } }
     for (0 ..< all) |f| {
         if sr_changed[f] == 1 and sr_unshared(func_body[f]) { locals_for_structs(f) }
     }
@@ -1492,7 +1511,9 @@ fn sm_walk(f: I32, n: I32, np: I32) I32 {
     }
     if node_holders[n] != 1 { sm_flags[f] = sm_flags[f] | 2 }
     let size = 1
-    for (0 ..< w_count[n]) |i| { size += sm_walk(f, w_kid(n, i), np) }
+    let first = w_first[n]
+    let end_ = first + w_count[n]
+    for (first ..< end_) |k| { size += sm_walk(f, w_kids[k], np) }
     return size
 }
 

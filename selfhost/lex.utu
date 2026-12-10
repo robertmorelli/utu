@@ -964,7 +964,7 @@ fn lex_to(first: I32, n: I32) I32 {
     let word = dfa[start_member * 256 + 97]
     let class_ = kinds + states * 3
     let word_after = dfa[afters + word]
-    if word_cache.len() == 0 { word_cache.resize(4096 * 4) }
+    if word_cache.len() == 0 { word_cache.resize(16384 * 4) }
     word_cache_gen += 1
     let gen = word_cache_gen
     // Room for a token every 4 bytes, and more as @put_token needs it
@@ -1006,10 +1006,11 @@ fn lex_to(first: I32, n: I32) I32 {
                 }
                 after = dfa[afters + state]
             }
-            if len == 2 and src[i] == 119 and src[i + 1] == 110 { wutu_at = wutu_open(i, j, n, false, first) }
-            if len == 4 and src[i] == 104 and src[i + 1] == 116 and src[i + 2] == 109 and src[i + 3] == 108 { wutu_at = wutu_open(i, j, n, true, first) }
+            let c0 = src[i]
+            if c0 == 119 and len == 2 and src[i + 1] == 110 { wutu_at = wutu_open(i, j, n, false, first) }
+            else if c0 == 104 and len == 4 and src[i + 1] == 116 and src[i + 2] == 109 and src[i + 3] == 108 { wutu_at = wutu_open(i, j, n, true, first) }
             // Its id: the cached one when the word was read before, else interned.
-            let slot = ((((src[i] * 31 + src[i + 1]) * 31 + src[j - 1]) * 8 + len) & 4095) * 4
+            let slot = (((((c0 * 31 + src[i + 1]) * 31 + src[j - 1]) * 31 + src[i + (len >> 1)]) * 8 + len) & 16383) * 4
             let id = -1
             if word_cache[slot + 3] == gen and word_cache[slot + 1] == len {
                 let s = word_cache[slot]

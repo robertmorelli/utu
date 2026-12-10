@@ -3310,7 +3310,7 @@ lib { fn run() F64 => {
   // A source map changes no byte of the module, in any mode; its entries
   // are in offset order, each in the code, and the program's own lines are
   // where they are.
-  const mapped = await write('fn boom(x: I32) I32 {\n    assert x > 5;\n    return x * 2;\n}\nfn twice(n: I32) I32 { return boom(n) + boom(n + 1); }\nlib { fn run() I32 { return twice(10); } }\n');
+  const mapped = await write('fn boom(x: I32) I32 {\n    assert x > 5;\n    return x * 2;\n}\nfn twice(n: I32) I32 { return boom(n) + boom(n + 1); }\nlib { fn run(n: I32) I32 { return twice(n); } }\n');
   for (const mode of ['debug', 'small', 'fast', 'smallUnsafe', 'fastUnsafe']) {
     const plain = await compileFile(utu, mapped, { mode, debugNames: true });
     const withMap = await compileFile(utu, mapped, { mode, debugNames: true, sourceMap: true });

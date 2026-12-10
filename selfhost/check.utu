@@ -4393,7 +4393,10 @@ enum(U8) Target:
     | Benches
     | Analysis
 
-fn reset_check() Void {
+/// The semantic grep command also needs types in the normal and test targets.
+let keep_node_types: I32 = 0
+
+fn reset_check(record_types: Bool) Void {
     reset_gpu()
     memo_state.clear()
     lazy_call_fn.clear()
@@ -4446,9 +4449,14 @@ fn reset_check() Void {
     co_to.clear()
     co_kind.clear()
     cur_fn = -1
-    node_ty.resize(node_kind.len())
-    node_expect.resize(node_kind.len())
-    for (0 ..< node_kind.len()) |n| { node_ty[n] = -1; node_expect[n] = -1 }
+    if record_types {
+        node_ty.resize(node_kind.len())
+        node_expect.resize(node_kind.len())
+        for (0 ..< node_kind.len()) |n| { node_ty[n] = -1; node_expect[n] = -1 }
+    } else {
+        node_ty.clear()
+        node_expect.clear()
+    }
     for (0 ..< decl_kind.len()) |d| {
         decl_local[d] = -1
         decl_ty[d] = 0
@@ -4493,7 +4501,7 @@ fn compile(target: Target) I32 {
     reset_ir_trees()
     intern_known()
     find_prelude_types()
-    reset_check()
+    reset_check(target == Target.Analysis or keep_node_types != 0)
     comptime_fuel = -1
     if target == Target.Comptime {
         comptime_fuel = add_global(vt_i32, true, w_i32_detached(comptime_fuel_limit()))

@@ -1,28 +1,29 @@
-function Ae(e,n={}){for(let t of e?.ops??[])t==="promise_then"&&(n.promise_then=vn),t==="promise_catch"&&(n.promise_catch=kn);return n}var Te=new WeakSet,vn=(e,n)=>{e.then(n,t=>{if(!Te.has(e))throw t})},kn=(e,n)=>{Te.add(e),e.catch(n)};function $e(e,n={}){for(let t of e?.awaits??[])n[`await_${t}`]=In(t.startsWith("null_"));return n}function In(e=!1){if(typeof WebAssembly.Suspending!="function")throw new Error("utu: `await` needs JS Promise Integration (WebAssembly.Suspending), which this host does not provide \u2014 use `.then` instead, or run on a JSPI-capable host (Chrome 126+, Node 23+, Bun)");return new WebAssembly.Suspending(e?async n=>await n??null:async n=>await n)}var je=Symbol("utu.closure");function Me(e,n={}){if(!e)return n;e.new&&(n.closure_new=e.sigs?(t,r,s,a)=>Ie(t,r,s,a,e.sigs):Ie),n.closure_rec=Sn;for(let t of e.calls??[])n[t]=An;return n}var ke=new WeakMap,Ie=(e,n,t,r,s)=>{let a=n==null&&!(t&2),f=a&&ke.get(e);if(f)return f;let c=a?(...i)=>e(...i):(...i)=>e(n,...i),o=s?.[(t>>4)-1],u=o?(...i)=>{for(let l=0;l<o.length;l++){let p=o[l];if(p==="b")i[l]=i[l]?1:0;else if(p==="n")i[l]===void 0&&(i[l]=null);else if(p==="h"&&i[l]==null)throw new TypeError(`Wrong type from JavaScript: a closure's argument ${l+1} is ${i[l]}`)}return c(...i)}:c,m=t&1?(...i)=>!!u(...i):t&4?(...i)=>u(...i)>>>0:t&8?(...i)=>BigInt.asUintN(64,u(...i)):u;return m[je]=r,a&&ke.set(e,m),m},Sn=e=>e?.[je]??null,An=(e,...n)=>e(...n),Tn={U8:"Uint8Array",I8:"Int8Array",U16:"Uint16Array",I16:"Int16Array",I32:"Int32Array",U32:"Uint32Array",I64:"BigInt64Array",U64:"BigUint64Array",F32:"Float32Array",F64:"Float64Array"};function Fe(e,n={}){for(let{name:r,kind:s,host:a,data:f}of e??[]){if(!a)continue;let c=Math.max(1,Math.ceil((f?f.length*3/4:0)/65536)),o=new WebAssembly.Memory({initial:c,maximum:65535}),u=globalThis[Tn[s]],m=u.BYTES_PER_ELEMENT,i=l=>{let p=Math.ceil(l/65536)-o.buffer.byteLength/65536;p>0&&o.grow(p)};n[`mem_${r}`]=o,n[`mem_copy_in_${r}`]=l=>{if(typeof l=="string")return i(l.length*3),Math.floor(new TextEncoder().encodeInto(l,new Uint8Array(o.buffer)).written/m);let p=l instanceof ArrayBuffer?new Uint8Array(l):new Uint8Array(l.buffer,l.byteOffset,l.byteLength);return i(p.byteLength),new Uint8Array(o.buffer).set(p),Math.floor(p.byteLength/m)},n[`mem_view_${r}`]=(l,p)=>new u(o.buffer,l*m,p-l)}return n}function Ee(e={}){return e.js_tag=WebAssembly.JSTag,e}function Be(e,n){let t=n?.asyncExports??[];if(t.length===0)return e.exports;let r={...e.exports};for(let s of t)typeof r[s]=="function"&&(r[s]=$n(r[s]));return r}function $n(e){return Object.defineProperty(WebAssembly.promising(e),"length",{value:e.length})}function Re(e,n,t=[]){if(!n)return e;let r={Bool:u=>u!==0,U32:u=>u>>>0,U64:u=>BigInt.asUintN(64,u)},s=u=>u,a=(u,m,i,l)=>{throw new TypeError(`${u}: argument ${m+1} must be ${i}, not ${l===null?"null":i==="an integer"&&typeof l=="number"?l:typeof l}`)},f=u=>{throw new TypeError(`Wrong type from JavaScript: a Str, not ${u===null?"null":u instanceof Promise?"a Promise (await it: Promise[Str])":typeof u}`)},c=(u,m,i)=>{if(m==="Bool")return l=>!!l;if(m==="int")return l=>Number.isInteger(l)?l:a(u,i,"an integer",l);if(m==="big")return l=>typeof l=="bigint"?l:a(u,i,"a BigInt",l);if(m==="num")return l=>typeof l=="number"?l:a(u,i,"a number",l);if(m==="Str")return l=>typeof l=="string"?l:a(u,i,"a string",l);if(m==="?Str")return l=>l==null?null:typeof l=="string"?l:a(u,i,"a string or null",l);if(m==="ref")return l=>l??a(u,i,"a value",l);if(m==="cl")return l=>typeof l=="function"?l:a(u,i,"a function",l);if(m.startsWith("cl:")){let[,l,p]=m.split(":"),w=[...l].map(d=>d==="B"?_=>!!_:d==="U"?_=>_>>>0:d==="W"?_=>BigInt.asUintN(64,_):s),g=p==="b"?d=>d?1:0:p==="S"?d=>typeof d=="string"?d:f(d):p==="n"?d=>d??null:s;return d=>typeof d=="function"?(..._)=>g(d(..._.map((v,k)=>w[k](v)))):a(u,i,"a function",d)}return m==="?"?l=>l===void 0?null:l:s},o={...e};for(let[u,m]of Object.entries(n)){let i=e[u];if(typeof i!="function")continue;let l=typeof m=="string"?m:m.r,p=Array.isArray(l)?l.map(_=>r[_]??s):null,w=p?_=>_.map((v,k)=>p[k](v)):r[l]??s,g=(typeof m=="string"?[]:m.p??[]).map((_,v)=>c(u,_,v)),d=(..._)=>{for(let k=0;k<g.length;k++)_[k]=g[k](_[k]);let v=i(..._);return v instanceof Promise?v.then(w):w(v)};o[u]=t.includes(u)?(..._)=>{try{return d(..._)}catch(v){return Promise.reject(v)}}:d,Object.defineProperty(o[u],"length",{value:i.length})}return o}var Se=/^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*import\s[^;]*;/,Oe="const $utuFn = (n, f) => { if (typeof f != 'function') throw new TypeError(`${n}: @es gave ${f === null ? 'null' : typeof f}, not a function`); return f; };",We=e=>e.includes("$utuFn(");function H(e){let n=[],t=e;for(let r=t.match(Se);r;r=t.match(Se))n.push(r[0].trim()),t=t.slice(r[0].length);return{imports:n,expr:t.trim()}}function Z(e,n=null){let t=new Set,r=[],s=!1;for(let f of Object.values(e??{}))for(let[c,o]of Object.entries(f??{})){if(n&&!n.has(c))continue;let{imports:u,expr:m}=H(o);for(let i of u)t.add(i);s||=We(m),r.push(`export const ${K(c)} = (
-${m}
+function se(e,n={}){for(let t of e?.ops??[])t==="promise_then"&&(n.promise_then=tn),t==="promise_catch"&&(n.promise_catch=rn);return n}var oe=new WeakSet,tn=(e,n)=>{e.then(n,t=>{if(!oe.has(e))throw t})},rn=(e,n)=>{oe.add(e),e.catch(n)};function le(e,n={}){for(let t of e?.awaits??[])n[`await_${t}`]=an(t.startsWith("null_"));return n}function an(e=!1){if(typeof WebAssembly.Suspending!="function")throw new Error("utu: `await` needs JS Promise Integration (WebAssembly.Suspending), which this host does not provide \u2014 use `.then` instead, or run on a JSPI-capable host (Chrome 126+, Node 23+, Bun)");return new WebAssembly.Suspending(e?async n=>await n??null:async n=>await n)}var fe=Symbol("utu.closure");function de(e,n={}){if(!e)return n;e.new&&(n.closure_new=e.sigs?(t,r,a,i)=>ie(t,r,a,i,e.sigs):ie),n.closure_rec=sn;for(let t of e.calls??[])n[t]=on;return n}var re=new WeakMap,C=1<<30,ie=(e,n,t,r,a)=>{let i=n==null&&!(t&2),s=i&&re.get(e);if(s)return s;let d=t&C?pe(e):e,l=i?(...p)=>d(...p):(...p)=>d(n,...p),m=a?.[((t&~C)>>4)-1],u=m?(...p)=>{for(let g=0;g<m.length;g++){let b=m[g];if(b==="b")p[g]=p[g]?1:0;else if(b==="n")p[g]===void 0&&(p[g]=null);else if(b==="h"&&p[g]==null)throw new TypeError(`Wrong type from JavaScript: a closure's argument ${g+1} is ${p[g]}`)}return l(...p)}:l,o=t&C?t&13?(...p)=>u(...p).then(g=>t&1?!!g:t&4?g>>>0:BigInt.asUintN(64,g)):u:t&1?(...p)=>!!u(...p):t&4?(...p)=>u(...p)>>>0:t&8?(...p)=>BigInt.asUintN(64,u(...p)):u,f=(...p)=>{let g;try{return g=o(...p)}finally{globalThis.__utuWutu?.touched?.(t&C?g:void 0)}};return f[fe]=r,i&&re.set(e,f),f},sn=e=>e?.[fe]??null,on=(e,...n)=>e(...n),ln={U8:"Uint8Array",I8:"Int8Array",U16:"Uint16Array",I16:"Int16Array",I32:"Int32Array",U32:"Uint32Array",I64:"BigInt64Array",U64:"BigUint64Array",F32:"Float32Array",F64:"Float64Array"};function ce(e,n={}){for(let{name:r,kind:a,host:i,data:s}of e??[]){if(!i)continue;let d=Math.max(1,Math.ceil((s?s.length*3/4:0)/65536)),l=new WebAssembly.Memory({initial:d,maximum:65535}),m=globalThis[ln[a]],u=m.BYTES_PER_ELEMENT,o=f=>{let p=Math.ceil(f/65536)-l.buffer.byteLength/65536;p>0&&l.grow(p)};n[`mem_${r}`]=l,n[`mem_copy_in_${r}`]=f=>{if(typeof f=="string")return o(f.length*3),Math.floor(new TextEncoder().encodeInto(f,new Uint8Array(l.buffer)).written/u);let p=f instanceof ArrayBuffer?new Uint8Array(f):new Uint8Array(f.buffer,f.byteOffset,f.byteLength);return o(p.byteLength),new Uint8Array(l.buffer).set(p),Math.floor(p.byteLength/u)},n[`mem_view_${r}`]=(f,p)=>new m(l.buffer,f*u,p-f)}return n}function ue(e={}){return e.js_tag=WebAssembly.JSTag,e}function me(e,n){let t=n?.asyncExports??[];if(t.length===0)return e.exports;let r={...e.exports};for(let a of t)typeof r[a]=="function"&&(r[a]=pe(r[a]));return r}function pe(e){return Object.defineProperty(WebAssembly.promising(e),"length",{value:e.length})}function he(e,n,t=[]){if(!n)return e;let r={Bool:m=>m!==0,U32:m=>m>>>0,U64:m=>BigInt.asUintN(64,m)},a=m=>m,i=(m,u,o,f)=>{throw new TypeError(`${m}: argument ${u+1} must be ${o}, not ${f===null?"null":o==="an integer"&&typeof f=="number"?f:typeof f}`)},s=m=>{throw new TypeError(`Wrong type from JavaScript: a Str, not ${m===null?"null":m instanceof Promise?"a Promise (await it: Promise[Str])":typeof m}`)},d=(m,u,o)=>{if(u==="Bool")return f=>!!f;if(u==="int")return f=>Number.isInteger(f)?f:i(m,o,"an integer",f);if(u==="big")return f=>typeof f=="bigint"?f:i(m,o,"a BigInt",f);if(u==="num")return f=>typeof f=="number"?f:i(m,o,"a number",f);if(u==="Str")return f=>typeof f=="string"?f:i(m,o,"a string",f);if(u==="?Str")return f=>f==null?null:typeof f=="string"?f:i(m,o,"a string or null",f);if(u==="ref")return f=>f??i(m,o,"a value",f);if(u==="cl")return f=>typeof f=="function"?f:i(m,o,"a function",f);if(u.startsWith("cl:")){let[,f,p]=u.split(":"),g=[...f].map(c=>c==="B"?h=>!!h:c==="U"?h=>h>>>0:c==="W"?h=>BigInt.asUintN(64,h):a),b=p==="b"?c=>c?1:0:p==="S"?c=>typeof c=="string"?c:s(c):p==="n"?c=>c??null:a;return c=>typeof c=="function"?(...h)=>b(c(...h.map((y,x)=>g[x](y)))):i(m,o,"a function",c)}return u==="?"?f=>f===void 0?null:f:a},l={...e};for(let[m,u]of Object.entries(n)){let o=e[m];if(typeof o!="function")continue;let f=typeof u=="string"?u:u.r,p=Array.isArray(f)?f.map(h=>r[h]??a):null,g=p?h=>h.map((y,x)=>p[x](y)):r[f]??a,b=(typeof u=="string"?[]:u.p??[]).map((h,y)=>d(m,h,y)),c=(...h)=>{for(let x=0;x<b.length;x++)h[x]=b[x](h[x]);let y=o(...h);return y instanceof Promise?y.then(g):g(y)};l[m]=t.includes(m)?(...h)=>{try{return c(...h)}catch(y){return Promise.reject(y)}}:c,Object.defineProperty(l[m],"length",{value:o.length})}return l}var ae=/^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*import\s[^;]*;/,be="const $utuFn = (n, f) => { if (typeof f != 'function') throw new TypeError(`${n}: @es gave ${f === null ? 'null' : typeof f}, not a function`); return f; };",ge=e=>e.includes("$utuFn(");function R(e){let n=[],t=e;for(let r=t.match(ae);r;r=t.match(ae))n.push(r[0].trim()),t=t.slice(r[0].length);return{imports:n,expr:t.trim()}}function U(e,n=null){let t=new Set,r=[],a=!1;for(let s of Object.values(e??{}))for(let[d,l]of Object.entries(s??{})){if(n&&!n.has(d))continue;let{imports:m,expr:u}=R(l);for(let o of m)t.add(o);a||=ge(u),r.push(`export const ${E(d)} = (
+${u}
 );`)}return r.length===0?"":`${(t.size?`${[...t].join(`
 `)}
 
-`:"")+(s?`${Oe}
+`:"")+(a?`${be}
 
 `:"")}${r.join(`
 
 `)}
-`}function K(e){return/^\d/.test(e)?`$${e}`:e}function Ne(e,n){let t={};for(let[r,s]of Object.entries(e??{})){t[r]={};for(let a of Object.keys(s??{})){if(!(K(a)in n))continue;let f=n[K(a)];t[r][a]=typeof f=="function"?f:()=>f}}return t}function Ue(e){let n={};for(let[t,r]of Object.entries(e??{})){n[t]={};for(let[s,a]of Object.entries(r??{})){let f=new Function(`${We(a)?Oe:""}return (${a});`)();n[t][s]=typeof f=="function"?f:()=>f}}return n}var jn=/(?<=\b(?:if\b[^{};]*|else\s*))\{[^{};]*;?\s*\}/g;function Ve(e,n){let t=[];if(!Mn(e))return t;let r=0,s=!1,a=[];for(let[f,c]of e.split(`
-`).entries()){let o=c.length>160;if(!o&&!s&&!a.length&&(!c.includes("`")&&!c.includes("/*")||/^\s*\/\//.test(c))){r+=c.length+1;continue}let u="",m=!1;if(!c.trimStart().startsWith("\\\\"))for(let l=0;l<c.length;l++){let p=c[l],w=c[l+1],g=a.length-1;if(s)p==="*"&&w==="/"&&(s=!1,l++);else if(m)p==="\\"?l++:p==='"'&&(m=!1);else if(a[g]==="text")p==="\\"?l++:p==="`"?a.pop():p==="$"&&w==="{"&&(a.push(0),l++);else{if(p==="/"&&w==="/")break;p==="/"&&w==="*"?(s=!0,l++):p==='"'?m=!0:p==="`"?a.push("text"):g>=0?p==="{"?a[g]++:p==="}"&&a[g]--===0&&a.pop():o&&(u+=p)}}let i=()=>(u.replace(jn," ").match(/[{};]/g)??[]).length;if(o&&u.trim().length>100&&i()>=5){let l=c.search(/\S/)+1;t.push({kind:"compressed-source",severity:"warning",message:"This line packs multiple statements or blocks together. Put statements and block contents on separate, indented lines; keep source readable and minify build output instead.",primary:{file:n,row:f+1,col:l,endRow:f+1,endCol:c.length+1,start:r+l-1,end:r+c.length},related:[],notes:[],fixes:[]})}r+=c.length+1}return t}function Mn(e){for(let n=0,t;n<e.length;n=t+1)if(t=e.indexOf(`
-`,n),t<0&&(t=e.length),t-n>160)return!0;return!1}function Fn(e){return e.replace(/"[^"\n]*"|\/\/[^\n]*|\\\\[^\n]*/g,n=>n[0]==='"'?`"${" ".repeat(n.length-2)}"`:" ".repeat(n.length))}function Ce(e,n){let t=e.slice(0,n).split(`
-`);return{row:t.length,col:t.at(-1).length+1}}function Pe(e){let n=new Set,t=[];for(let[r,s]of e){if(!s.includes("@island")&&!s.includes("invalidate"))continue;let a=Fn(s);for(let f of a.matchAll(/@island\s+"/g)){let c=f.index+f[0].length;n.add(s.slice(c,s.indexOf('"',c)))}if(!/^(std|node|npm):/.test(r))for(let f of a.matchAll(/\bwutu\s*\.\s*invalidate\s*\(\s*"/g)){let c=f.index+f[0].length-1,o=s.indexOf('"',c+1)+1;t.push({file:r,source:s,start:c,end:o,name:s.slice(c+1,o-1)})}}return t.filter(r=>!n.has(r.name)).map(({file:r,source:s,start:a,end:f,name:c})=>{let o=Ce(s,a),u=Ce(s,f),m=[...n].sort();return{kind:"unknown-island",severity:"warning",message:`No @island named "${c}" exists, so this invalidate refreshes nothing.${m.length?` Known islands: ${m.map(i=>`"${i}"`).join(", ")}.`:""}`,primary:{file:r,row:o.row,col:o.col,endRow:u.row,endCol:u.col,start:a,end:f},related:[],notes:[],fixes:[]}})}function qe(e){let n=null;try{n=JSON.parse(e)}catch{return null}return n?.version===1&&Array.isArray(n.types)&&n.exports&&n.names&&/^[A-Z][A-Za-z0-9_]*$/.test(n.prefix)?n:null}var D={entry:0,import:1,prelude:2},le={normal:0,test:1,comptime:2,bench:3,analysis:4},me={none:0,size:1,speed:2},oe={small:{optimize:"size",safe:!0},fast:{optimize:"speed",safe:!0},smallUnsafe:{optimize:"size",safe:!1},fastUnsafe:{optimize:"speed",safe:!1},debug:{optimize:"none",safe:!0}};var Ge=Object.freeze({builtins:["js-string"],importedStringConstants:"'"}),ee=new TextDecoder,J=new TextEncoder,V=(e,n,t)=>ee.decode(new Uint8Array(e.buffer,n,t-n));async function En(e,n={}){return(await ge(e,n)).exports}async function Bn(e,n,t){let r=t.mode&&Object.hasOwn(oe,t.mode)?oe[t.mode]:null;if(t.mode&&!r)throw new Error(`no build mode ${t.mode}: ${Object.keys(oe).join(", ")}`);let{target:s="normal",optimize:a="size",debugNames:f=!1,safe:c=!1,sourceMap:o=!1,blame:u=!1,profile:m=!1,run:i=!1,luge:l=!1}={...t,...r};e.set_optimize(me[a]??me.size),e.set_luge?.(l?1:0),e.set_safe(c?1:0),e.set_debug_names(f?1:0),e.set_move_limit?.(t.moveLimit??0),e.set_source_map?.(o||u?1:0),e.set_profile?.(m?1:0),e.set_run?.(i?1:0);let p,w;try{p=await pe(e,n,t),w=await nn(e,le[s]??le.normal,t)}catch(_){if(!Dn(_))throw _;return p=Ze.get(e)??[],{wasm:null,spec:null,diagnostics:[Jn(e,p,_)],files:p}}let g=rt(e,p),d=tn(e,p).concat(g,it(p));return w<0||g.length?{wasm:null,spec:null,diagnostics:d,files:p}:{...he(e,w),diagnostics:d,files:p,tests:s==="test"?Cn(e):[],benches:s==="bench"?On(e):[],map:o&&e.map_count?Wn(e,p):null,blame:u&&e.blame_prepare?Un(e,p):null,...m?{frames:Rn(e,p)}:{},...i&&e.run_leaf?.()?{array:{levels:e.run_levels(),leaf:e.run_leaf()}}:{}}}function Rn(e,n){let t=ne(n),r=[];for(let s=0;s<e.profile_count();s++){let a=e.profile_at(s),f=a>=0?t(a):null;r.push({name:e.profile_name(s),file:f?.file.key??null,line:f?.line??null})}return r}function On(e){let n=[];for(let t=0;t<e.bench_count();t++)n.push({export:`__bench_${t}`,name:Ke(e,e.bench_mod_start(t),e.bench_mod_end(t))+Ye(V(e.src,e.bench_name_start(t),e.bench_name_end(t)))});return n}function ne(e){let n=e.toSorted((r,s)=>r.offset-s.offset),t=new Map;return r=>{let s=0,a=n.length-1,f=null;for(;s<=a;){let i=s+a>>1;n[i].offset<=r?(f=n[i],s=i+1):a=i-1}if(!f||r>f.offset+f.bytes.length)return null;let c=t.get(f);if(!c){c={bytes:[0],units:[0]};let{bytes:i}=f;for(let l=0;l<i.length;l++){if(i[l]!==10&&(i[l]!==13||i[l+1]===10))continue;let p=c.bytes.at(-1);c.units.push(c.units.at(-1)+ee.decode(i.subarray(p,l+1)).length),c.bytes.push(l+1)}t.set(f,c)}let o=r-f.offset;for(s=0,a=c.bytes.length-1;s<a;){let i=s+a+1>>1;c.bytes[i]<=o?s=i:a=i-1}let u=ee.decode(f.bytes.subarray(c.bytes[s],o)),m=1;for(let i=0;i<u.length;i++){let l=u.charCodeAt(i);(l<56320||l>57343)&&m++}return{file:f,line:s+1,column:m,unit:u.length+1,offset:c.units[s]+u.length}}}function Wn(e,n){let t=ne(n),r=new Map,s=new Map,a=new Map,f=[];for(let o=0;o<e.map_count();o++){let u=e.map_start(o),m=e.map_end(o),i=`${u}:${m}`,l=r.get(i);if(!l){let g=u>=0?t(u):null,d=e.map_kind(o);s.has(d)||s.set(d,d>=0?e.node_kind_name(d):null);let _=e.map_owner_start(o);_>=0&&!a.has(_)&&a.set(_,e.map_owner_name(o)),l={file:g?.file.key??null,line:g?.line??null,column:g?.column??null,unit:g?.unit??null,start:g?.offset??null,end:g?t(m)?.offset??g.offset:null,kind:s.get(d),owner:_>=0?a.get(_):null,ownerAt:_>=0?_:null},r.set(i,l)}let p=e.map_site_start?.(o)??-1,w=p>=0?t(p):null;f.push({at:e.map_offset(o),...l,site:w&&{file:w.file.key,line:w.line,column:w.column,start:w.offset,end:t(e.map_site_end(o))?.offset??w.offset}})}let c=[];for(let o=0;o<e.map_function_count();o++){let u=e.map_function_start(o);c.push(u>=0?u:null)}return{entries:f,functions:c}}var Nn=["defined","import","helper","wat"];function Un(e,n){e.blame_prepare();let t=ne(n),r=[],s=[],a=new Map,f=new Map,c=new Map,o=g=>{let d=e.blame_node_kind(g);return c.has(d)||c.set(d,d>=0?e.node_kind_name(d):null),c.get(d)},u=g=>{let d=t(e.blame_node_start(g));return d&&{file:d.file.key,line:d.line,column:d.column,start:d.offset,end:t(e.blame_node_end(g))?.offset??d.offset}},m=g=>{if(g<0)return-1;if(!f.has(g)){let d=u(g);f.set(g,d?s.push({name:e.blame_decl_name(g),kind:o(g),...d})-1:-1)}return f.get(g)},i=g=>{if(g<0)return-1;if(!a.has(g)){let d=u(g);a.set(g,d?r.push({...d,kind:o(g),decl:m(e.blame_decl(g))})-1:-1)}return a.get(g)},l=[];for(let g=0;g<e.map_count();g++)l.push({at:e.map_offset(g),place:i(e.blame_map_node(g)),site:i(e.blame_map_site(g))});let p=[];for(let g=0;g<e.map_function_count();g++){let d=ee.decode(Uint8Array.from(e.blame_func_name(g),_=>_.charCodeAt(0)));p.push({place:i(e.blame_func_node(g)),role:Nn[e.blame_func_role(g)],name:d||null})}let w=(g,d)=>Array.from({length:g},(_,v)=>i(d(v)));return{places:r,decls:s,entries:l,funcs:p,types:w(e.blame_type_count(),g=>e.blame_type_node(g)),globals:w(e.blame_glob_count(),g=>e.blame_glob_node(g)),data:w(e.blame_data_count(),g=>e.blame_data_node(g)),memories:w(e.blame_memory_count(),g=>e.blame_memory_node(g))}}function Cn(e){let n=[];for(let t=0;t<e.test_count();t++)n.push({export:`__test_${t}`,name:Ke(e,e.test_mod_start(t),e.test_mod_end(t))+Ye(V(e.src,e.test_name_start(t),e.test_name_end(t)))});return n}var Ke=(e,n,t)=>n<0?"":`${V(e.src,n,t)}: `,Vn={n:`
-`,t:"	",r:"\r",b:"\b",f:"\f"};function Ye(e){return e.slice(1,-1).replace(/\\(u[0-9a-fA-F]{4}|.)/g,(n,t)=>t.length>1?String.fromCharCode(parseInt(t.slice(1),16)):Vn[t]??t)}async function pe(e,n,t,r=new Map){let{resolvePath:s=rn,stdlib:a}=t,f=async d=>(r.has(d)||r.set(d,await(t.readFile.bytes??t.readFile)(d)),r.get(d)),c=zn(e,a),o=[...c.files];Ze.set(e,o);let u=new Map(c.byKey),m=[],i=!1,l=(d,_,v)=>{if(i)return;let k=J.encode(_);new Uint8Array(e.src.buffer).set(k,e.import_missing(d,k.length,v)),i=!0},p=[],w=X(e,o,u,n,await f(n),D.entry);for(let d=0;d<e.import_count();d++){let _=o[e.import_from(d)],v=V(e.src,e.import_path_start(d),e.import_path_end(d)),k=He.test(v),R=!k&&/\.abi\.json"$/.test(v)?s(_.key,JSON.parse(v)):null;if(/^"?(npm|node):/.test(v)||R||k&&typeof a.get(v)=="function"){e.import_foreign(d),m.push({i:d,raw:v,from:_.key,abiFile:R,name:V(e.src,e.import_name_start(d),e.import_name_end(d))});continue}let A=k?v:s(_.key,JSON.parse(v)),T=u.get(A);if(T===void 0){let M=_.role===D.prelude?D.prelude:D.import;if(k){let F=a.get(A);if(typeof F!="string"){l(d,A,2);continue}T=X(e,o,u,A,F,M)}else{let F;try{F=await f(A)}catch{l(d,A,0);continue}T=X(e,o,u,A,F,M)}}e.import_bind(d,T),(p[e.import_from(d)]??=[]).push([d,T])}let g=Pn(p,w);return g&&l(g[0],o[g[1]].key,1),await Zn(e,m,t,f)?(o.diagnostics=e.resolve(),await Qn(e,n,o,t),await qn(e),o):pe(e,n,t,r)}function Pn(e,n){let t=[],r=[[n,0]];for(t[n]=1;r.length;){let s=r.at(-1),a=e[s[0]]?.[s[1]++];if(!a){t[s[0]]=2,r.pop();continue}if(t[a[1]]===1)return a;t[a[1]]||(t[a[1]]=1,r.push([a[1],0]))}return null}async function qn(e){let n=e.wat_count();if(n===0)return;let{assembleWat:t}=await import("./assemble-EOXNQ5ET.js"),r=f=>e.node_kind_name(new Uint8Array(e.node_kind.buffer)[f]),s=f=>{let c=new Int32Array(e.node_child.buffer),o=new Int32Array(e.node_next.buffer),u=[];for(let m=c[f];m>=0;m=o[m])u.push(m);return u},a=f=>{let c=new Int32Array(e.node_first.buffer)[f],o=new Int32Array(e.node_last.buffer)[f];return V(e.src,new Int32Array(e.tok_start.buffer)[c],new Int32Array(e.tok_end.buffer)[o-1])};for(let f=0;f<n;f++){let c=s(e.wat_function(f)),o=c.filter(p=>r(p)==="param_list").flatMap(s).map(p=>{let[w,g]=[s(p)[0],s(p).at(-1)];return{name:a(w),type:a(g)}}),u=c.find(p=>r(p)==="return_type"),m=r(s(u)[0])==="void_type"?"void":a(u),i=c.some(p=>r(p)==="self_param")||r(s(u)[0])==="yield_type",l=t({params:o,result:m,method:i,text:V(e.src,e.wat_text_start(f),e.wat_text_end(f))});if(l.code){let p=e.wat_set(f,l.code.length);new Uint8Array(e.wat_bytes.buffer).set(l.code,p)}else{let{message:p,start:w,end:g}=l.error,d=J.encode(p),_=e.wat_fail(f,w??-1,g??-1,d.length);new Uint8Array(e.src.buffer).set(d,_)}}}var He=/^[a-z][a-zA-Z0-9_]*:[A-Za-z][a-zA-Z0-9_]*$/;function X(e,n,t,r,s,a){let f=typeof s=="string"?J.encode(s):new Uint8Array(s),c=typeof s=="string"?s:new TextDecoder("utf-8",{ignoreBOM:!0}).decode(f),o=e.file_add(f.length,a);return r.startsWith("std:")&&e.file_mark_std?.(o),new Uint8Array(e.src.buffer).set(f,e.file_offset(o)),n.push({key:r,role:a,text:c,offset:e.file_offset(o),bytes:f}),t.set(r,o),n.parsing=!0,e.file_parse(o),n.parsing=!1,o}var Ze=new WeakMap;function Dn(e){return e instanceof RangeError&&/call stack/i.test(e.message)}function Jn(e,n,t){let r={kind:"nested-too-deeply",code:"nested-too-deeply",severity:"error",file:null,message:"Program nested too deeply",notes:["The compiler recurses on nesting; split the expression, or the chain, into smaller ones."]},s=n.parsing?e.parse_deepest_at?.()??-1:-1;s<0&&(s=Ln(e,n));let a=s<0?null:n.findLast(c=>c.offset<=s&&s<=c.offset+c.bytes.length);if(!a)return{...r,message:`${r.message} (${t.message})`};let f=Q(a,s,s);return{...r,file:a.key,...f,end:f.start+1,label:"nested too deeply",message:`${r.message} (at about line ${f.line})`}}function Ln(e,n){let t,r,s,a,f;try{f=e.node_count(),[t,r,s]=["node_child","node_next","node_first"].map(g=>new Int32Array(e[g].buffer,0,f)),a=new Int32Array(e.tok_start.buffer)}catch{return-1}let c=n.filter(g=>g.role===D.entry||g.role===D.import),o=g=>c.some(d=>d.offset<=g&&g<d.offset+d.bytes.length),u=new Uint8Array(f);for(let g=0;g<f;g++)for(let d=t[g];d>=0&&d<f&&!u[d];d=r[d])u[d]=1;let m=new Int32Array(f),i=-1,l=-1,p=0;for(let g=0;g<f;g++){if(u[g]||!o(a[s[g]]))continue;let d=[g];for(;d.length;){let _=d.pop(),v=0;for(let k=t[_];k>=0&&k<f;k=r[k])m[k]=m[_]+1,d.push(k),v++;(i<0||m[_]>m[i])&&(i=_),v>p&&(p=v,l=_)}}let w=i>=0&&m[i]>=200?i:l;return w<0?-1:a[s[w]]}var De=new WeakMap;function Xe(e){let n=De.get(e);if(!n){let t=e.map(f=>J.encode(JSON.stringify(f))),r=new Int32Array(t.length),s=new Uint8Array(t.reduce((f,c)=>f+c.length+1,1)),a=0;s[a++]=91,t.forEach((f,c)=>{c>0&&(s[a++]=44),r[c]=a,s.set(f,a),a+=f.length}),s[a++]=93,n={bytes:s.subarray(0,a),offsets:r},De.set(e,n)}return n}var Je=new WeakMap;function Qe(e){let n=Je.get(e);return n||Je.set(e,n={docs:new Map,views:new Map,wanted:new Set,prelude:null,rebuild:!1}),n}function zn(e,n){let t=Qe(e);if(!t.rebuild&&t.prelude?.files.every(r=>n.get(r.key)===r.text))return e.reset_keep(),t.prelude;e.reset(),t.docs.clear(),t.views.clear();for(let r of t.wanted){let s=Hn(e,r,Yn(e,r,t.docs));t.views.set(r,e.abi_resident_view(s.doc,s.at))}return t.prelude=Gn(e,n),e.seal(),t.rebuild=!1,t.prelude}function Gn(e,n){let t=[],r=new Map,s=n.get("std:Prelude");if(typeof s!="string")return{files:t,byKey:r};X(e,t,r,"std:Prelude",s,D.prelude);for(let f=0;f<e.import_count();f++){let c=V(e.src,e.import_path_start(f),e.import_path_end(f)),o=n.get(c);!He.test(c)||typeof o!="string"||e.import_bind(f,r.get(c)??X(e,t,r,c,o,D.prelude))}let a=n.get("std:JsonRuntime");if(typeof a=="string"&&e.json_runtime_room){let f=J.encode(a),c=e.json_runtime_room(f.length);new Uint8Array(e.src.buffer).set(f,c)}return{files:t,byKey:r}}function en(e,n){let t=e.abi_room(n.length);return new Uint8Array(e.src.buffer).set(n,t),t}var Le=new WeakMap;function Kn(e){let n=Le.get(e);if(!n){let{prefix:t,moduleSpecifier:r,exports:s,names:a,mutableGlobals:f,exportAssignment:c}=e;n={document:Xe(e.types),view:J.encode(JSON.stringify({prefix:t,moduleSpecifier:r,exports:s,names:a,mutableGlobals:f,exportAssignment:c}))},Le.set(e,n)}return n}function Yn(e,n,t){if(!t.has(n.document)){let{bytes:r,offsets:s}=n.document,a=en(e,r);e.abi_offsets_room(s.length),new Int32Array(e.abi_offsets.buffer,0,s.length).set(s),t.set(n.document,e.abi_doc_at(a,s.length))}return t.get(n.document)}function Hn(e,n,t){return{doc:t,at:en(e,n.view)}}async function Zn(e,n,{stdlib:t,resolvePackage:r},s){let a=Qe(e),f=[],c=!1;for(let{i:o,raw:u,from:m,abiFile:i,name:l}of n){let p;try{let w=i?Xn(await s(i)):/^"?(npm|node):/.test(u)?await r(JSON.parse(u),{prefix:l,from:m}):await t.get(u)();p=w.document?w:Kn(w.abi??w)}catch{continue}a.views.has(p)||(a.wanted.add(p),a.rebuild=!0,c=!0),f.push([o,p])}if(c)return!1;for(let[o,u]of f)e.abi_bind(o,a.views.get(u));return!0}var ue=new Map;function Xn(e){let n=typeof e=="string"?e:ee.decode(e);ue.has(n)||ue.set(n,qe(n));let t=ue.get(n);if(!t)throw new Error("Invalid declaration ABI");return t}async function Qn(e,n,t,{resolvePath:r=rn,readBinaryFile:s}){for(let a=0;a<e.embed_files();a++){let f=V(e.src,e.embed_path_start(a),e.embed_path_end(a)),c=e.embed_file?t[e.embed_file(a)]?.key??n:n,o;try{o=await s(r(c,f))}catch{e.embed_fail(a);continue}let u=e.embed_set(a,o.length);new Uint8Array(e.embed_bytes.buffer).set(o,u)}}async function nn(e,n,t={}){let r=e.comptime_mems();for(let s=0;s<=r;s++){let a=[];for(let i=0;i<r;i++)(e.comptime_waiting?e.comptime_waiting(i):s===0)&&a.push(i);if(a.length===0)break;let f=e.compile_program(le.comptime);if(f<0)return-1;let c=a.filter(i=>!e.comptime_can_run||e.comptime_can_run(i));if(c.length===0){for(let i of a)e.comptime_cycle(i);break}let{wasm:o,spec:u}=he(e,f),{exports:m}=await ge(o,u,t);for(let i of c){let l=e.comptime_name(i),p;try{p=await m[`__comptime_run_${l}`]()}catch(d){e.comptime_fail(i,m.__comptime_fuel?.value===0?8:nt(d));continue}let w=new Uint8Array(m[`__comptime_${l}`].buffer,0,p*e.comptime_value_size(i)).slice(),g=e.comptime_set(i,p);new Uint8Array(e.comptime_bytes.buffer).set(w,g)}}return et(e,e.compile_program(n))}async function et(e,n){if(n<0||!e.user_ir_count?.())return n;try{return await WebAssembly.compile(new Uint8Array(e.out.buffer,0,n).slice(),Ge),n}catch(t){if(!(t instanceof WebAssembly.CompileError))throw t;let r=J.encode(String(t.message).replace(/^WebAssembly\.\w+(\(\): | doesn't validate: )/,"")),s=e.ir_invalid_room(r.length);return new Uint8Array(e.src.buffer).set(r,s),e.ir_invalid_report(s,r.length),-1}}function nt(e){let n=String(e?.message??e);return!(e instanceof WebAssembly.RuntimeError)&&!/call stack|recursion/i.test(n)?7:/out of bounds/i.test(n)?1:/unreachable/i.test(n)?2:/divi.*zero|by zero/i.test(n)?3:/overflow/i.test(n)&&!/stack/i.test(n)?4:/null/i.test(n)?5:/call stack|recursion|stack/i.test(n)?6:0}function he(e,n){let t=new Uint8Array(e.out.buffer,0,n).slice(),r=e.host_json_size(),s=r?JSON.parse(V(e.host_json,0,r)):{};return{wasm:t,spec:s}}function tn(e,n){let t=[],r=new Set;for(let s=0;s<e.diagnostic_count();s++){let a=e.diagnostic_file(s),f=`${a}\0${e.diagnostic_start(s)}\0${e.diagnostic_end(s)}\0${e.diagnostic_message(s)}`;if(r.has(f))continue;r.add(f);let c=a>=0?n[a]:null,o={kind:e.diagnostic_kind(s),message:e.diagnostic_message(s),severity:"error",file:c?.key??null};if(c&&Object.assign(o,Q(c,e.diagnostic_start(s),e.diagnostic_end(s))),e.diagnostic_code){o.code=e.diagnostic_code(s).replace(/(?<=[a-z0-9])(?=[A-Z])/g,"-").toLowerCase();for(let u=0;u<e.diagnostic_extras(s);u++){let m=st[e.diagnostic_extra_kind(s,u)],i=e.diagnostic_extra_text(s,u);if(m==="note")(o.notes??=[]).push(i);else if(m==="label"){o.label=i;let l=e.diagnostic_extra_start(s,u),p=e.diagnostic_extra_end(s,u);c&&(l!==e.diagnostic_start(s)||p!==e.diagnostic_end(s))&&(o.focus=Q(c,l,p))}else{let l=n[e.diagnostic_extra_file(s,u)];if(!l)continue;let p={file:l.key,...Q(l,e.diagnostic_extra_start(s,u),e.diagnostic_extra_end(s,u))};m==="fix"?o.fix={...p,text:i,label:e.diagnostic_extra_label(s,u)}:(o.related??=[]).push({...p,role:m,label:i})}}}e.diagnostic_default_label&&o.label==null&&o.file&&(o.label=e.diagnostic_default_label(s)),t.push(o)}return t}var tt=(async()=>{}).constructor;function rt(e,n){if(!e.dsl_count)return[];let t=n.toSorted((a,f)=>a.offset-f.offset),r=a=>t.findLast(f=>f.offset<=a&&a<=f.offset+f.bytes.length)??null,s=[];for(let a=0;a<e.dsl_count();a++){let f=e.es_body_start(a);if(f<0)continue;let{expr:c}=H(V(e.src,f,e.es_body_end(a))),o=`return (
-${c}
-);`,u=null;try{new Function(o)}catch(i){if(!(i instanceof SyntaxError))continue;try{new tt(o)}catch(l){l instanceof SyntaxError&&!/import\.meta/.test(l.message)&&(u=l)}}let m=u&&r(e.dsl_site_start(a));m&&s.push({kind:"es-syntax",code:"es-syntax",message:`@es body is not JavaScript: ${u.message}`,severity:"error",file:m.key,...Q(m,e.dsl_site_start(a),e.dsl_site_end(a)),label:"here"})}return s}function it(e){let n=e.filter(r=>!/^(std|node|npm):/.test(r.key));return[...n.flatMap(r=>Ve(r.text,r.key)),...Pe(n.map(r=>[r.key,r.text]))].map(({kind:r,message:s,primary:a})=>({kind:r,message:s,severity:"warning",file:a.file,start:a.start,end:a.end,line:a.row,column:a.col}))}var st=["label","expected","found","related","note","fix"];function Q(e,n,t){let{units:r,lines:s}=at(e),a=i=>r[Math.min(Math.max(0,i-e.offset),r.length-1)],f=a(n),c=a(t),o=0,u=s.length-1;for(;o<u;){let i=o+u+1>>1;s[i]<=f?o=i:u=i-1}let m=1;for(let i=s[o];i<f;i++){let l=e.text.charCodeAt(i);(l<56320||l>57343)&&m++}return{start:f,end:c,line:o+1,column:m}}var ze=new WeakMap;function at(e){let n=ze.get(e);if(!n){let{bytes:t,text:r}=e,s=new Uint32Array(t.length+1),a=0;for(let c=0;c<t.length;c++){s[c]=a;let o=t[c];(o&192)!==128&&(a+=o>=240?2:1)}s[t.length]=a;let f=[0];for(let c=0;c<r.length;c++){let o=r.charCodeAt(c);(o===10||o===13&&r.charCodeAt(c+1)!==10)&&f.push(c+1)}n={units:s,lines:f},ze.set(e,n)}return n}async function ge(e,n={},{loadGlue:t=null,profiler:r=null,wrap:s=null}={}){let a=e instanceof WebAssembly.Module?e:await WebAssembly.compile(e,Ge),f=n.es??{},c=Z(f),o=c?t?Ne(f,await t(c)):Ue(f):{};r&&(o.profile=r.imports),n.closures&&(o.utu=Me(n.closures,o.utu??{})),n.mems&&(o.utu=Fe(n.mems,o.utu??{})),n.promises&&(o.utu=Ae(n.promises,o.utu??{}),o.utu=$e(n.promises,o.utu)),WebAssembly.Module.imports(a).some(i=>i.module==="utu"&&i.name==="js_tag")&&(o.utu=Ee(o.utu??{})),s?.(o);let u=await WebAssembly.instantiate(a,o),m=Re(Be(u,n.promises),n.exports,n.promises?.asyncExports);return{module:a,instance:u,exports:r?r.attach(u,m):m}}function rn(e,n){if(/^[a-z]+:\/\//i.test(e))return new URL(n,e).href;let t=e.split("/").slice(0,-1);for(let r of n.split("/"))r===".."?t.pop():r!=="."&&t.push(r);return t.join("/")}var ot=/[0-9A-Za-z!#$%&'*+\-./:<=>?@\\^_`|~]/,lt=new Set(["export","mod","struct","tag","enum","proto","fn","type","distinct","let","const","mem","vec","using"]);function ye(e,n){let t=(y,b)=>new b(y.buffer),r=t(e.node_first,Int32Array),s=t(e.node_last,Int32Array),a=t(e.tok_start,Int32Array),f=t(e.tok_end,Int32Array),c=t(e.tok_kind,Uint8Array),o=t(e.node_decl,Int32Array),u=t(e.decl_node,Int32Array),m=t(e.decl_owner,Int32Array),i=e.node_count(),l=new Map,p=y=>{for(let b=n.length-1;b>=0;b--)if(n[b].offset<=y)return y<n[b].offset+n[b].bytes.length?n[b]:null;return null},w=(y,b)=>{let h=l.get(y);if(!h){h=new Int32Array(y.bytes.length+1);let x=0;for(let I=0;I<y.bytes.length;){let S=y.bytes[I],E=S<128?1:S<224?2:S<240?3:4;for(let W=0;W<E;W++)h[I+W]=x;I+=E,x+=E===4?2:1}h[y.bytes.length]=x,l.set(y,h)}return h[b-y.offset]},g=new Array(i),d=y=>{if(y>=0&&y<i&&g[y]!==void 0)return g[y];let b=a[r[y]],h=p(b),x=h?{file:h.key,start:w(h,b),end:w(h,f[s[y]-1])}:null;return y>=0&&y<i&&(g[y]=x),x},_=null,v=y=>{if(!_){_=new Map;for(let b=0;b<i;b++){if(r[b]>=s[b])continue;let h=d(b);h&&(_.has(h.file)||_.set(h.file,[]),_.get(h.file).push(b))}}return _.get(y)??[]},k=null,R=y=>{if(!k){k=new Map;for(let b=0;b<i;b++)M(b)&&(k.has(o[b])||k.set(o[b],[]),k.get(o[b]).push(b))}return k.get(y)??[]},A=null,T=()=>{if(A)return A;A=new Int32Array(e.decl_count()).fill(-1);for(let y=0;y<i;y++){let b=o[y];if(b<0||b>=A.length||!M(y)||u[b]<0)continue;let h=a[r[y]];if(h<a[r[u[b]]]||h>=f[s[u[b]]-1])continue;let x=A[b];(x<0||h<a[r[x]])&&(A[b]=y)}return A},M=y=>o[y]>=0&&r[y]<s[y]&&s[y]-r[y]===1,F=null,O=()=>{if(F)return F;F=new Map;let y=new Uint8Array(e.src.buffer);for(let b=0,h=e.wat_count?.()??0;b<h;b++){let x=e.wat_function(b),I=-1;for(let j=0,U=e.decl_count();j<U&&I<0;j++)u[j]===x&&(I=j);let S=new Map;for(let j=0,U=e.decl_count();j<U;j++){if(m[j]!==I||e.decl_kind_name(j)!=="Param")continue;let B=d(T()[j]>=0?T()[j]:u[j]);B&&S.set(n.find(C=>C.key===B.file)?.text.slice(B.start,B.end),j)}let E=e.wat_text_start(b),W=e.wat_text_end(b),P=p(E);if(!(!P||!S.size))for(let j=E;j<W;j++){let U=y[j];if(U===59&&y[j+1]===59){for(;j<W&&y[j]!==10;)j++;continue}if(U===40&&y[j+1]===59){let ce=0;for(;j<W;j++)if(y[j]===40&&y[j+1]===59)ce++,j++;else if(y[j]===59&&y[j+1]===41&&(ce--,j++,!ce))break;continue}if(U!==36)continue;let B=j+1;for(;B<W&&ot.test(String.fromCharCode(y[B]));)B++;let C=S.get(new TextDecoder().decode(y.subarray(j+1,B)));C!==void 0&&(F.has(C)||F.set(C,[]),F.get(C).push({file:P.key,start:w(P,j+1),end:w(P,B)})),j=B-1}}return F},ie=new TextDecoder,z=y=>{for(let b=r[y];b<s[y];b++){if(c[b]===9)continue;let h=p(a[b]);if(!h)return null;let x=ie.decode(h.bytes.subarray(a[b]-h.offset,f[b]-h.offset));if(!lt.has(x))return x!=="&"&&!/^[A-Za-z_]\w*$/.test(x)?null:{file:h.key,start:w(h,a[b]),end:w(h,f[b])}}return null},se=t(e.node_kind,Uint8Array),xe=(y,b)=>{if(y<0||b<y)return null;let h=p(y);return h&&b<=h.offset+h.bytes.length?{file:h.key,start:w(h,y),end:w(h,b)}:null},q=(y,b,h)=>y?.file===b&&y.start<=h&&h<=y.end,ae=(y,b,h=!1)=>{let x=-1,I=1/0;for(let S of v(y)){let E=d(S);if(!q(E,y,b))continue;let W=E.end-E.start;W<I&&!(h&&!e.node_type(S))&&(x=S,I=W)}return x},G,N=()=>G??=(()=>{let y=[];for(let b=0;b<(e.edge_count?.()??0);b++){let h=e.edge_from_decl(b),x=xe(e.edge_site_start(b),e.edge_site_end(b)),I=h>=0&&u[h]>=0?d(u[h]):null;x&&I&&!(x.file===I.file&&I.start<=x.start&&x.end<=I.end)&&(x=null),y.push({from:h,to:e.edge_to_decl(b),site:x})}return y})(),_n,ve=()=>_n??=(()=>{let y=[];for(let b=0;b<(e.coercion_count?.()??0);b++){let h=e.coercion_node(b);h<0||h>=i||r[h]>=s[h]||y.push({node:h,at:d(h),from:e.coercion_from_text(b),to:e.coercion_to_text(b),kind:e.coercion_kind(b)})}return y})(),wn,xn=()=>wn??=(()=>{let y=new Map;for(let b of N())y.has(b.from)||y.set(b.from,[]),y.get(b.from).push(b);return y})(),fe=new Map,Y=y=>{if(fe.has(y))return fe.get(y);let b=new Set,h=S=>{if(S<0||b.has(S))return 0;b.add(S);let E=e.decl_effects?.(S)??0;for(let W of xn().get(S)??[])E|=h(W.to);return E},x=h(y),I={mask:x,labels:["await","host","throws","traps"].filter((S,E)=>x&1<<E)};return fe.set(y,I),I},de=(y,b)=>{if(b<0||b>=e.decl_count())return null;let h=y.span(b),x=y.definition(b);return!h||!x?null:{decl:b,name:y.text(x),kind:y.kind(b),span:h,selection:x,effects:Y(b)}};return{at:d,declarationAt(y,b){for(let h of v(y)){if(!M(h))continue;let x=d(h);if(x&&x.file===y&&x.start<=b&&b<=x.end)return o[h]}for(let[h,x]of O())if(x.some(I=>I.file===y&&I.start-1<=b&&b<=I.end))return h;return-1},definition(y){let b=u[y];if(b<0)return null;let h=T()[y];return h>=0?d(h):z(b)??d(b)},references(y,{includeDeclaration:b=!0}={}){let h=this.definition(y),x=[];for(let I of R(y)){let S=d(I);if(!S)continue;let E=h&&S.file===h.file&&S.start===h.start;E&&!b||(E?x.unshift(S):x.push(S))}return[...x,...O().get(y)??[]]},span(y){return u[y]>=0?d(u[y]):null},kind(y){return e.decl_kind_name(y)},owner(y){return m[y]},type(y){return e.decl_checked_type(y)},typeDeclaration(y){return e.decl_checked_type_decl(y)},typeDeclarationOfExpressionBefore(y,b,h=!1){let x=[];for(let I of v(y)){let S=d(I);S&&S.file===y&&S.end===b&&x.push([S.start,I])}x.sort((I,S)=>I[0]-S[0]);for(let[,I]of x){let S=e.node_type_decl(I,h?1:0);if(S>=0)return S}return-1},declarations(y=null){let b=[];for(let h=0,x=e.decl_count();h<x;h++){if(u[h]<0)continue;let I=d(u[h]);I&&(y==null||I.file===y)&&b.push({decl:h,kind:e.decl_kind_name(h),owner:m[h],span:I})}return b},names(y){let b=[];for(let h of y==null?Array.from({length:i},(x,I)=>I):v(y)){if(!M(h))continue;let x=d(h);x&&(y==null||x.file===y)&&b.push({decl:o[h],at:x})}for(let[h,x]of O())for(let I of x)(y==null||I.file===y)&&b.push({decl:h,at:I});return b.sort((h,x)=>h.at.file<x.at.file?-1:h.at.file>x.at.file?1:h.at.start-x.at.start),b.filter((h,x)=>x===0||h.at.start!==b[x-1].at.start||h.at.file!==b[x-1].at.file)},explainAt(y,b){let h=ae(y,b,!0);if(h<0)return null;let x=d(h),I=ae(y,b),S=I>=0?o[I]:-1,W=N().filter(B=>B.site&&q(B.site,y,b)).sort((B,C)=>B.site.end-B.site.start-(C.site.end-C.site.start))[0]?.to??-1,P=e.node_field_owner?.(h)??-1,j=[];for(let B=0,C=e.closure_capture_count?.(h)??0;B<C;B++)j.push(e.closure_capture_decl(h,B));let U=[];if(S>=0){let B=this.definition(S);U.push({kind:"binding",decl:S,at:B,type:this.type(S)})}return W>=0&&U.push({kind:"call result",decl:W,at:this.definition(W)}),{node:h,at:x,kind:e.node_kind_name(se[h]),type:e.node_type(h),expectedType:e.node_expected_type?.(h)||"",declaration:S,callTarget:W,field:P>=0?{owner:P,index:e.node_field_index(h)}:null,conversions:ve().filter(B=>B.node===h||q(B.at,y,b)),captures:j,effects:S>=0?Y(S):W>=0?Y(W):{mask:0,labels:[]},wasmType:e.node_wasm_type?.(h)||"",trace:U}},typeTrace(y,b){return this.explainAt(y,b)?.trace??[]},inlayHints(y){let b=[];for(let h=0;h<e.decl_count();h++){if(e.decl_kind_name(h)!=="Local")continue;let x=this.definition(h),I=this.span(h),S=this.type(h);if(!x||!I||x.file!==y||!S)continue;let E=this.text({file:y,start:x.end,end:I.end});/^\s*:/.test(E)||b.push({position:x.end,label:`: ${S}`,kind:"type",at:x})}for(let h of v(y)){if(e.node_kind_name(se[h])!=="closure_expr")continue;let x=d(h);if(x?.file!==y)continue;let I=[];for(let S=0,E=e.closure_capture_count(h);S<E;S++){let W=e.closure_capture_decl(h,S),P=this.definition(W);P&&I.push(this.text(P))}I.length&&b.push({position:x.end,label:` captures ${I.join(", ")}`,kind:"capture",at:x})}for(let h of ve())h.at?.file===y&&b.push({position:h.at.end,label:` \u2192 ${h.to}`,kind:"conversion",at:h.at});for(let h=0;h<e.decl_count();h++){if(u[h]<0||!["Fn","Main"].includes(this.kind(h)))continue;let x=this.definition(h);if(x?.file!==y)continue;let I=Y(h);I.mask&&b.push({position:x.end,label:` !${I.labels.join(", ")}`,kind:"effect",at:x})}return b.sort((h,x)=>h.position-x.position)},effects(y){return Y(y)},prepareCallHierarchy(y,b){let h=this.declarationAt(y,b);h<0&&(h=this.declarations(y).find(I=>q(this.definition(I.decl),y,b))?.decl??-1);let x=de(this,h);return x&&["Fn","Main","ProtoMember"].includes(x.kind)?[x]:[]},incomingCalls(y){let b=new Map;for(let h of N())h.to===y&&h.from>=0&&(b.has(h.from)||b.set(h.from,[]),h.site&&b.get(h.from).push(h.site));return[...b].flatMap(([h,x])=>{let I=de(this,h);return I?[{from:I,sites:x}]:[]})},outgoingCalls(y){let b=new Map;for(let h of N())h.from===y&&h.to>=0&&(b.has(h.to)||b.set(h.to,[]),h.site&&b.get(h.to).push(h.site));return[...b].flatMap(([h,x])=>{let I=de(this,h);return I?[{to:I,sites:x}]:[]})},tokenAt(y,b){let h=n.findIndex(x=>x.key===y);if(h<0)return null;for(let x=e.file_first_token(h),I=e.file_end_token(h);x<I;x++){let S=w(n[h],a[x]);if(S>=b)return null;let E=w(n[h],f[x]);if(b<E||b===E&&c[x]===9)return{kind:c[x],start:S,end:E}}return null},text(y){let b=n.find(h=>h.key===y.file);return b?b.text.slice(y.start,y.end):""}}}function ft(e,n){let t=new Map,r,s=c=>(t.has(c)||t.set(c,(async()=>{let[o,u]=await Promise.all([n(`${c}.types.json`),n(`${c}.offsets`)]);return{bytes:o,offsets:dt(u)}})()),t.get(c)),a=new Map(e),f=new Map;for(let c of["std:Browser","std:JS","std:Web","std:Worker"])typeof e.get(c)=="function"&&a.set(c,()=>(f.has(c)||f.set(c,(async()=>{r??=JSON.parse(new TextDecoder().decode(await n("catalog.json")));let{document:o,view:u}=r[c],[m,i]=await Promise.all([s(o),n(`${u}.view.json`)]);return{document:m,view:i}})()),f.get(c)));return a}function dt(e){let n=new DataView(e.buffer,e.byteOffset,e.byteLength),t=new Int32Array(e.byteLength/4);for(let r=0;r<t.length;r++)t[r]=n.getInt32(r*4,!0);return t}function ct(e){let n=0;for(let t of e){let r=t.codePointAt(0);if(t==="	")n+=4;else{if(r>=768&&r<=879||r>=8203&&r<=8207||r>=65024&&r<=65039)continue;r>=4352&&r<=4447||r>=11904&&r<=42191||r>=44032&&r<=55203||r>=63744&&r<=64255||r>=65072&&r<=65103||r>=65280&&r<=65376||r>=65504&&r<=65510||r>=127744&&r<=128591||r>=129280&&r<=129535||r>=131072&&r<=262141?n+=2:n+=1}}return n}var sn={dark:{bg:[18,20,26],fg:[215,218,224],dim:[118,124,138],rail:[62,67,80],error:[255,107,107],warning:[245,185,66],trap:[199,146,234],expected:[108,182,255],found:[240,166,74],related:[154,163,178],add:[95,211,141],del:[255,123,123],keyword:[179,157,243],string:[158,206,106],number:[232,169,106],type:[125,207,255],function:[130,170,255],comment:[100,108,122],dsl:[158,206,106]},light:{bg:[253,252,249],fg:[43,46,54],dim:[128,133,144],rail:[200,196,186],error:[214,58,58],warning:[183,121,31],trap:[142,68,173],expected:[31,111,209],found:[184,98,11],related:[107,114,128],add:[31,138,76],del:[192,57,43],keyword:[124,77,204],string:[77,124,15],number:[180,83,9],type:[14,116,144],function:[37,99,235],comment:[156,163,175],dsl:[77,124,15]}};function ut(e=globalThis.process?.env??{}){if(e.UTU_THEME==="light"||e.UTU_THEME==="dark")return e.UTU_THEME;let n=Number(e.COLORFGBG?.split(";").pop());return n===7||n===15?"light":"dark"}function mt(e=globalThis.process?.env??{}){return/truecolor|24bit/i.test(e.COLORTERM??"")||["iTerm.app","WezTerm","vscode","ghostty","kitty"].includes(e.TERM_PROGRAM)}function pt([e,n,t]){let r=i=>i<48?0:i<115?1:Math.min(5,Math.floor((i-35)/40)),s=16+36*r(e)+6*r(n)+r(t),a=i=>i===0?0:55+i*40,f=(a(r(e))-e)**2+(a(r(n))-n)**2+(a(r(t))-t)**2,c=Math.round(((e+n+t)/3-8)/10),o=232+Math.max(0,Math.min(23,c)),u=8+10*(o-232);return(u-e)**2+(u-n)**2+(u-t)**2<f?o:s}function ht({color:e=!1,theme:n=ut(),truecolor:t=mt()}={}){let r=sn[n]??sn.dark,s=(c,o)=>t?`\x1B[${c};2;${o.join(";")}m`:`\x1B[${c};5;${pt(o)}m`,a=(c,o)=>c.map((u,m)=>Math.round(r.bg[m]+(u-r.bg[m])*o)),f=!!e;return{on:f,palette:r,fg:c=>f?s(38,c):"",bg:c=>f?s(48,c):"",tint:(c,o)=>f?s(48,a(c,o)):"",bold:f?"\x1B[1m":"",italic:f?"\x1B[3m":"",strike:f?"\x1B[9m":"",reset:f?"\x1B[0m":"",paint(c,o){return f?`${s(38,c)}${o}\x1B[0m`:o}}}function gt(e,n,t,r){let s=n.toUpperCase(),a=e.palette[n]??e.palette.error,c=[`${e.on?`${e.bg(a)}${e.fg(e.palette.bg)}${e.bold} ${s} ${e.reset}`:` ${s} `} ${e.bold}${t}${e.reset}`];return r&&c.push(`${" ".repeat(s.length+3)}${e.paint(e.palette.dim,r)}`),c}function yt(e,n){return(n??[]).map(t=>`  ${e.paint(e.palette.dim,"note")}  ${t}`)}var bt={primary:.32,expected:.24,found:.24,related:.2};function _t(e,n,{color:t=!1,relative:r=c=>c,highlight:s=null,theme:a,truecolor:f}={}){let c=ht({color:t,theme:a,truecolor:f}),o=new Map;return e.map(u=>wt(u,n,c,r,s,o)).join(`
+`}function E(e){return/^\d/.test(e)?`$${e}`:e}function ye(e,n){let t={};for(let[r,a]of Object.entries(e??{})){t[r]={};for(let i of Object.keys(a??{})){if(!(E(i)in n))continue;let s=n[E(i)];t[r][i]=typeof s=="function"?s:()=>s}}return t}function xe(e){let n={};for(let[t,r]of Object.entries(e??{})){n[t]={};for(let[a,i]of Object.entries(r??{})){let s=new Function(`${ge(i)?be:""}return (${i});`)();n[t][a]=typeof s=="function"?s:()=>s}}return n}var fn=/(?<=\b(?:if\b[^{};]*|else\s*))\{[^{};]*;?\s*\}/g,dn=/\b[A-Z]\w*(?:\[[^\]{}]*\])?\s*\{[^{};]*\}/g,cn=/\|[^|{}]*\|\s*\{[^{};]*\}/g;function _e(e,n){let t=[];if(!un(e))return t;let r=0,a=!1,i=[];for(let[s,d]of e.split(`
+`).entries()){let l=d.length>160;if(!l&&!a&&!i.length&&(!d.includes("`")&&!d.includes("/*")||/^\s*\/\//.test(d))){r+=d.length+1;continue}let m="",u=!1;if(!d.trimStart().startsWith("\\\\"))for(let f=0;f<d.length;f++){let p=d[f],g=d[f+1],b=i.length-1;if(a)p==="*"&&g==="/"&&(a=!1,f++);else if(u)p==="\\"?f++:p==='"'&&(u=!1);else if(i[b]==="text")p==="\\"?f++:p==="`"?i.pop():p==="$"&&g==="{"&&(i.push(0),f++);else{if(p==="/"&&g==="/")break;p==="/"&&g==="*"?(a=!0,f++):p==='"'?u=!0:p==="`"?i.push("text"):b>=0?p==="{"?i[b]++:p==="}"&&i[b]--===0&&i.pop():l&&(m+=p)}}let o=()=>(m.replace(dn," ").replace(cn," ").replace(fn," ").match(/[{};]/g)??[]).length;if(l&&m.trim().length>100&&o()>=5){let f=d.search(/\S/)+1;t.push({kind:"compressed-source",severity:"warning",message:"This line packs multiple statements or blocks together. Put statements and block contents on separate, indented lines; keep source readable and minify build output instead.",primary:{file:n,row:s+1,col:f,endRow:s+1,endCol:d.length+1,start:r+f-1,end:r+d.length},related:[],notes:[],fixes:[]})}r+=d.length+1}return t}function un(e){for(let n=0,t;n<e.length;n=t+1)if(t=e.indexOf(`
+`,n),t<0&&(t=e.length),t-n>160)return!0;return!1}function mn(e){return e.replace(/"[^"\n]*"|\/\/[^\n]*|\\\\[^\n]*/g,n=>n[0]==='"'?`"${" ".repeat(n.length-2)}"`:" ".repeat(n.length))}function we(e,n){let t=e.slice(0,n).split(`
+`);return{row:t.length,col:t.at(-1).length+1}}function ve(e){let n=new Set,t=[];for(let[r,a]of e){if(!a.includes("@island")&&!a.includes("invalidate"))continue;let i=mn(a);for(let s of i.matchAll(/@island\s+"/g)){let d=s.index+s[0].length;n.add(a.slice(d,a.indexOf('"',d)))}if(!/^(std|node|npm):/.test(r))for(let s of i.matchAll(/\bwutu\s*\.\s*invalidate\s*\(\s*"/g)){let d=s.index+s[0].length-1,l=a.indexOf('"',d+1)+1;t.push({file:r,source:a,start:d,end:l,name:a.slice(d+1,l-1)})}}return t.filter(r=>!n.has(r.name)).map(({file:r,source:a,start:i,end:s,name:d})=>{let l=we(a,i),m=we(a,s),u=[...n].sort();return{kind:"unknown-island",severity:"warning",message:`No @island named "${d}" exists, so this invalidate refreshes nothing.${u.length?` Known islands: ${u.map(o=>`"${o}"`).join(", ")}.`:""}`,primary:{file:r,row:l.row,col:l.col,endRow:m.row,endCol:m.col,start:i,end:s},related:[],notes:[],fixes:[]}})}function ke(e){let n=null;try{n=JSON.parse(e)}catch{return null}return n?.version===1&&Array.isArray(n.types)&&n.exports&&n.names&&/^[A-Z][A-Za-z0-9_]*$/.test(n.prefix)?n:null}var M={entry:0,import:1,prelude:2,generated:3},J={normal:0,test:1,comptime:2,bench:3,analysis:4},K={none:0,size:1,speed:2},P={small:{optimize:"size",safe:!0},fast:{optimize:"speed",safe:!0},smallUnsafe:{optimize:"size",safe:!1},fastUnsafe:{optimize:"speed",safe:!1},debug:{optimize:"none",safe:!0}};var je=Object.freeze({builtins:["js-string"],importedStringConstants:"'"}),L=new TextDecoder,j=new TextEncoder,T=(e,n,t)=>L.decode(new Uint8Array(e.buffer,n,t-n));async function pn(e,n={}){return(await Z(e,n)).exports}async function hn(e,n,t){let r=t.mode&&Object.hasOwn(P,t.mode)?P[t.mode]:null;if(t.mode&&!r)throw new Error(`no build mode ${t.mode}: ${Object.keys(P).join(", ")}`);let{target:a="normal",optimize:i="size",debugNames:s=!1,safe:d=!1,sourceMap:l=!1,blame:m=!1,profile:u=!1,run:o=!1,luge:f=!1,packStrings:p=!1,externalCss:g=!1,hostCalls:b=!1}={...t,...r};e.set_optimize(K[i]??K.size),e.set_luge?.(f?1:0),e.set_pack_strings?.(p?1:0),e.set_node_types?.(t.nodeTypes?1:0),e.set_safe(d?1:0),e.set_debug_names(s?1:0),e.set_move_limit?.(t.moveLimit??0),e.set_source_map?.(l||m?1:0),e.set_profile?.(u?1:0),e.set_external_css?.(g?1:0),e.set_host_report?.(b?1:0),e.set_run?.(o?1:0);let c,h;try{c=await Y(e,n,t),h=await qe(e,J[a]??J.normal,t)}catch(k){if(!kn(k))throw k;return c=Be.get(e)??[],{wasm:null,spec:null,diagnostics:[In(e,c,k)],files:c}}let y=Nn(e,c),x=Ne(e,c).concat(y,On(c));return h<0||y.length?{wasm:null,spec:null,diagnostics:x,files:c}:{...H(e,h),diagnostics:x,files:c,tests:a==="test"?xn(e):[],benches:a==="bench"?gn(e):[],map:l&&e.map_count?yn(e,c):null,css:g&&e.css_count?Array.from({length:e.css_count()},(k,_)=>e.css_text(_)):[],...b&&e.host_call_count?{hostCalls:Wn(e,c)}:{},...u?{frames:bn(e,c)}:{},...o&&e.run_leaf?.()?{array:{levels:e.run_levels(),leaf:e.run_leaf()}}:{}}}function bn(e,n){let t=D(n),r=[];for(let a=0;a<e.profile_count();a++){let i=e.profile_at(a),s=i>=0?t(i):null;r.push({name:e.profile_name(a),file:s?.file.key??null,line:s?.line??null})}return r}function gn(e){let n=[];for(let t=0;t<e.bench_count();t++)n.push({export:`__bench_${t}`,name:$e(e,e.bench_mod_start(t),e.bench_mod_end(t))+Fe(T(e.src,e.bench_name_start(t),e.bench_name_end(t)))});return n}function D(e){let n=e.toSorted((r,a)=>r.offset-a.offset),t=new Map;return r=>{let a=0,i=n.length-1,s=null;for(;a<=i;){let o=a+i>>1;n[o].offset<=r?(s=n[o],a=o+1):i=o-1}if(!s||r>s.offset+s.bytes.length)return null;let d=t.get(s);if(!d){d={bytes:[0],units:[0]};let{bytes:o}=s;for(let f=0;f<o.length;f++){if(o[f]!==10&&(o[f]!==13||o[f+1]===10))continue;let p=d.bytes.at(-1);d.units.push(d.units.at(-1)+L.decode(o.subarray(p,f+1)).length),d.bytes.push(f+1)}t.set(s,d)}let l=r-s.offset;for(a=0,i=d.bytes.length-1;a<i;){let o=a+i+1>>1;d.bytes[o]<=l?a=o:i=o-1}let m=L.decode(s.bytes.subarray(d.bytes[a],l)),u=1;for(let o=0;o<m.length;o++){let f=m.charCodeAt(o);(f<56320||f>57343)&&u++}return{file:s,line:a+1,column:u,unit:m.length+1,offset:d.units[a]+m.length}}}function yn(e,n){let t=D(n),r=new Map,a=new Map,i=new Map,s=[];for(let l=0;l<e.map_count();l++){let m=e.map_start(l),u=e.map_end(l),o=`${m}:${u}`,f=r.get(o);if(!f){let b=m>=0?t(m):null,c=e.map_kind(l);a.has(c)||a.set(c,c>=0?e.node_kind_name(c):null);let h=e.map_owner_start(l);h>=0&&!i.has(h)&&i.set(h,e.map_owner_name(l)),f={file:b?.file.key??null,line:b?.line??null,column:b?.column??null,unit:b?.unit??null,start:b?.offset??null,end:b?t(u)?.offset??b.offset:null,kind:a.get(c),owner:h>=0?i.get(h):null,ownerAt:h>=0?h:null},r.set(o,f)}let p=e.map_site_start?.(l)??-1,g=p>=0?t(p):null;s.push({at:e.map_offset(l),...f,site:g&&{file:g.file.key,line:g.line,column:g.column,start:g.offset,end:t(e.map_site_end(l))?.offset??g.offset}})}let d=[];for(let l=0;l<e.map_function_count();l++){let m=e.map_function_start(l);d.push(m>=0?m:null)}return{entries:s,functions:d}}function xn(e){let n=[];for(let t=0;t<e.test_count();t++)n.push({export:`__test_${t}`,name:$e(e,e.test_mod_start(t),e.test_mod_end(t))+Fe(T(e.src,e.test_name_start(t),e.test_name_end(t)))});return n}var $e=(e,n,t)=>n<0?"":`${T(e.src,n,t)}: `,wn={n:`
+`,t:"	",r:"\r",b:"\b",f:"\f"};function Fe(e){return e.slice(1,-1).replace(/\\(u[0-9a-fA-F]{4}|.)/g,(n,t)=>t.length>1?String.fromCharCode(parseInt(t.slice(1),16)):wn[t]??t)}async function Y(e,n,t,r=new Map){let{resolvePath:a=Oe,stdlib:i}=t,s=async c=>(r.has(c)||r.set(c,await(t.readFile.bytes??t.readFile)(c)),r.get(c)),d=An(e,i),l=[...d.files];Be.set(e,l);let m=new Map(d.byKey),u=[],o=!1,f=(c,h,y)=>{if(o)return;let x=j.encode(h);new Uint8Array(e.src.buffer).set(x,e.import_missing(c,x.length,y)),o=!0},p=[],g=W(e,l,m,n,await s(n),M.entry);for(let c=0;c<e.import_count();c++){let h=l[e.import_from(c)],y=T(e.src,e.import_path_start(c),e.import_path_end(c)),x=Ee.test(y),k=!x&&/\.abi\.json"$/.test(y)?a(h.key,JSON.parse(y)):null;if(/^"?(npm|node):/.test(y)||k||x&&typeof i.get(y)=="function"){e.import_foreign(c),u.push({i:c,raw:y,from:h.key,abiFile:k,name:T(e.src,e.import_name_start(c),e.import_name_end(c))});continue}let _=x?y:a(h.key,JSON.parse(y)),v=m.get(_);if(v===void 0){let I=h.role===M.prelude?M.prelude:M.import;if(x){let S=i.get(_);if(typeof S!="string"){f(c,_,2);continue}v=W(e,l,m,_,S,I)}else{let S;try{S=await s(_)}catch{f(c,_,0);continue}v=W(e,l,m,_,S,I)}}e.import_bind(c,v),(p[e.import_from(c)]??=[]).push([c,v])}let b=_n(p,g);return b&&f(b[0],l[b[1]].key,1),await Fn(e,u,t,s)?(l.diagnostics=e.resolve(),await Bn(e,n,l,t),await vn(e),l):Y(e,n,t,r)}function _n(e,n){let t=[],r=[[n,0]];for(t[n]=1;r.length;){let a=r.at(-1),i=e[a[0]]?.[a[1]++];if(!i){t[a[0]]=2,r.pop();continue}if(t[i[1]]===1)return i;t[i[1]]||(t[i[1]]=1,r.push([i[1],0]))}return null}async function vn(e){let n=e.wat_count();if(n===0)return;let{assembleWat:t}=await import("./assemble-EOXNQ5ET.js"),r=s=>e.node_kind_name(new Uint8Array(e.node_kind.buffer)[s]),a=s=>{let d=new Int32Array(e.node_child.buffer),l=new Int32Array(e.node_next.buffer),m=[];for(let u=d[s];u>=0;u=l[u])m.push(u);return m},i=s=>{let d=new Int32Array(e.node_first.buffer)[s],l=new Int32Array(e.node_last.buffer)[s];return T(e.src,new Int32Array(e.tok_start.buffer)[d],new Int32Array(e.tok_end.buffer)[l-1])};for(let s=0;s<n;s++){let d=a(e.wat_function(s)),l=d.filter(p=>r(p)==="param_list").flatMap(a).map(p=>{let[g,b]=[a(p)[0],a(p).at(-1)];return{name:i(g),type:i(b)}}),m=d.find(p=>r(p)==="return_type"),u=r(a(m)[0])==="void_type"?"void":i(m),o=d.some(p=>r(p)==="self_param")||r(a(m)[0])==="yield_type",f=t({params:l,result:u,method:o,text:T(e.src,e.wat_text_start(s),e.wat_text_end(s))});if(f.code){let p=e.wat_set(s,f.code.length);new Uint8Array(e.wat_bytes.buffer).set(f.code,p)}else{let{message:p,start:g,end:b}=f.error,c=j.encode(p),h=e.wat_fail(s,g??-1,b??-1,c.length);new Uint8Array(e.src.buffer).set(c,h)}}}var Ee=/^[a-z][a-zA-Z0-9_]*:[A-Za-z][a-zA-Z0-9_]*$/;function W(e,n,t,r,a,i){let s=typeof a=="string"?j.encode(a):new Uint8Array(a),d=typeof a=="string"?a:new TextDecoder("utf-8",{ignoreBOM:!0}).decode(s),l=e.file_add(s.length,i);return r.startsWith("std:")&&e.file_mark_std?.(l),new Uint8Array(e.src.buffer).set(s,e.file_offset(l)),Ie(e,n,l),n.push({key:r,role:i,text:d,offset:e.file_offset(l),bytes:s}),t.set(r,l),n.parsing=!0,e.file_parse(l),n.parsing=!1,Ie(e,n,e.file_count()),l}function Ie(e,n,t){for(;n.length<t;){let r=n.length;n.push({key:`<generated ${r}>`,role:M.generated,text:"",offset:e.file_offset(r),bytes:new Uint8Array(0)})}}var Be=new WeakMap;function kn(e){return e instanceof RangeError&&/call stack/i.test(e.message)}function In(e,n,t){let r={kind:"nested-too-deeply",code:"nested-too-deeply",severity:"error",file:null,message:"Program nested too deeply",notes:["The compiler recurses on nesting; split the expression, or the chain, into smaller ones."]},a=n.parsing?e.parse_deepest_at?.()??-1:-1;a<0&&(a=Sn(e,n));let i=a<0?null:n.findLast(d=>d.offset<=a&&a<=d.offset+d.bytes.length);if(!i)return{...r,message:`${r.message} (${t.message})`};let s=B(i,a,a);return{...r,file:i.key,...s,end:s.start+1,label:"nested too deeply",message:`${r.message} (at about line ${s.line})`}}function Sn(e,n){let t,r,a,i,s;try{s=e.node_count(),[t,r,a]=["node_child","node_next","node_first"].map(b=>new Int32Array(e[b].buffer,0,s)),i=new Int32Array(e.tok_start.buffer)}catch{return-1}let d=n.filter(b=>b.role===M.entry||b.role===M.import),l=b=>d.some(c=>c.offset<=b&&b<c.offset+c.bytes.length),m=new Uint8Array(s);for(let b=0;b<s;b++)for(let c=t[b];c>=0&&c<s&&!m[c];c=r[c])m[c]=1;let u=new Int32Array(s),o=-1,f=-1,p=0;for(let b=0;b<s;b++){if(m[b]||!l(i[a[b]]))continue;let c=[b];for(;c.length;){let h=c.pop(),y=0;for(let x=t[h];x>=0&&x<s;x=r[x])u[x]=u[h]+1,c.push(x),y++;(o<0||u[h]>u[o])&&(o=h),y>p&&(p=y,f=h)}}let g=o>=0&&u[o]>=200?o:f;return g<0?-1:i[a[g]]}var Se=new WeakMap;function Re(e){let n=Se.get(e);if(!n){let t=e.map(s=>j.encode(JSON.stringify(s))),r=new Int32Array(t.length),a=new Uint8Array(t.reduce((s,d)=>s+d.length+1,1)),i=0;a[i++]=91,t.forEach((s,d)=>{d>0&&(a[i++]=44),r[d]=i,a.set(s,i),i+=s.length}),a[i++]=93,n={bytes:a.subarray(0,i),offsets:r},Se.set(e,n)}return n}var Ae=new WeakMap;function Ue(e){let n=Ae.get(e);return n||Ae.set(e,n={docs:new Map,views:new Map,wanted:new Set,prelude:null,rebuild:!1}),n}function An(e,n){let t=Ue(e);if(!t.rebuild&&t.prelude?.files.every(r=>n.get(r.key)===r.text))return e.reset_keep(),t.prelude;e.reset(),t.docs.clear(),t.views.clear();for(let r of t.wanted){let a=$n(e,r,jn(e,r,t.docs));t.views.set(r,e.abi_resident_view(a.doc,a.at))}return t.prelude=Tn(e,n),e.seal(),t.rebuild=!1,t.prelude}function Tn(e,n){let t=[],r=new Map,a=n.get("std:Prelude");if(typeof a!="string")return{files:t,byKey:r};W(e,t,r,"std:Prelude",a,M.prelude);for(let s=0;s<e.import_count();s++){let d=T(e.src,e.import_path_start(s),e.import_path_end(s)),l=n.get(d);!Ee.test(d)||typeof l!="string"||e.import_bind(s,r.get(d)??W(e,t,r,d,l,M.prelude))}let i=n.get("std:JsonRuntime");if(typeof i=="string"&&e.json_runtime_room){let s=j.encode(i),d=e.json_runtime_room(s.length);new Uint8Array(e.src.buffer).set(s,d)}return{files:t,byKey:r}}function We(e,n){let t=e.abi_room(n.length);return new Uint8Array(e.src.buffer).set(n,t),t}var Te=new WeakMap;function Mn(e){let n=Te.get(e);if(!n){let{prefix:t,moduleSpecifier:r,exports:a,names:i,mutableGlobals:s,exportAssignment:d}=e;n={document:Re(e.types),view:j.encode(JSON.stringify({prefix:t,moduleSpecifier:r,exports:a,names:i,mutableGlobals:s,exportAssignment:d}))},Te.set(e,n)}return n}function jn(e,n,t){if(!t.has(n.document)){let{bytes:r,offsets:a}=n.document,i=We(e,r);e.abi_offsets_room(a.length),new Int32Array(e.abi_offsets.buffer,0,a.length).set(a),t.set(n.document,e.abi_doc_at(i,a.length))}return t.get(n.document)}function $n(e,n,t){return{doc:t,at:We(e,n.view)}}async function Fn(e,n,{stdlib:t,resolvePackage:r},a){let i=Ue(e),s=[],d=!1;for(let{i:l,raw:m,from:u,abiFile:o,name:f}of n){let p;try{let g=o?En(await a(o)):/^"?(npm|node):/.test(m)?await r(JSON.parse(m),{prefix:f,from:u}):await t.get(m)();p=g.document?g:Mn(g.abi??g)}catch{continue}i.views.has(p)||(i.wanted.add(p),i.rebuild=!0,d=!0),s.push([l,p])}if(d)return!1;for(let[l,m]of s)e.abi_bind(l,i.views.get(m));return!0}var G=new Map;function En(e){let n=typeof e=="string"?e:L.decode(e);G.has(n)||G.set(n,ke(n));let t=G.get(n);if(!t)throw new Error("Invalid declaration ABI");return t}async function Bn(e,n,t,{resolvePath:r=Oe,readBinaryFile:a}){for(let i=0;i<e.embed_files();i++){let s=T(e.src,e.embed_path_start(i),e.embed_path_end(i)),d=e.embed_file?t[e.embed_file(i)]?.key??n:n,l;try{l=await a(r(d,s))}catch{e.embed_fail(i);continue}let m=e.embed_set(i,l.length);new Uint8Array(e.embed_bytes.buffer).set(l,m)}}async function qe(e,n,t={}){let r=e.comptime_mems();for(let a=0;a<=r;a++){let i=[];for(let o=0;o<r;o++)(e.comptime_waiting?e.comptime_waiting(o):a===0)&&i.push(o);if(i.length===0)break;let s=e.compile_program(J.comptime);if(s<0)return-1;let d=i.filter(o=>!e.comptime_can_run||e.comptime_can_run(o));if(d.length===0){for(let o of i)e.comptime_cycle(o);break}let{wasm:l,spec:m}=H(e,s),{exports:u}=await Z(l,m,t);for(let o of d){let f=e.comptime_name(o),p;try{p=await u[`__comptime_run_${f}`]()}catch(c){e.comptime_fail(o,u.__comptime_fuel?.value===0?8:Un(c));continue}let g=new Uint8Array(u[`__comptime_${f}`].buffer,0,p*e.comptime_value_size(o)).slice(),b=e.comptime_set(o,p);new Uint8Array(e.comptime_bytes.buffer).set(g,b)}}return Rn(e,e.compile_program(n))}async function Rn(e,n){if(n<0||!e.user_ir_count?.())return n;try{return await WebAssembly.compile(new Uint8Array(e.out.buffer,0,n).slice(),je),n}catch(t){if(!(t instanceof WebAssembly.CompileError))throw t;let r=j.encode(String(t.message).replace(/^WebAssembly\.\w+(\(\): | doesn't validate: )/,"")),a=e.ir_invalid_room(r.length);return new Uint8Array(e.src.buffer).set(r,a),e.ir_invalid_report(a,r.length),-1}}function Un(e){let n=String(e?.message??e);return!(e instanceof WebAssembly.RuntimeError)&&!/call stack|recursion/i.test(n)?7:/out of bounds/i.test(n)?1:/unreachable/i.test(n)?2:/divi.*zero|by zero/i.test(n)?3:/overflow/i.test(n)&&!/stack/i.test(n)?4:/null/i.test(n)?5:/call stack|recursion|stack/i.test(n)?6:0}function H(e,n){let t=new Uint8Array(e.out.buffer,0,n).slice(),r=e.host_json_size(),a=r?JSON.parse(T(e.host_json,0,r)):{};return{wasm:t,spec:a}}function Wn(e,n){let t=new Map;for(let r=0;r<e.host_call_count();r++){let a=n[e.host_call_file(r)];if(!a)continue;let i={file:a.key,...B(a,e.host_call_start(r),e.host_call_end(r)),glue:e.host_call_glue(r),inLoop:!!e.host_call_in_loop?.(r)};t.set(`${i.file}\0${i.start}\0${i.glue}`,i)}return[...t.values()].sort((r,a)=>r.file<a.file?-1:r.file>a.file?1:r.start-a.start)}function Ne(e,n){let t=[],r=new Set;for(let a=0;a<e.diagnostic_count();a++){let i=e.diagnostic_file(a),s=`${i}\0${e.diagnostic_start(a)}\0${e.diagnostic_end(a)}\0${e.diagnostic_message(a)}`;if(r.has(s))continue;r.add(s);let d=i>=0?n[i]:null,l={kind:e.diagnostic_kind(a),message:e.diagnostic_message(a),severity:"error",file:d?.key??null};if(d&&Object.assign(l,B(d,e.diagnostic_start(a),e.diagnostic_end(a))),e.diagnostic_code){l.code=e.diagnostic_code(a).replace(/(?<=[a-z0-9])(?=[A-Z])/g,"-").toLowerCase();for(let m=0;m<e.diagnostic_extras(a);m++){let u=zn[e.diagnostic_extra_kind(a,m)],o=e.diagnostic_extra_text(a,m);if(u==="note")(l.notes??=[]).push(o);else if(u==="label"){l.label=o;let f=e.diagnostic_extra_start(a,m),p=e.diagnostic_extra_end(a,m);d&&(f!==e.diagnostic_start(a)||p!==e.diagnostic_end(a))&&(l.focus=B(d,f,p))}else{let f=n[e.diagnostic_extra_file(a,m)];if(!f)continue;let p={file:f.key,...B(f,e.diagnostic_extra_start(a,m),e.diagnostic_extra_end(a,m))};u==="fix"?l.fix={...p,text:o,label:e.diagnostic_extra_label(a,m)}:(l.related??=[]).push({...p,role:u,label:o})}}}e.diagnostic_default_label&&l.label==null&&l.file&&(l.label=e.diagnostic_default_label(a)),t.push(l)}return t}var qn=(async()=>{}).constructor;function Nn(e,n){if(!e.dsl_count)return[];let t=n.toSorted((i,s)=>i.offset-s.offset),r=i=>t.findLast(s=>s.offset<=i&&i<=s.offset+s.bytes.length)??null,a=[];for(let i=0;i<e.dsl_count();i++){let s=e.es_body_start(i);if(s<0)continue;let{expr:d}=R(T(e.src,s,e.es_body_end(i))),l=`return (
+${d}
+);`,m=null;try{new Function(l)}catch(o){if(!(o instanceof SyntaxError))continue;try{new qn(l)}catch(f){f instanceof SyntaxError&&!/import\.meta/.test(f.message)&&(m=f)}}let u=m&&r(e.dsl_site_start(i));u&&a.push({kind:"es-syntax",code:"es-syntax",message:`@es body is not JavaScript: ${m.message}`,severity:"error",file:u.key,...B(u,e.dsl_site_start(i),e.dsl_site_end(i)),label:"here"})}return a}function On(e){let n=e.filter(r=>!/^(std|node|npm):/.test(r.key));return[...n.flatMap(r=>_e(r.text,r.key)),...ve(n.map(r=>[r.key,r.text]))].map(({kind:r,message:a,primary:i})=>({kind:r,message:a,severity:"warning",file:i.file,start:i.start,end:i.end,line:i.row,column:i.col}))}var zn=["label","expected","found","related","note","fix"];function B(e,n,t){let{units:r,lines:a}=Vn(e),i=o=>r[Math.min(Math.max(0,o-e.offset),r.length-1)],s=i(n),d=i(t),l=0,m=a.length-1;for(;l<m;){let o=l+m+1>>1;a[o]<=s?l=o:m=o-1}let u=1;for(let o=a[l];o<s;o++){let f=e.text.charCodeAt(o);(f<56320||f>57343)&&u++}return{start:s,end:d,line:l+1,column:u}}var Me=new WeakMap;function Vn(e){let n=Me.get(e);if(!n){let{bytes:t,text:r}=e,a=new Uint32Array(t.length+1),i=0;for(let d=0;d<t.length;d++){a[d]=i;let l=t[d];(l&192)!==128&&(i+=l>=240?2:1)}a[t.length]=i;let s=[0];for(let d=0;d<r.length;d++){let l=r.charCodeAt(d);(l===10||l===13&&r.charCodeAt(d+1)!==10)&&s.push(d+1)}n={units:a,lines:s},Me.set(e,n)}return n}async function Z(e,n={},{loadGlue:t=null,profiler:r=null,wrap:a=null}={}){let i=e instanceof WebAssembly.Module?e:await WebAssembly.compile(e,je),s=n.es??{},d=U(s),l=d?t?ye(s,await t(d)):xe(s):{};r&&(l.profile=r.imports),n.closures&&(l.utu=de(n.closures,l.utu??{})),n.mems&&(l.utu=ce(n.mems,l.utu??{})),n.promises&&(l.utu=se(n.promises,l.utu??{}),l.utu=le(n.promises,l.utu)),WebAssembly.Module.imports(i).some(o=>o.module==="utu"&&o.name==="js_tag")&&(l.utu=ue(l.utu??{})),a?.(l);let m=await WebAssembly.instantiate(i,l),u=he(me(m,n.promises),n.exports,n.promises?.asyncExports);return{module:i,instance:m,exports:r?r.attach(m,u):u}}function Oe(e,n){if(/^[a-z]+:\/\//i.test(e))return new URL(n,e).href;let t=e.split("/").slice(0,-1);for(let r of n.split("/"))r===".."?t.pop():r!=="."&&t.push(r);return t.join("/")}function X(e,n){if(!e.query_open)throw new Error("programIndex needs the tools (loadNodeCompiler): the compiler has no queries");e.query_open(n.map(i=>i.key).join(`
+`));let t=new Map(n.map((i,s)=>[i.key,s])),r=i=>i==null?-1:t.get(i)??-2,a=i=>JSON.parse(i);return{at:i=>a(e.query_at(i)),declarationAt:(i,s)=>e.query_declaration_at(r(i),s),definition:i=>a(e.query_definition(i)),references:(i,{includeDeclaration:s=!0}={})=>a(e.query_references(i,s?1:0)),kind:i=>e.decl_kind_name(i),declarations:(i=null)=>a(e.query_declarations(r(i))),names:i=>a(e.query_names(r(i))),explainAt:(i,s)=>a(e.query_explain(r(i),s)),explainHover:(i,s)=>e.query_explain_hover(r(i),s)||null,typeTrace(i,s){return this.explainAt(i,s)?.trace??[]},inlayHints:i=>a(e.query_inlay_hints(r(i))),prepareCallHierarchy:(i,s)=>a(e.query_prepare_calls(r(i),s)),incomingCalls:i=>a(e.query_incoming_calls(i)),outgoingCalls:i=>a(e.query_outgoing_calls(i)),text(i){let s=n[t.get(i.file)];return s?s.text.slice(i.start,i.end):""},hover:(i,s)=>a(e.query_hover(r(i),s)),linkedReferences:(i,s=!0,d="")=>a(e.query_linked_references(i,s?1:0,d)),rootDefinition:i=>a(e.query_root_definition(i)),highlights:(i,s)=>a(e.query_highlights(r(i),s)),rename:(i,s)=>a(e.query_rename(r(i),s)),entryPoint:(i,s)=>e.query_entry_point(r(i),s)===1,bindings:i=>a(e.query_bindings(r(i))),declarationNamed:(i,s,d=!1)=>e.query_declaration_named(r(i),s,d?1:0),symbols:i=>a(e.query_symbols(r(i))),semanticTokens:i=>a(e.query_semantic(r(i))),completionStart:(i,s)=>e.query_completion_start(r(i),s),completions:(i,s,d)=>a(e.query_completions(r(i),s,d))}}function Cn(e,n){let t=new Map,r,a=d=>(t.has(d)||t.set(d,(async()=>{let[l,m]=await Promise.all([n(`${d}.types.json`),n(`${d}.offsets`)]);return{bytes:l,offsets:Pn(m)}})()),t.get(d)),i=new Map(e),s=new Map;for(let d of["std:Browser","std:JS","std:Web","std:Worker"])typeof e.get(d)=="function"&&i.set(d,()=>(s.has(d)||s.set(d,(async()=>{r??=JSON.parse(new TextDecoder().decode(await n("catalog.json")));let{document:l,view:m}=r[d],[u,o]=await Promise.all([a(l),n(`${m}.view.json`)]);return{document:u,view:o}})()),s.get(d)));return i}function Pn(e){let n=new DataView(e.buffer,e.byteOffset,e.byteLength),t=new Int32Array(e.byteLength/4);for(let r=0;r<t.length;r++)t[r]=n.getInt32(r*4,!0);return t}function Jn(e){let n=0;for(let t of e){let r=t.codePointAt(0);if(t==="	")n+=4;else{if(r>=768&&r<=879||r>=8203&&r<=8207||r>=65024&&r<=65039)continue;r>=4352&&r<=4447||r>=11904&&r<=42191||r>=44032&&r<=55203||r>=63744&&r<=64255||r>=65072&&r<=65103||r>=65280&&r<=65376||r>=65504&&r<=65510||r>=127744&&r<=128591||r>=129280&&r<=129535||r>=131072&&r<=262141?n+=2:n+=1}}return n}var ze={dark:{bg:[18,20,26],fg:[215,218,224],dim:[118,124,138],rail:[62,67,80],error:[255,107,107],warning:[245,185,66],trap:[199,146,234],expected:[108,182,255],found:[240,166,74],related:[154,163,178],add:[95,211,141],del:[255,123,123],keyword:[179,157,243],string:[158,206,106],number:[232,169,106],type:[125,207,255],function:[130,170,255],comment:[100,108,122],dsl:[158,206,106]},light:{bg:[253,252,249],fg:[43,46,54],dim:[128,133,144],rail:[200,196,186],error:[214,58,58],warning:[183,121,31],trap:[142,68,173],expected:[31,111,209],found:[184,98,11],related:[107,114,128],add:[31,138,76],del:[192,57,43],keyword:[124,77,204],string:[77,124,15],number:[180,83,9],type:[14,116,144],function:[37,99,235],comment:[156,163,175],dsl:[77,124,15]}};function Ln(e=globalThis.process?.env??{}){if(e.UTU_THEME==="light"||e.UTU_THEME==="dark")return e.UTU_THEME;let n=Number(e.COLORFGBG?.split(";").pop());return n===7||n===15?"light":"dark"}function Dn(e=globalThis.process?.env??{}){return/truecolor|24bit/i.test(e.COLORTERM??"")||["iTerm.app","WezTerm","vscode","ghostty","kitty"].includes(e.TERM_PROGRAM)}function Gn([e,n,t]){let r=o=>o<48?0:o<115?1:Math.min(5,Math.floor((o-35)/40)),a=16+36*r(e)+6*r(n)+r(t),i=o=>o===0?0:55+o*40,s=(i(r(e))-e)**2+(i(r(n))-n)**2+(i(r(t))-t)**2,d=Math.round(((e+n+t)/3-8)/10),l=232+Math.max(0,Math.min(23,d)),m=8+10*(l-232);return(m-e)**2+(m-n)**2+(m-t)**2<s?l:a}function Kn({color:e=!1,theme:n=Ln(),truecolor:t=Dn()}={}){let r=ze[n]??ze.dark,a=(d,l)=>t?`\x1B[${d};2;${l.join(";")}m`:`\x1B[${d};5;${Gn(l)}m`,i=(d,l)=>d.map((m,u)=>Math.round(r.bg[u]+(m-r.bg[u])*l)),s=!!e;return{on:s,palette:r,fg:d=>s?a(38,d):"",bg:d=>s?a(48,d):"",tint:(d,l)=>s?a(48,i(d,l)):"",bold:s?"\x1B[1m":"",italic:s?"\x1B[3m":"",strike:s?"\x1B[9m":"",reset:s?"\x1B[0m":"",paint(d,l){return s?`${a(38,d)}${l}\x1B[0m`:l}}}function Yn(e,n,t,r){let a=n.toUpperCase(),i=e.palette[n]??e.palette.error,d=[`${e.on?`${e.bg(i)}${e.fg(e.palette.bg)}${e.bold} ${a} ${e.reset}`:` ${a} `} ${e.bold}${t}${e.reset}`];return r&&d.push(`${" ".repeat(a.length+3)}${e.paint(e.palette.dim,r)}`),d}function Hn(e,n){return(n??[]).map(t=>`  ${e.paint(e.palette.dim,"note")}  ${t}`)}var Zn={primary:.32,expected:.24,found:.24,related:.2};function Xn(e,n,{color:t=!1,relative:r=d=>d,highlight:a=null,theme:i,truecolor:s}={}){let d=Kn({color:t,theme:i,truecolor:s}),l=new Map;return e.map(m=>Qn(m,n,d,r,a,l)).join(`
 
-`)}function an(e,n){let t=n.get(e);if(!t){t=[0];for(let r of e.matchAll(/\r\n?|\n/g))t.push(r.index+r[0].length);n.set(e,t)}return t}function be(e,n){let t=0,r=e.length-1;for(;t<r;){let s=t+r+1>>1;e[s]<=n?t=s:r=s-1}return t}function wt(e,n,t,r,s,a){let f=e.severity??"error",c=t.palette[f]??t.palette.error,o=e.code??e.kind??"",u=e.focus??e,m=e.file!=null?`${r(e.file)}${u.line!=null?`:${u.line}:${u.column}`:""}`:"",i=gt(t,f,e.message,[o,m].filter(Boolean).join(" \xB7 ")),l=[];e.file!=null&&e.start!=null&&n.get(e.file)!=null&&l.push({file:e.file,start:e.focus?.start??e.start,end:e.focus?.end??e.end,role:"primary",label:e.label});for(let _ of e.related??[])n.get(_.file)!=null&&l.push({file:_.file,start:_.start,end:_.end,role:_.role,label:_.label});let w=[...new Set(l.map(_=>_.file))].map(_=>xt(n.get(_),an(n.get(_),a),_,l.filter(v=>v.file===_),e.file===_)),g=Math.max(2,...w.flatMap(_=>_.rows.filter(v=>v.line!=null).map(v=>String(v.line+1).length))),d=_=>`${t.paint(t.palette.dim,String(_??"").padStart(g))} ${t.paint(t.palette.rail,"\u2502")} `;for(let _ of w){i.push(""),_.file!==e.file&&i.push(`${" ".repeat(g)} ${t.paint(t.palette.rail,"\u256D\u2500")} ${t.paint(t.palette.dim,r(_.file))}`);for(let v of _.rows){if(v.gap){i.push(`${" ".repeat(g)} ${t.paint(t.palette.rail,"\u2506")}`);continue}i.push(d(v.line+1)+vt(v,_,t,c,s));for(let k of kt(v,t,c))i.push(d()+k)}}return e.notes?.length&&i.push("",...yt(t,e.notes)),e.fix&&n.get(e.fix.file??e.file)!=null&&i.push("",...It(e.fix,n.get(e.fix.file??e.file),a,t,d,g)),i.join(`
-`)}function xt(e,n,t,r,s){let a=m=>e.slice(n[m],n[m+1]??e.length).replace(/\r?\n?$/,""),f=new Set;for(let m of r){m.first=be(n,m.start),m.last=Math.max(m.first,be(n,Math.max(m.start,m.end-1)));for(let i=m.first;i<=m.last;i++)(m.last-m.first+1<=6||i<m.first+2||i>m.last-2)&&f.add(i)}let c=r.find(m=>m.role==="primary");if(c&&s){for(let m=Math.max(0,c.first-2);m<=Math.min(n.length-1,c.last+2);m++)f.add(m);for(;f.size>1&&!a(Math.max(...f)).trim()&&Math.max(...f)>c.last;)f.delete(Math.max(...f))}let o=[],u=null;for(let m of[...f].sort((i,l)=>i-l)){u!=null&&m>u+1&&o.push({gap:!0}),u=m;let i=a(m),l=r.filter(p=>p.first<=m&&m<=p.last).map(p=>{let w=m===p.first?p.start-n[m]:i.length-i.trimStart().length,g=m===p.last?Math.min(i.length,Math.max(w+1,p.end-n[m])):i.length;return{mark:p,from:w,to:Math.max(g,w+(i.length>w?1:0)),drawn:m===p.first}});if(i.length>240){let p=Math.min(i.length,...l.map(k=>k.from)),w=Math.min(Math.max(p+1,...l.map(k=>k.to)),p+240),g=Math.max(0,p-80),d=Math.min(i.length,w+80),_=g>0?"\u2026":"",v=k=>Math.min(Math.max(k,g),d)-g+_.length;o.push({line:m,raw:_+i.slice(g,d)+(d<i.length?"\u2026":""),offset:n[m]+g-_.length,marks:l.map(k=>({...k,from:v(k.from),to:Math.max(v(k.to),v(k.from)+1)}))});continue}o.push({line:m,raw:i,offset:n[m],marks:l})}return{file:t,rows:o}}function vt(e,n,t,r,s){let a=e.raw,f=l=>l.replace(/\t/g,"    ");if(!t.on)return f(a);let c=s?s(n.file,e.offset,e.offset+a.length):[],o=new Array(a.length).fill(null);for(let{mark:l,from:p,to:w}of e.marks)for(let g=p;g<w&&g<a.length;g++)o[g]=l.role;let u=new Array(a.length).fill(null);for(let l of c)for(let p=Math.max(0,l.start-e.offset);p<Math.min(a.length,l.end-e.offset);p++)u[p]=l.class;let m="",i=0;for(;i<a.length;){let l=i+1;for(;l<a.length&&o[l]===o[i]&&u[l]===u[i];)l++;let p=o[i],w=u[i],g=t.palette[w]??t.palette.fg,d=(p?t.tint(p==="primary"?r:t.palette[p],bt[p]):"")+(p==="primary"?t.bold:"")+(w==="comment"||w==="parameter"?t.italic:"")+t.fg(w==="comment"?t.palette.comment:g);m+=`${d}${f(a.slice(i,l))}${t.reset}`,i=l}return m}function kt(e,n,t){let r=e.marks.filter(o=>o.drawn).sort((o,u)=>o.from-u.from);if(!r.length)return[];let s=o=>ct(e.raw.slice(0,o)),a=o=>o.mark.role==="primary"?t:n.palette[o.mark.role],f=[];if(!n.on){let o="",u=0;for(let m of r){let i=s(m.from),l=Math.max(i+1,s(m.to));i<u||(o+=" ".repeat(i-u)+(m.mark.role==="primary"?"\u2501":"\u2500").repeat(l-i),u=l)}f.push(o)}let c=r.filter(o=>o.mark.label);for(let o=c.length-1;o>=0;o--){let u="",m=0;for(let l=0;l<o;l++){let p=s(c[l].from);u+=" ".repeat(Math.max(0,p-m))+n.paint(a(c[l]),"\u2502"),m=p+1}let i=s(c[o].from);u+=" ".repeat(Math.max(0,i-m))+n.paint(a(c[o]),"\u2570\u2500")+" "+c[o].mark.label,f.push(u)}return f}function It(e,n,t,r,s){let a=n.slice(0,e.start),f=Math.max(a.lastIndexOf(`
-`),a.lastIndexOf("\r"))+1,c=n.slice(e.end).search(/[\r\n]/),o=c<0?n.length:e.end+c,u=n.slice(f,e.start),m=n.slice(e.end,o),i=u.length>240?"\u2026"+u.slice(-80):u,l=m.length>240?m.slice(0,80)+"\u2026":m,p=i+n.slice(e.start,e.end)+l,w=i+e.text+l,g=be(an(n,t),f)+(n[f-1]==="\r"&&n[f]===`
-`?2:1),d=[`  ${r.paint(r.palette.add,`${r.bold}fix`)}   ${e.label??""}`];return r.on?(St(p,w).map(k=>k.k==="="?r.paint(r.palette.fg,k.t):k.k==="+"?`${r.tint(r.palette.add,.28)}${r.fg(r.palette.add)}${k.t}${r.reset}`:`${r.fg(r.palette.del)}${r.strike}${k.t}${r.reset}`).join("").split(/\r\n?|\n/).forEach((k,R)=>d.push(s(g+R)+k)),d):(w.split(/\r\n?|\n/).forEach((k,R)=>d.push(s(g+R)+k)),d)}function St(e,n){let t=l=>l.match(/[A-Za-z0-9_]+|\s+|./gs)??[],r=t(e),s=t(n),a=r.length,f=s.length,c=Array.from({length:a+1},()=>new Uint16Array(f+1));for(let l=a-1;l>=0;l--)for(let p=f-1;p>=0;p--)c[l][p]=r[l]===s[p]?c[l+1][p+1]+1:Math.max(c[l+1][p],c[l][p+1]);let o=[],u=(l,p)=>{let w=o[o.length-1];w?.k===l?w.t+=p:o.push({k:l,t:p})},m=0,i=0;for(;m<a&&i<f;)r[m]===s[i]?(u("=",r[m]),m++,i++):c[m+1][i]>=c[m][i+1]?u("-",r[m++]):u("+",s[i++]);for(;m<a;)u("-",r[m++]);for(;i<f;)u("+",s[i++]);return o}function At(e,n=null){if(!n)return Z(e.es??{});let{firsts:t}=ln(e,on(n));return Z(e.es??{},new Set(t.values()))}var on=e=>WebAssembly.Module.imports(new WebAssembly.Module(e,Mt));function ln(e,n){let t=new Set(n.filter(a=>a.module==="es").map(a=>a.name)),r=Object.entries(Object.assign({},...Object.values(e.es??{}))).filter(([a])=>t.has(a)),s=new Map;for(let[a,f]of r)s.has(f)||s.set(f,a);return{fields:r,firsts:s}}function Tt(e,n,{runtime:t,glue:r,wasm:s,streaming:a=!1}){let f=on(n),c=new Set,o=A=>(c.add(A),A),u=[],m=[],{fields:i,firsts:l}=ln(e,f);if(r&&i.length){let A=!1,T=i.map(([,F])=>{let O=K(l.get(F));return jt(H(F).expr)?O:(A=!0,`$utuValue(${O})`)});u.push(`import { ${[...l.values()].map(K).join(", ")} } from ${JSON.stringify(r)};`),A&&u.push("const $utuValue = value => typeof value === 'function' ? value : () => value;");let M=i.every(([F],O)=>F===String(O));m.push(`es: ${M?`[${T.join(", ")}]`:`{ ${i.map(([F],O)=>`${F}: ${T[O]}`).join(", ")} }`}`)}let p=[];for(let{module:A,name:T}of f)A==="utu"&&(T==="closure_new"?p.push(e.closures?.sigs?`closure_new:(a,b,c,d)=>${o("closureNew")}(a,b,c,d,${JSON.stringify(e.closures.sigs)})`:`closure_new: ${o("closureNew")}`):T==="closure_rec"?p.push(`closure_rec: ${o("closureRec")}`):T.startsWith("closure_call_")?p.push(`${T}: ${o("closureApply")}`):T==="promise_then"?p.push(`promise_then: ${o("promiseThen")}`):T==="promise_catch"?p.push(`promise_catch: ${o("promiseCatch")}`):T.startsWith("await_")?p.push(`${T}: ${o("awaitImport")}(${T.startsWith("await_null_")?"true":""})`):T==="js_tag"&&p.push("js_tag:WebAssembly.JSTag"));if(p.length||e.mems){let A=`{${p.join(",")}}`;m.push(`utu: ${e.mems?`${o("memoryImports")}(${JSON.stringify(e.mems)}, ${A})`:A}`)}let w=e.promises?.asyncExports??[],g="instance.exports",d="";if(w.length&&(g=`{ ...instance.exports, ${w.map(T=>`${JSON.stringify(T)}: ${o("promising")}(instance.exports[${JSON.stringify(T)}])`).join(", ")} }`),e.exports){let A=$t(e.exports,g,w);A?(d=A.source,g=A.name):g=`${o("convertExports")}(${g}, ${JSON.stringify(e.exports)}${w.length?`, ${JSON.stringify(w)}`:""})`}c.size&&u.unshift(`import { ${[...c].join(", ")} } from ${JSON.stringify(t)};`);let _=a?"instantiateStreaming":"instantiate",v=WebAssembly.Module.imports(new WebAssembly.Module(n)).map(A=>A.module),k={};v.includes("wasm:js-string")&&(k.builtins=["js-string"]),v.includes("'")&&(k.importedStringConstants="'");let R=Object.keys(k).length?`,${JSON.stringify(k)}`:"";return u.push(`export const {instance}=await WebAssembly.${_}(${s},{${m.join(",")}}${R});`),d&&u.push(d),u.push(`export const exports=${g};`),u.join(`
+`)}function Ve(e,n){let t=n.get(e);if(!t){t=[0];for(let r of e.matchAll(/\r\n?|\n/g))t.push(r.index+r[0].length);n.set(e,t)}return t}function Q(e,n){let t=0,r=e.length-1;for(;t<r;){let a=t+r+1>>1;e[a]<=n?t=a:r=a-1}return t}function Qn(e,n,t,r,a,i){let s=e.severity??"error",d=t.palette[s]??t.palette.error,l=e.code??e.kind??"",m=e.focus??e,u=e.file!=null?`${r(e.file)}${m.line!=null?`:${m.line}:${m.column}`:""}`:"",o=Yn(t,s,e.message,[l,u].filter(Boolean).join(" \xB7 ")),f=[];e.file!=null&&e.start!=null&&n.get(e.file)!=null&&f.push({file:e.file,start:e.focus?.start??e.start,end:e.focus?.end??e.end,role:"primary",label:e.label});for(let h of e.related??[])n.get(h.file)!=null&&f.push({file:h.file,start:h.start,end:h.end,role:h.role,label:h.label});let g=[...new Set(f.map(h=>h.file))].map(h=>et(n.get(h),Ve(n.get(h),i),h,f.filter(y=>y.file===h),e.file===h)),b=Math.max(2,...g.flatMap(h=>h.rows.filter(y=>y.line!=null).map(y=>String(y.line+1).length))),c=h=>`${t.paint(t.palette.dim,String(h??"").padStart(b))} ${t.paint(t.palette.rail,"\u2502")} `;for(let h of g){o.push(""),h.file!==e.file&&o.push(`${" ".repeat(b)} ${t.paint(t.palette.rail,"\u256D\u2500")} ${t.paint(t.palette.dim,r(h.file))}`);for(let y of h.rows){if(y.gap){o.push(`${" ".repeat(b)} ${t.paint(t.palette.rail,"\u2506")}`);continue}o.push(c(y.line+1)+nt(y,h,t,d,a));for(let x of tt(y,t,d))o.push(c()+x)}}return e.notes?.length&&o.push("",...Hn(t,e.notes)),e.fix&&n.get(e.fix.file??e.file)!=null&&o.push("",...rt(e.fix,n.get(e.fix.file??e.file),i,t,c,b)),o.join(`
+`)}function et(e,n,t,r,a){let i=u=>e.slice(n[u],n[u+1]??e.length).replace(/\r?\n?$/,""),s=new Set;for(let u of r){u.first=Q(n,u.start),u.last=Math.max(u.first,Q(n,Math.max(u.start,u.end-1)));for(let o=u.first;o<=u.last;o++)(u.last-u.first+1<=6||o<u.first+2||o>u.last-2)&&s.add(o)}let d=r.find(u=>u.role==="primary");if(d&&a){for(let u=Math.max(0,d.first-2);u<=Math.min(n.length-1,d.last+2);u++)s.add(u);for(;s.size>1&&!i(Math.max(...s)).trim()&&Math.max(...s)>d.last;)s.delete(Math.max(...s))}let l=[],m=null;for(let u of[...s].sort((o,f)=>o-f)){m!=null&&u>m+1&&l.push({gap:!0}),m=u;let o=i(u),f=r.filter(p=>p.first<=u&&u<=p.last).map(p=>{let g=u===p.first?p.start-n[u]:o.length-o.trimStart().length,b=u===p.last?Math.min(o.length,Math.max(g+1,p.end-n[u])):o.length;return{mark:p,from:g,to:Math.max(b,g+(o.length>g?1:0)),drawn:u===p.first}});if(o.length>240){let p=Math.min(o.length,...f.map(x=>x.from)),g=Math.min(Math.max(p+1,...f.map(x=>x.to)),p+240),b=Math.max(0,p-80),c=Math.min(o.length,g+80),h=b>0?"\u2026":"",y=x=>Math.min(Math.max(x,b),c)-b+h.length;l.push({line:u,raw:h+o.slice(b,c)+(c<o.length?"\u2026":""),offset:n[u]+b-h.length,marks:f.map(x=>({...x,from:y(x.from),to:Math.max(y(x.to),y(x.from)+1)}))});continue}l.push({line:u,raw:o,offset:n[u],marks:f})}return{file:t,rows:l}}function nt(e,n,t,r,a){let i=e.raw,s=f=>f.replace(/\t/g,"    ");if(!t.on)return s(i);let d=a?a(n.file,e.offset,e.offset+i.length):[],l=new Array(i.length).fill(null);for(let{mark:f,from:p,to:g}of e.marks)for(let b=p;b<g&&b<i.length;b++)l[b]=f.role;let m=new Array(i.length).fill(null);for(let f of d)for(let p=Math.max(0,f.start-e.offset);p<Math.min(i.length,f.end-e.offset);p++)m[p]=f.class;let u="",o=0;for(;o<i.length;){let f=o+1;for(;f<i.length&&l[f]===l[o]&&m[f]===m[o];)f++;let p=l[o],g=m[o],b=t.palette[g]??t.palette.fg,c=(p?t.tint(p==="primary"?r:t.palette[p],Zn[p]):"")+(p==="primary"?t.bold:"")+(g==="comment"||g==="parameter"?t.italic:"")+t.fg(g==="comment"?t.palette.comment:b);u+=`${c}${s(i.slice(o,f))}${t.reset}`,o=f}return u}function tt(e,n,t){let r=e.marks.filter(l=>l.drawn).sort((l,m)=>l.from-m.from);if(!r.length)return[];let a=l=>Jn(e.raw.slice(0,l)),i=l=>l.mark.role==="primary"?t:n.palette[l.mark.role],s=[];if(!n.on){let l="",m=0;for(let u of r){let o=a(u.from),f=Math.max(o+1,a(u.to));o<m||(l+=" ".repeat(o-m)+(u.mark.role==="primary"?"\u2501":"\u2500").repeat(f-o),m=f)}s.push(l)}let d=r.filter(l=>l.mark.label);for(let l=d.length-1;l>=0;l--){let m="",u=0;for(let f=0;f<l;f++){let p=a(d[f].from);m+=" ".repeat(Math.max(0,p-u))+n.paint(i(d[f]),"\u2502"),u=p+1}let o=a(d[l].from);m+=" ".repeat(Math.max(0,o-u))+n.paint(i(d[l]),"\u2570\u2500")+" "+d[l].mark.label,s.push(m)}return s}function rt(e,n,t,r,a){let i=n.slice(0,e.start),s=Math.max(i.lastIndexOf(`
+`),i.lastIndexOf("\r"))+1,d=n.slice(e.end).search(/[\r\n]/),l=d<0?n.length:e.end+d,m=n.slice(s,e.start),u=n.slice(e.end,l),o=m.length>240?"\u2026"+m.slice(-80):m,f=u.length>240?u.slice(0,80)+"\u2026":u,p=o+n.slice(e.start,e.end)+f,g=o+e.text+f,b=Q(Ve(n,t),s)+(n[s-1]==="\r"&&n[s]===`
+`?2:1),c=[`  ${r.paint(r.palette.add,`${r.bold}fix`)}   ${e.label??""}`];return r.on?(it(p,g).map(x=>x.k==="="?r.paint(r.palette.fg,x.t):x.k==="+"?`${r.tint(r.palette.add,.28)}${r.fg(r.palette.add)}${x.t}${r.reset}`:`${r.fg(r.palette.del)}${r.strike}${x.t}${r.reset}`).join("").split(/\r\n?|\n/).forEach((x,k)=>c.push(a(b+k)+x)),c):(g.split(/\r\n?|\n/).forEach((x,k)=>c.push(a(b+k)+x)),c)}function it(e,n){let t=f=>f.match(/[A-Za-z0-9_]+|\s+|./gs)??[],r=t(e),a=t(n),i=r.length,s=a.length,d=Array.from({length:i+1},()=>new Uint16Array(s+1));for(let f=i-1;f>=0;f--)for(let p=s-1;p>=0;p--)d[f][p]=r[f]===a[p]?d[f+1][p+1]+1:Math.max(d[f+1][p],d[f][p+1]);let l=[],m=(f,p)=>{let g=l[l.length-1];g?.k===f?g.t+=p:l.push({k:f,t:p})},u=0,o=0;for(;u<i&&o<s;)r[u]===a[o]?(m("=",r[u]),u++,o++):d[u+1][o]>=d[u][o+1]?m("-",r[u++]):m("+",a[o++]);for(;u<i;)m("-",r[u++]);for(;o<s;)m("+",a[o++]);return l}function at(e,n=null){if(!n)return U(e.es??{});let{firsts:t}=Pe(e,Ce(n));return U(e.es??{},new Set(t.values()))}var Ce=e=>WebAssembly.Module.imports(new WebAssembly.Module(e,ft));function Pe(e,n){let t=new Set(n.filter(i=>i.module==="es").map(i=>i.name)),r=Object.entries(Object.assign({},...Object.values(e.es??{}))).filter(([i])=>t.has(i)),a=new Map;for(let[i,s]of r)a.has(s)||a.set(s,i);return{fields:r,firsts:a}}function st(e,n,{runtime:t,glue:r,wasm:a,streaming:i=!1}){let s=Ce(n),d=new Set,l=_=>(d.add(_),_),m=[],u=[],{fields:o,firsts:f}=Pe(e,s);if(r&&o.length){let _=!1,v=o.map(([,S])=>{let A=E(f.get(S));return lt(R(S).expr)?A:(_=!0,`$utuValue(${A})`)});m.push(`import { ${[...f.values()].map(E).join(", ")} } from ${JSON.stringify(r)};`),_&&m.push("const $utuValue = value => typeof value === 'function' ? value : () => value;");let I=o.every(([S],A)=>S===String(A));u.push(`es: ${I?`[${v.join(", ")}]`:`{ ${o.map(([S],A)=>`${S}: ${v[A]}`).join(", ")} }`}`)}let p=[];for(let{module:_,name:v}of s)_==="utu"&&(v==="closure_new"?p.push(e.closures?.sigs?`closure_new:(a,b,c,d)=>${l("closureNew")}(a,b,c,d,${JSON.stringify(e.closures.sigs)})`:`closure_new: ${l("closureNew")}`):v==="closure_rec"?p.push(`closure_rec: ${l("closureRec")}`):v.startsWith("closure_call_")?p.push(`${v}: ${l("closureApply")}`):v==="promise_then"?p.push(`promise_then: ${l("promiseThen")}`):v==="promise_catch"?p.push(`promise_catch: ${l("promiseCatch")}`):v.startsWith("await_")?p.push(`${v}: ${l("awaitImport")}(${v.startsWith("await_null_")?"true":""})`):v==="js_tag"&&p.push("js_tag:WebAssembly.JSTag"));if(p.length||e.mems){let _=`{${p.join(",")}}`;u.push(`utu: ${e.mems?`${l("memoryImports")}(${JSON.stringify(e.mems)}, ${_})`:_}`)}let g=e.promises?.asyncExports??[],b="instance.exports",c="";if(g.length&&(b=`{ ...instance.exports, ${g.map(v=>`${JSON.stringify(v)}: ${l("promising")}(instance.exports[${JSON.stringify(v)}])`).join(", ")} }`),e.exports){let _=ot(e.exports,b,g);_?(c=_.source,b=_.name):b=`${l("convertExports")}(${b}, ${JSON.stringify(e.exports)}${g.length?`, ${JSON.stringify(g)}`:""})`}d.size&&m.unshift(`import { ${[...d].join(", ")} } from ${JSON.stringify(t)};`);let h=i?"instantiateStreaming":"instantiate",y=WebAssembly.Module.imports(new WebAssembly.Module(n)).map(_=>_.module),x={};y.includes("wasm:js-string")&&(x.builtins=["js-string"]),y.includes("'")&&(x.importedStringConstants="'");let k=Object.keys(x).length?`,${JSON.stringify(x)}`:"";return m.push(`export const {instance}=await WebAssembly.${h}(${a},{${u.join(",")}}${k});`),c&&m.push(c),m.push(`export const exports=${b};`),m.join(`
 `)+`
-`}function $t(e,n,t=[]){let r={Bool:i=>`!!${i}`,int:i=>`Number.isInteger(${i})`,big:i=>`typeof ${i}==="bigint"`,num:i=>`typeof ${i}==="number"`,Str:i=>`typeof ${i}==="string"`,"?Str":i=>`${i}==null||typeof ${i}==="string"`,ref:i=>`${i}!=null`,cl:i=>`typeof ${i}==="function"`,"?":i=>`${i}===undefined?null:${i}`},s={int:"an integer",big:"a BigInt",num:"a number",Str:"a string","?Str":"a string or null",ref:"a value",cl:"a function"},a=(i,l)=>i==="Bool"?`${l}!==0`:i==="U32"?`${l}>>>0`:i==="U64"?`BigInt.asUintN(64,${l})`:l,f=i=>typeof i=="string",c=!1,o=!1,u=[];for(let[i,l]of Object.entries(e)){let p=typeof l=="string"?l:l.r,w=typeof l=="string"?null:l.p??null;if(!(Array.isArray(p)?p.every(f):f(p))||w?.some(M=>M!==""&&!(M in r||M.startsWith("cl:"))))return null;let g=JSON.stringify(i),d=w?w.map((M,F)=>`a${F}`):null,_=[];w?.forEach((M,F)=>{let O=d[F];if(M!=="")if(M==="Bool"||M==="?")_.push(`${O}=${r[M](O)}`);else if(M.startsWith("cl:")){c=!0;let[,ie,z]=M.split(":"),se=[...ie].map((G,N)=>`p${N}`),q=`f(${[...ie].map((G,N)=>G==="B"?`!!p${N}`:G==="U"?`p${N}>>>0`:G==="W"?`BigInt.asUintN(64,p${N})`:`p${N}`).join(",")})`,ae=z==="b"?`${q}?1:0`:z==="S"?`$utuStr(${q})`:z==="n"?`${q}??null`:q;z==="S"&&(o=!0),_.push(`${O}=typeof ${O}==="function"?(f=>(${se.join(",")})=>${ae})(${O}):$utuFail(${g},${F},"a function",${O})`)}else c=!0,_.push(`${r[M](O)}||$utuFail(${g},${F},${JSON.stringify(s[M])},${O})`),M==="?Str"&&_.push(`${O}??=null`)});let v=`$utuIn[${g}](${d?d.join(","):"...a"})`,k=M=>Array.isArray(p)?(M==="x"?"":"(v=>")+`${M==="x"?"x":"v"}.map((x,i)=>[${p.map(F=>`x=>${a(F,"x")}`).join(",")}][i](x))`+(M==="x"?"":`)(${M})`):a(p,M),R=t.includes(i)?k("x")==="x"?v:`${v}.then(x=>${k("x")})`:k(v),A=_.length?`(${[..._,R].join(",")})`:R,T=t.includes(i)&&_.length?`{try{return ${A}}catch(e){return Promise.reject(e)}}`:A;d?u.push(`${g}:(${d.join(",")})=>${T}`):u.push(`${g}:Object.defineProperty((...a)=>${T},"length",{value:$utuIn[${g}].length})`)}let m=[`const $utuIn=${n},$utuExports={...$utuIn,${u.join(",")}};`];return c&&m.unshift('const $utuFail=(name,i,what,v)=>{throw new TypeError(`${name}: argument ${i+1} must be ${what}, not ${v===null?"null":what==="an integer"&&typeof v==="number"?v:typeof v}`)};'),o&&m.unshift('const $utuStr=s=>typeof s==="string"?s:(()=>{throw new TypeError(`Wrong type from JavaScript: a Str, not ${s===null?"null":s instanceof Promise?"a Promise (await it: Promise[Str])":typeof s}`)})();'),{source:m.join(`
-`),name:"$utuExports"}}function jt(e){return/^(async\s+)?(function\b|[\w$]+\s*=>|\([^()]*\)\s*=>)/.test(e)||/^\((f => \((p\d+(,p\d+)*)?\) => |v => \(\) => v\)\(|v => \(w => \(\) => w\)\()/.test(e)||e.startsWith("$utuFn(")}var Mt={builtins:["js-string"],importedStringConstants:"'"};var fn=()=>import("./browser-catalog.generated-TVPIZNWR.js");async function dn(e,n,t){let r=e[`${n}_JSON`];if(r===void 0){let a=Uint8Array.from(atob(e[`${n}_GZIP`]),c=>c.charCodeAt(0)),f=new Blob([a]).stream().pipeThrough(new DecompressionStream("gzip"));r=await new Response(f).text()}let s=JSON.parse(r);if(s.version!==1)throw new Error(`Unsupported ${t} declaration ABI version`);return s}function te(e){let n;return()=>n??=e().catch(t=>{throw n=void 0,t})}var _e=te(async()=>dn(await fn(),"BROWSER_ABI","browser")),Ft=te(async()=>dn(await fn(),"WORKER_ABI","worker"));function cn(e,n,t){let r=s=>Object.fromEntries(Object.entries(s).filter(([a])=>t(a)));return{source:`mod ${e} {}`,abi:{...n,prefix:e,exports:r(n.exports),names:r(n.names),mutableGlobals:n.mutableGlobals.filter(t)}}}async function un(){return{source:"mod Browser {}",abi:await _e()}}var mn=te(async()=>{let e=await _e(),n=new Set(e.ecmascript??[]);return cn("JS",e,t=>n.has(t))}),Et=["AbortController","AbortSignal","Blob","ByteLengthQueuingStrategy","CompressionStream","CountQueuingStrategy","Crypto","CryptoKey","CustomEvent","DOMException","DecompressionStream","Event","EventTarget","File","FormData","Headers","MessageChannel","MessageEvent","MessagePort","ReadableByteStreamController","ReadableStream","ReadableStreamBYOBReader","ReadableStreamBYOBRequest","ReadableStreamDefaultController","ReadableStreamDefaultReader","Request","RequestInit","Response","ResponseInit","SubtleCrypto","TextDecoder","TextDecoderStream","TextEncoder","TextEncoderStream","TransformStream","TransformStreamDefaultController","URL","URLSearchParams","WebAssembly","WritableStream","WritableStreamDefaultController","WritableStreamDefaultWriter","atob","btoa","clearInterval","clearTimeout","console","crypto","fetch","navigator","performance","queueMicrotask","reportError","setInterval","setTimeout","structuredClone"],pn=te(async()=>{let e=await _e(),n=new Set([...e.ecmascript??[],...Et]);return cn("Web",e,t=>n.has(t))}),hn=te(async()=>({source:"mod Worker {}",abi:await Ft()}));var $="ir-wasm-",re=new Map([["std:Array",`// std/Array.utu \u2014 Array[T1]
+`}function ot(e,n,t=[]){let r={Bool:o=>`!!${o}`,int:o=>`Number.isInteger(${o})`,big:o=>`typeof ${o}==="bigint"`,num:o=>`typeof ${o}==="number"`,Str:o=>`typeof ${o}==="string"`,"?Str":o=>`${o}==null||typeof ${o}==="string"`,ref:o=>`${o}!=null`,cl:o=>`typeof ${o}==="function"`,"?":o=>`${o}===undefined?null:${o}`},a={int:"an integer",big:"a BigInt",num:"a number",Str:"a string","?Str":"a string or null",ref:"a value",cl:"a function"},i=(o,f)=>o==="Bool"?`${f}!==0`:o==="U32"?`${f}>>>0`:o==="U64"?`BigInt.asUintN(64,${f})`:f,s=o=>typeof o=="string",d=!1,l=!1,m=[];for(let[o,f]of Object.entries(e)){let p=typeof f=="string"?f:f.r,g=typeof f=="string"?null:f.p??null;if(!(Array.isArray(p)?p.every(s):s(p))||g?.some(I=>I!==""&&!(I in r||I.startsWith("cl:"))))return null;let b=JSON.stringify(o),c=g?g.map((I,S)=>`a${S}`):null,h=[];g?.forEach((I,S)=>{let A=c[S];if(I!=="")if(I==="Bool"||I==="?")h.push(`${A}=${r[I](A)}`);else if(I.startsWith("cl:")){d=!0;let[,te,O]=I.split(":"),en=[...te].map((V,F)=>`p${F}`),z=`f(${[...te].map((V,F)=>V==="B"?`!!p${F}`:V==="U"?`p${F}>>>0`:V==="W"?`BigInt.asUintN(64,p${F})`:`p${F}`).join(",")})`,nn=O==="b"?`${z}?1:0`:O==="S"?`$utuStr(${z})`:O==="n"?`${z}??null`:z;O==="S"&&(l=!0),h.push(`${A}=typeof ${A}==="function"?(f=>(${en.join(",")})=>${nn})(${A}):$utuFail(${b},${S},"a function",${A})`)}else d=!0,h.push(`${r[I](A)}||$utuFail(${b},${S},${JSON.stringify(a[I])},${A})`),I==="?Str"&&h.push(`${A}??=null`)});let y=`$utuIn[${b}](${c?c.join(","):"...a"})`,x=I=>Array.isArray(p)?(I==="x"?"":"(v=>")+`${I==="x"?"x":"v"}.map((x,i)=>[${p.map(S=>`x=>${i(S,"x")}`).join(",")}][i](x))`+(I==="x"?"":`)(${I})`):i(p,I),k=t.includes(o)?x("x")==="x"?y:`${y}.then(x=>${x("x")})`:x(y),_=h.length?`(${[...h,k].join(",")})`:k,v=t.includes(o)&&h.length?`{try{return ${_}}catch(e){return Promise.reject(e)}}`:_;c?m.push(`${b}:(${c.join(",")})=>${v}`):m.push(`${b}:Object.defineProperty((...a)=>${v},"length",{value:$utuIn[${b}].length})`)}let u=[`const $utuIn=${n},$utuExports={...$utuIn,${m.join(",")}};`];return d&&u.unshift('const $utuFail=(name,i,what,v)=>{throw new TypeError(`${name}: argument ${i+1} must be ${what}, not ${v===null?"null":what==="an integer"&&typeof v==="number"?v:typeof v}`)};'),l&&u.unshift('const $utuStr=s=>typeof s==="string"?s:(()=>{throw new TypeError(`Wrong type from JavaScript: a Str, not ${s===null?"null":s instanceof Promise?"a Promise (await it: Promise[Str])":typeof s}`)})();'),{source:u.join(`
+`),name:"$utuExports"}}function lt(e){return/^(async\s+)?(function\b|[\w$]+\s*=>|\([^()]*\)\s*=>)/.test(e)||/^\((f => \((p\d+(,p\d+)*)?\) => |v => \(\) => v\)\(|v => \(w => \(\) => w\)\()/.test(e)||e.startsWith("$utuFn(")}var ft={builtins:["js-string"],importedStringConstants:"'"};var Je=()=>import("./browser-catalog.generated-TVPIZNWR.js");async function Le(e,n,t){let r=e[`${n}_JSON`];if(r===void 0){let i=Uint8Array.from(atob(e[`${n}_GZIP`]),d=>d.charCodeAt(0)),s=new Blob([i]).stream().pipeThrough(new DecompressionStream("gzip"));r=await new Response(s).text()}let a=JSON.parse(r);if(a.version!==1)throw new Error(`Unsupported ${t} declaration ABI version`);return a}function q(e){let n;return()=>n??=e().catch(t=>{throw n=void 0,t})}var ee=q(async()=>Le(await Je(),"BROWSER_ABI","browser")),dt=q(async()=>Le(await Je(),"WORKER_ABI","worker"));function De(e,n,t){let r=a=>Object.fromEntries(Object.entries(a).filter(([i])=>t(i)));return{source:`mod ${e} {}`,abi:{...n,prefix:e,exports:r(n.exports),names:r(n.names),mutableGlobals:n.mutableGlobals.filter(t)}}}async function Ge(){return{source:"mod Browser {}",abi:await ee()}}var Ke=q(async()=>{let e=await ee(),n=new Set(e.ecmascript??[]);return De("JS",e,t=>n.has(t))}),ct=["AbortController","AbortSignal","Blob","ByteLengthQueuingStrategy","CompressionStream","CountQueuingStrategy","Crypto","CryptoKey","CustomEvent","DOMException","DecompressionStream","Event","EventTarget","File","FormData","Headers","MessageChannel","MessageEvent","MessagePort","ReadableByteStreamController","ReadableStream","ReadableStreamBYOBReader","ReadableStreamBYOBRequest","ReadableStreamDefaultController","ReadableStreamDefaultReader","Request","RequestInit","Response","ResponseInit","SubtleCrypto","TextDecoder","TextDecoderStream","TextEncoder","TextEncoderStream","TransformStream","TransformStreamDefaultController","URL","URLSearchParams","WebAssembly","WritableStream","WritableStreamDefaultController","WritableStreamDefaultWriter","atob","btoa","clearInterval","clearTimeout","console","crypto","fetch","navigator","performance","queueMicrotask","reportError","setInterval","setTimeout","structuredClone"],Ye=q(async()=>{let e=await ee(),n=new Set([...e.ecmascript??[],...ct]);return De("Web",e,t=>n.has(t))}),He=q(async()=>({source:"mod Worker {}",abi:await dt()}));var w="ir-wasm-",N=new Map([["std:Array",`// std/Array.utu \u2014 Array[T1]
 //
 // & maps to a WasmGC mutable array type with element type T1.
 //
@@ -59,6 +60,9 @@ mod Array[T1] {
 
     // Number of elements. Call as \`array.len()\`.
     fn &.len |self| () I32 => @ir/\\ <ir-array-len><ir-ident name="self"/></ir-array-len> \\/;
+    fn &.is_empty |self| () Bool => self.len() == 0;
+    fn &.first |self| () T1 => self[0];
+    fn &.last |self| () T1 => self[self.len() - 1];
 
     // \`[1, 2, 3]\`: each element's str, between brackets (\`console.log(xs)\`).
     fn &.str |self| () Str {
@@ -85,7 +89,7 @@ mod Array[T1] {
             <ir-ident name="count"/>
         </ir-array-copy> \\/;
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Bool",`// std/Bool.utu \u2014 Bool scalar type module
+`.replaceAll("@@IR_WASM@@",w)],["std:Bool",`// std/Bool.utu \u2014 Bool scalar type module
 // & is a WasmGC I32 used as boolean (0 = false, 1 = true).
 // Logical operators live here like every other operator; the compiler lowers
 // \`and\`, \`or\`, \`xor\`, and \`not\` through this module instead of hardcoding them.
@@ -106,7 +110,7 @@ mod Bool {
         return format(self)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Buffer",`// Geometrically growing native buffer, including non-defaultable element types.
+`.replaceAll("@@IR_WASM@@",w)],["std:Buffer",`// Geometrically growing native buffer, including non-defaultable element types.
 // Its checks are kept only in a --safe build: otherwise an index past the
 // length reaches the capacity beyond (and past that, the array's own bounds
 // trap).
@@ -168,7 +172,7 @@ mod Buffer[T] {
         return self.values.slice(0, self.length)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Bytes",`//! Bytes between JavaScript and utu: \`using Bytes from std:Bytes;\`, then
+`.replaceAll("@@IR_WASM@@",w)],["std:Bytes",`//! Bytes between JavaScript and utu: \`using Bytes from std:Bytes;\`, then
 //! \`Bytes.from_js(view)\`, a \`JS.Uint8Array\` (or a \`Browser.Uint8Array\`, or
 //! Node's \`Buffer\`, which is one) copied into an \`Array[I32]\` of 0 to 255, and
 //! \`Bytes.to_js(bytes)\`, the reverse: a new \`Uint8Array\`. Each copies four
@@ -229,7 +233,7 @@ mod Bytes {
         return view
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Externref",`// std/Externref.utu \u2014 Externref opaque external reference type module
+`.replaceAll("@@IR_WASM@@",w)],["std:Externref",`// std/Externref.utu \u2014 Externref opaque external reference type module
 // & maps to the WebAssembly Externref type: an opaque, garbage-collected
 // reference to a host (JavaScript) object.
 // Externrefs ARE nullable: ?Externref is valid.
@@ -239,8 +243,15 @@ mod Bytes {
 
 mod Externref {
     type & = @ir/\\ <@@IR_WASM@@ref type-repr="wasm-externref"/> \\/
+
+    // The host value as text, as JavaScript's String() spells it (a caught
+    // Error is its message with its name). Ships only when used.
+    fn &.str |self| () Str {
+        let format: fun(Externref) Str = @es/\\ (v) => String(v) \\/
+        return format(self)
+    }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:F32",`// std/F32.utu \u2014 F32 scalar type module
+`.replaceAll("@@IR_WASM@@",w)],["std:F32",`// std/F32.utu \u2014 F32 scalar type module
 // & is a WasmGC F32 value (stack-only, never heap-allocated, never nullable).
 
 mod F32 {
@@ -267,6 +278,8 @@ mod F32 {
     fn max(a: &, b: &) & => @ir/\\ <ir-f32-max><ir-ident name="a"/><ir-ident name="b"/></ir-f32-max> \\/;
 
     // Conversions are one wasm instruction each. Float \u2192 int saturates (NaN \u2192 0), like Rust \`as\`.
+    // Itself: so \`x.f32()\` reads one way for every number type (a generic body).
+    fn &.f32 |self| () & => @ir/\\ <ir-ident name="self"/> \\/;
     fn &.f64 |self| () F64 => @ir/\\ <ir-f64-promote><ir-ident name="self"/></ir-f64-promote> \\/;
     fn &.i32 |self| () I32 => @ir/\\ <ir-i32-trunc-s-sat-f32><ir-ident name="self"/></ir-i32-trunc-s-sat-f32> \\/;
     fn &.u32 |self| () U32 => @ir/\\ <ir-u32-trunc-u-sat-f32><ir-ident name="self"/></ir-u32-trunc-u-sat-f32> \\/;
@@ -283,8 +296,11 @@ mod F32 {
         let format: fun(F32) Str = @es/\\ (v) => { for (let p = 1; p < 10; p++) { const s = Number(v.toPrecision(p)); if (Math.fround(s) === v) return String(s); } return String(v); } \\/
         return format(self)
     }
+
+    // Decimal text with \`digits\` after the point, as F64's fixed (of its value as an F64).
+    fn &.fixed |self| (digits: I32) Str => self.f64().fixed(digits)
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:F64",`// std/F64.utu \u2014 F64 scalar type module
+`.replaceAll("@@IR_WASM@@",w)],["std:F64",`// std/F64.utu \u2014 F64 scalar type module
 // & is a WasmGC F64 value (stack-only, never heap-allocated, never nullable).
 
 mod F64 {
@@ -311,6 +327,8 @@ mod F64 {
     fn max(a: &, b: &) & => @ir/\\ <ir-f64-max><ir-ident name="a"/><ir-ident name="b"/></ir-f64-max> \\/;
 
     // Conversions are one wasm instruction each. Float \u2192 int saturates (NaN \u2192 0), like Rust \`as\`.
+    // Itself: so \`x.f64()\` reads one way for every number type (a generic body).
+    fn &.f64 |self| () & => @ir/\\ <ir-ident name="self"/> \\/;
     fn &.f32 |self| () F32 => @ir/\\ <ir-f32-demote><ir-ident name="self"/></ir-f32-demote> \\/;
     fn &.i32 |self| () I32 => @ir/\\ <ir-i32-trunc-s-sat-f64><ir-ident name="self"/></ir-i32-trunc-s-sat-f64> \\/;
     fn &.u32 |self| () U32 => @ir/\\ <ir-u32-trunc-u-sat-f64><ir-ident name="self"/></ir-u32-trunc-u-sat-f64> \\/;
@@ -325,6 +343,13 @@ mod F64 {
     fn &.str |self| () Str {
         let format: fun(F64) Str = @es/\\ (v) => String(v) \\/
         return format(self)
+    }
+
+    // Decimal text with \`digits\` after the point (0 to 100), rounded, as
+    // JavaScript's toFixed spells it: 2.5.fixed(2) is "2.50". Ships only when used.
+    fn &.fixed |self| (digits: I32) Str {
+        let format: fun(F64, I32) Str = @es/\\ (v, d) => v.toFixed(d) \\/
+        return format(self, digits)
     }
 
     // \u2500\u2500 Math \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -432,7 +457,7 @@ mod F64 {
     /// Not a number.
     fn nan() & { return 0.0 / 0.0 }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Found",`// Optional iterator result: null means empty; a present wrapper holds any T,
+`.replaceAll("@@IR_WASM@@",w)],["std:Found",`// Optional iterator result: null means empty; a present wrapper holds any T,
 // including non-nullable scalar types. Use \`promote\` or \`orelse\` to unwrap.
 mod Found[T] {
     struct &:
@@ -441,7 +466,7 @@ mod Found[T] {
         return &{ value: value }
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Gpu",`// Generated from src/runtime/gpu.js by the build. No runtime ships unless used.
+`.replaceAll("@@IR_WASM@@",w)],["std:Gpu",`// Generated from src/runtime/gpu.js by the build. No runtime ships unless used.
 mod gpu {
     fn init() Void {
         let install: fun() Void = @es/\\ () => { globalThis.__utuGpu ??= (function createGpuRuntime() {
@@ -680,7 +705,7 @@ mod gpu {
         return f(session, on_readback);
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Group",`mod Group[K, T] {
+`.replaceAll("@@IR_WASM@@",w)],["std:Group",`mod Group[K, T] {
     struct &:
         | key: K
         | values: Array[T]
@@ -688,7 +713,7 @@ mod gpu {
         return &{ key: key, values: [] }
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:I31",`// std/I31.utu \u2014 I31 WasmGC reference type module
+`.replaceAll("@@IR_WASM@@",w)],["std:I31",`// std/I31.utu \u2014 I31 WasmGC reference type module
 // & maps to WasmGC i31ref: a 31-bit signed integer packed into a GC reference.
 // I31 IS nullable: ?I31 is valid (it is a heap reference).
 //
@@ -713,7 +738,7 @@ mod I31 {
     fn &:eq |a, b| Bool => @ir/\\ <ir-ref-eq><ir-ident name="a"/><ir-ident name="b"/></ir-ref-eq> \\/;
     fn &:ne |a, b| Bool => @ir/\\ <ir-ref-ne><ir-ident name="a"/><ir-ident name="b"/></ir-ref-ne> \\/;
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:I32",`// std/I32.utu \u2014 I32 scalar type module
+`.replaceAll("@@IR_WASM@@",w)],["std:I32",`// std/I32.utu \u2014 I32 scalar type module
 // & is a WasmGC I32 value (stack-only, never heap-allocated, never nullable).
 
 mod I32 {
@@ -750,6 +775,8 @@ mod I32 {
     fn popcnt(x: &) & => @ir/\\ <ir-i32-popcnt><ir-ident name="x"/></ir-i32-popcnt> \\/;
 
     // Conversions are one wasm instruction each. Float \u2192 int saturates (NaN \u2192 0), like Rust \`as\`.
+    // Itself: so \`x.i32()\` reads one way for every number type (a generic body).
+    fn &.i32 |self| () & => @ir/\\ <ir-ident name="self"/> \\/;
     fn &.i64 |self| () I64 => @ir/\\ <ir-i64-extend-s><ir-ident name="self"/></ir-i64-extend-s> \\/;
     fn &.u64 |self| () U64 => @ir/\\ <ir-u64-extend-s><ir-ident name="self"/></ir-u64-extend-s> \\/;
     fn &.u32 |self| () U32 => @ir/\\ <ir-u32-or><ir-ident name="self"/><ir-lit kind="int" type-name="U32" value="0"/></ir-u32-or> \\/;
@@ -762,7 +789,7 @@ mod I32 {
         return format(self)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:I64",`// std/I64.utu \u2014 I64 scalar type module
+`.replaceAll("@@IR_WASM@@",w)],["std:I64",`// std/I64.utu \u2014 I64 scalar type module
 mod I64 {
     type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-i64"/> \\/
 
@@ -792,8 +819,14 @@ mod I64 {
     fn abs(v: &) & { return if v < 0 { -v } else { v } }
     fn &:neg  |a| & => @ir/\\ <ir-i64-sub><ir-lit kind="int" type-name="I64" value="0"/><ir-ident name="a"/></ir-i64-sub> \\/;
     fn &:bnot |a| & => @ir/\\ <ir-i64-xor><ir-ident name="a"/><ir-lit kind="int" type-name="I64" value="-1"/></ir-i64-xor> \\/;
+    // Leading zeros, trailing zeros, and one bits: each as a I64.
+    fn clz(x: &) & => @ir/\\ <ir-i64-clz><ir-ident name="x"/></ir-i64-clz> \\/;
+    fn ctz(x: &) & => @ir/\\ <ir-i64-ctz><ir-ident name="x"/></ir-i64-ctz> \\/;
+    fn popcnt(x: &) & => @ir/\\ <ir-i64-popcnt><ir-ident name="x"/></ir-i64-popcnt> \\/;
 
     // Conversions are one wasm instruction each. Float \u2192 int saturates (NaN \u2192 0), like Rust \`as\`.
+    // Itself: so \`x.i64()\` reads one way for every number type (a generic body).
+    fn &.i64 |self| () & => @ir/\\ <ir-ident name="self"/> \\/;
     fn &.i32 |self| () I32 => @ir/\\ <ir-i32-wrap><ir-ident name="self"/></ir-i32-wrap> \\/;
     fn &.u32 |self| () U32 => @ir/\\ <ir-u32-wrap><ir-ident name="self"/></ir-u32-wrap> \\/;
     fn &.u64 |self| () U64 => @ir/\\ <ir-u64-or><ir-ident name="self"/><ir-lit kind="int" type-name="U64" value="0"/></ir-u64-or> \\/;
@@ -806,7 +839,7 @@ mod I64 {
         return format(self)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:IntMap",`// std/IntMap.utu \u2014 I32 keys to I32 values, open addressing.
+`.replaceAll("@@IR_WASM@@",w)],["std:IntMap",`// std/IntMap.utu \u2014 I32 keys to I32 values, open addressing.
 //
 //   let m = IntMap.new();
 //   m.set(7, 70);
@@ -882,7 +915,7 @@ mod IntMap {
         }
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Interner",`// std/Interner.utu \u2014 byte strings to dense I32 ids: 0, 1, 2, \u2026 in first-seen order.
+`.replaceAll("@@IR_WASM@@",w)],["std:Interner",`// std/Interner.utu \u2014 byte strings to dense I32 ids: 0, 1, 2, \u2026 in first-seen order.
 //
 //   let names = Interner.new();
 //   let id = names.str("caf\xE9");   // a string: its UTF-8 bytes
@@ -1038,7 +1071,7 @@ mod Interner {
         return Str.from_codes(self.bytes.slice(self.starts[id], self.starts[id + 1]), self.size(id))
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:JsonRuntime",`struct JsonReader__:
+`.replaceAll("@@IR_WASM@@",w)],["std:JsonRuntime",`struct JsonReader__:
     | text: Str
     | at: I32
     | n: I32
@@ -1717,7 +1750,7 @@ fn __json_put_f32(w: JsonWriter__, x: F32) Void {
         }
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:List",`mod List[T] {
+`.replaceAll("@@IR_WASM@@",w)],["std:List",`mod List[T] {
     // Persistent edits; the input remains unchanged.
     fn append(self: Array[T], value: T) Array[T] {
         let result = Array[T].new(self.len() + 1, value)
@@ -1734,7 +1767,7 @@ fn __json_put_f32(w: JsonWriter__, x: F32) Void {
         }
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:LiteralDefaults",`// std/LiteralDefaults.utu \u2014 default static type for each literal syntax kind
+`.replaceAll("@@IR_WASM@@",w)],["std:LiteralDefaults",`// std/LiteralDefaults.utu \u2014 default static type for each literal syntax kind
 //
 // The compiler reads <ir-literal-defaults> during type inference to decide
 // what \`data-type-name\` to stamp on every literal.  Each <ir-default kind="X"
@@ -1768,10 +1801,11 @@ mod LiteralDefaults {
       </ir-literal-defaults>
     \\/
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:M128",`// std/M128.utu \u2014 M128 bitmask type module
+`.replaceAll("@@IR_WASM@@",w)],["std:M128",`// std/M128.utu \u2014 M128 bitmask type module
 // & is a 128-bit SIMD mask value (same wasm representation as V128).
 // Used for lane-selection in SIMD operations.
-// Supports bitwise ops; interpreted as four 32-bit lanes of all-zeros/all-ones.
+// Supports bitwise ops; lanes of all-zeros/all-ones, as std/Simd.utu's
+// comparisons make them (I32x4.lt), and its select, bitmask and all_true read them.
 
 mod M128 {
     type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
@@ -1795,7 +1829,7 @@ mod M128 {
     fn andnot(a: M128, b: M128) M128 => @ir/\\ <ir-v128-andnot><ir-ident name="a"/><ir-ident name="b"/></ir-v128-andnot> \\/;
     fn any_true(a: M128) Bool => @ir/\\ <ir-v128-any-true><ir-ident name="a"/></ir-v128-any-true> \\/;
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:M32",`// std/M32.utu \u2014 M32 bitmask type module
+`.replaceAll("@@IR_WASM@@",w)],["std:M32",`// std/M32.utu \u2014 M32 bitmask type module
 // & is a 32-bit bitmask value (same wasm representation as I32).
 // Intended for use as a lane-selection mask, not a general integer.
 // Supports bitwise and comparison ops; arithmetic (add/sub/mul) is excluded.
@@ -1815,7 +1849,7 @@ mod M32 {
     fn &:eq   |a, b| Bool => @ir/\\ <ir-i32-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i32-eq> \\/;
     fn &:ne   |a, b| Bool => @ir/\\ <ir-i32-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i32-ne> \\/;
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:M64",`// std/M64.utu \u2014 M64 bitmask type module
+`.replaceAll("@@IR_WASM@@",w)],["std:M64",`// std/M64.utu \u2014 M64 bitmask type module
 // & is a 64-bit bitmask value (same wasm representation as I64).
 // Intended for use as a lane-selection mask, not a general integer.
 // Supports bitwise and comparison ops; arithmetic (add/sub/mul) is excluded.
@@ -1835,7 +1869,7 @@ mod M64 {
     fn &:eq   |a, b| Bool => @ir/\\ <ir-i64-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i64-eq> \\/;
     fn &:ne   |a, b| Bool => @ir/\\ <ir-i64-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i64-ne> \\/;
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:NumberField",`// Keep the user's draft, including empty/invalid text, separate from a number.
+`.replaceAll("@@IR_WASM@@",w)],["std:NumberField",`// Keep the user's draft, including empty/invalid text, separate from a number.
 mod NumberField {
     struct &:
         | text: Str
@@ -1852,7 +1886,7 @@ mod NumberField {
         return if self.valid(min,max) { "" } else { "Enter a number within the allowed range." }
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Ord",`//! An order, for bounded modules: \`using Ord from std:Ord;\` and
+`.replaceAll("@@IR_WASM@@",w)],["std:Ord",`//! An order, for bounded modules: \`using Ord from std:Ord;\` and
 //! \`using Order from std:Ord;\`.
 //!
 //! \`Ord\` is a protocol: \`a.cmp(b)\` is negative when a comes first, zero
@@ -1976,7 +2010,7 @@ mod Order[T[Ord]] {
         return best
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:PersistentSegmentTree",`// Immutable versions of an ordered monoid index. Point updates share untouched
+`.replaceAll("@@IR_WASM@@",w)],["std:PersistentSegmentTree",`// Immutable versions of an ordered monoid index. Point updates share untouched
 // branches, allocating O(log n) new nodes. combine must be pure and associative.
 mod PersistentSegmentTree[T] {
     struct Node:
@@ -2044,7 +2078,7 @@ mod PersistentSegmentTree[T] {
         return range(self.root, 0, self.length, start, end_, self.identity, combine)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Prelude",`// std/prelude.utu \u2014 automatically injected into every compilation
+`.replaceAll("@@IR_WASM@@",w)],["std:Prelude",`// std/prelude.utu \u2014 automatically injected into every compilation
 //
 // Every name listed here is visible in user code without an explicit \`using\`.
 // The compiler prepends these modules before processing any file.
@@ -2094,7 +2128,7 @@ using Result from std:Result
 using wutu from std:wutu
 using Component from std:wutu
 using gpu from std:Gpu
-`.replaceAll("@@IR_WASM@@",$)],["std:Promise",`// std/Promise.utu \u2014 Promise[T]
+`.replaceAll("@@IR_WASM@@",w)],["std:Promise",`// std/Promise.utu \u2014 Promise[T]
 //
 // & maps to WebAssembly externref, so a \`Promise[T]\` IS a real JavaScript
 // promise. Nothing is wrapped, boxed, or marshalled: a promise obtained from
@@ -2129,7 +2163,7 @@ mod Promise[T1] {
     // promise handled, so a \`then\` on it no longer reports the rejection.
     fn &.catch |self| (on_error: cl(Externref) Void) Void => @ir/\\ <ir-promise-catch><ir-ident name="self"/><ir-ident name="on_error"/></ir-promise-catch> \\/;
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Random",`//! Seeded random numbers: \`using Random from std:Random;\`.
+`.replaceAll("@@IR_WASM@@",w)],["std:Random",`//! Seeded random numbers: \`using Random from std:Random;\`.
 //!
 //! xoshiro128\\*\\* (Blackman and Vigna), in utu: the same seed gives the
 //! same numbers on every host, and nothing crosses to JavaScript (unless
@@ -2211,7 +2245,7 @@ mod Random {
 
     fn rotl(x: I32, k: I32) I32 { return (x << k) | (x >>> (32 - k)) }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Result",`//! \`Result[T, E]\`: a value of type T, or the error E that kept it from being
+`.replaceAll("@@IR_WASM@@",w)],["std:Result",`//! \`Result[T, E]\`: a value of type T, or the error E that kept it from being
 //! made. It is for failures a caller should expect (input that does not
 //! parse, a key that is missing); a bug stays \`fatal\` or \`assert\`.
 //!
@@ -2265,7 +2299,7 @@ mod Result[T, E] {
     /// The value, or \`fallback\` when it is an error.
     fn &.value_or |self| (fallback: T) T { return if self._ok { self._value } else { fallback } }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:SegmentTree",`// An ordered monoid index. combine must be associative and identity neutral.
+`.replaceAll("@@IR_WASM@@",w)],["std:SegmentTree",`// An ordered monoid index. combine must be associative and identity neutral.
 // Build O(n), point replacement / half-open range query O(log n), space O(n).
 mod SegmentTree[T] {
     struct &:
@@ -2341,7 +2375,417 @@ mod SegmentTree[T] {
         return i - self.size
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Spatial",`using Buffer from std:Buffer
+`.replaceAll("@@IR_WASM@@",w)],["std:Simd",`// std/Simd.utu \u2014 vectors of lanes: 128-bit SIMD values (wasm v128), one type
+// per lane interpretation. Each is a V128 underneath (\`v.bits()\`,
+// \`I32x4.from_bits(b)\`); a mem's \`load_v128(i)\` gives the one of its element.
+// Signed and unsigned lanes are different types, as I32 and U32 are: lt, min,
+// shr and extract of a U32x4 are the unsigned instructions. Comparisons give an
+// M128 of all-ones and all-zero lanes, which \`select\`, \`bitmask\` and \`all_true\`
+// read. A lane (\`v.extract(2)\`) and a shuffle's lanes are constants. Each
+// function is one instruction (\`of\` with constants is one v128.const). A
+// file that names one of these types, or a mem's load_v128, store_v128 or
+// load_splat, imports them by itself.
+
+mod I8x16 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: I32) & => @ir/\\ <ir-i8x16-splat><ir-ident name="x"/></ir-i8x16-splat> \\/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32, i: I32, j: I32, k: I32, l: I32, m: I32, n: I32, o: I32, p: I32) & => @ir/\\ <ir-lanes lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/><ir-ident name="i"/><ir-ident name="j"/><ir-ident name="k"/><ir-ident name="l"/><ir-ident name="m"/><ir-ident name="n"/><ir-ident name="o"/><ir-ident name="p"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) I32 => @ir/\\ <ir-i8x16-extract-lane-s><ir-ident name="v"/><ir-ident name="lane"/></ir-i8x16-extract-lane-s> \\/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\\ <ir-i8x16-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i8x16-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-i8x16-add><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-i8x16-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-sub> \\/
+    fn &:neg |a| & => @ir/\\ <ir-i8x16-neg><ir-ident name="a"/></ir-i8x16-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+    fn shl(v: &, n: I32) & => @ir/\\ <ir-i8x16-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shl> \\/
+    fn shr(v: &, n: I32) & => @ir/\\ <ir-i8x16-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shr-s> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-i8x16-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-i8x16-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-i8x16-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-lt-s> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-i8x16-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-le-s> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-i8x16-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-gt-s> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-i8x16-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ge-s> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-i8x16-min-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-min-s> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-i8x16-max-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-max-s> \\/
+    fn abs(v: &) & => @ir/\\ <ir-i8x16-abs><ir-ident name="v"/></ir-i8x16-abs> \\/
+    fn popcnt(v: &) & => @ir/\\ <ir-i8x16-popcnt><ir-ident name="v"/></ir-i8x16-popcnt> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i8x16-bitmask><ir-ident name="m"/></ir-i8x16-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i8x16-all-true><ir-ident name="m"/></ir-i8x16-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 15: 16 constants, each 0 to 31.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I16x8, b: I16x8) & => @ir/\\ <ir-i8x16-narrow-i16x8-s><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-narrow-i16x8-s> \\/
+}
+
+mod U8x16 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: I32) & => @ir/\\ <ir-i8x16-splat><ir-ident name="x"/></ir-i8x16-splat> \\/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32, i: I32, j: I32, k: I32, l: I32, m: I32, n: I32, o: I32, p: I32) & => @ir/\\ <ir-lanes lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/><ir-ident name="i"/><ir-ident name="j"/><ir-ident name="k"/><ir-ident name="l"/><ir-ident name="m"/><ir-ident name="n"/><ir-ident name="o"/><ir-ident name="p"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) I32 => @ir/\\ <ir-i8x16-extract-lane-u><ir-ident name="v"/><ir-ident name="lane"/></ir-i8x16-extract-lane-u> \\/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\\ <ir-i8x16-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i8x16-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-i8x16-add><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-i8x16-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-sub> \\/
+    fn &:neg |a| & => @ir/\\ <ir-i8x16-neg><ir-ident name="a"/></ir-i8x16-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+    fn shl(v: &, n: I32) & => @ir/\\ <ir-i8x16-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shl> \\/
+    fn shr(v: &, n: I32) & => @ir/\\ <ir-i8x16-shr-u><ir-ident name="v"/><ir-ident name="n"/></ir-i8x16-shr-u> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-i8x16-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-i8x16-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-i8x16-lt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-lt-u> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-i8x16-le-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-le-u> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-i8x16-gt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-gt-u> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-i8x16-ge-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-ge-u> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-i8x16-min-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-min-u> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-i8x16-max-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-max-u> \\/
+    fn popcnt(v: &) & => @ir/\\ <ir-i8x16-popcnt><ir-ident name="v"/></ir-i8x16-popcnt> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i8x16-bitmask><ir-ident name="m"/></ir-i8x16-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i8x16-all-true><ir-ident name="m"/></ir-i8x16-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 15: 16 constants, each 0 to 31.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="16"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I16x8, b: I16x8) & => @ir/\\ <ir-i8x16-narrow-i16x8-u><ir-ident name="a"/><ir-ident name="b"/></ir-i8x16-narrow-i16x8-u> \\/
+}
+
+mod I16x8 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: I32) & => @ir/\\ <ir-i16x8-splat><ir-ident name="x"/></ir-i16x8-splat> \\/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32) & => @ir/\\ <ir-lanes lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) I32 => @ir/\\ <ir-i16x8-extract-lane-s><ir-ident name="v"/><ir-ident name="lane"/></ir-i16x8-extract-lane-s> \\/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\\ <ir-i16x8-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i16x8-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-i16x8-add><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-i16x8-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-sub> \\/
+    fn &:mul |a, b| & => @ir/\\ <ir-i16x8-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-mul> \\/
+    fn &:neg |a| & => @ir/\\ <ir-i16x8-neg><ir-ident name="a"/></ir-i16x8-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+    fn shl(v: &, n: I32) & => @ir/\\ <ir-i16x8-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shl> \\/
+    fn shr(v: &, n: I32) & => @ir/\\ <ir-i16x8-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shr-s> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-i16x8-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-i16x8-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-i16x8-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-lt-s> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-i16x8-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-le-s> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-i16x8-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-gt-s> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-i16x8-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ge-s> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-i16x8-min-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-min-s> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-i16x8-max-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-max-s> \\/
+    fn abs(v: &) & => @ir/\\ <ir-i16x8-abs><ir-ident name="v"/></ir-i16x8-abs> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i16x8-bitmask><ir-ident name="m"/></ir-i16x8-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i16x8-all-true><ir-ident name="m"/></ir-i16x8-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 7: 8 constants, each 0 to 15.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I32x4, b: I32x4) & => @ir/\\ <ir-i16x8-narrow-i32x4-s><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-narrow-i32x4-s> \\/
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: I8x16) & => @ir/\\ <ir-i16x8-extend-low-i8x16-s><ir-ident name="v"/></ir-i16x8-extend-low-i8x16-s> \\/
+    fn extend_high(v: I8x16) & => @ir/\\ <ir-i16x8-extend-high-i8x16-s><ir-ident name="v"/></ir-i16x8-extend-high-i8x16-s> \\/
+}
+
+mod U16x8 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: I32) & => @ir/\\ <ir-i16x8-splat><ir-ident name="x"/></ir-i16x8-splat> \\/
+    fn of(a: I32, b: I32, c: I32, d: I32, e: I32, f: I32, g: I32, h: I32) & => @ir/\\ <ir-lanes lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/><ir-ident name="e"/><ir-ident name="f"/><ir-ident name="g"/><ir-ident name="h"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) I32 => @ir/\\ <ir-i16x8-extract-lane-u><ir-ident name="v"/><ir-ident name="lane"/></ir-i16x8-extract-lane-u> \\/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\\ <ir-i16x8-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i16x8-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-i16x8-add><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-i16x8-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-sub> \\/
+    fn &:mul |a, b| & => @ir/\\ <ir-i16x8-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-mul> \\/
+    fn &:neg |a| & => @ir/\\ <ir-i16x8-neg><ir-ident name="a"/></ir-i16x8-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+    fn shl(v: &, n: I32) & => @ir/\\ <ir-i16x8-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shl> \\/
+    fn shr(v: &, n: I32) & => @ir/\\ <ir-i16x8-shr-u><ir-ident name="v"/><ir-ident name="n"/></ir-i16x8-shr-u> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-i16x8-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-i16x8-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-i16x8-lt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-lt-u> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-i16x8-le-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-le-u> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-i16x8-gt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-gt-u> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-i16x8-ge-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-ge-u> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-i16x8-min-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-min-u> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-i16x8-max-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-max-u> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i16x8-bitmask><ir-ident name="m"/></ir-i16x8-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i16x8-all-true><ir-ident name="m"/></ir-i16x8-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 7: 8 constants, each 0 to 15.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="8"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+
+    // a's lanes, then b's, each saturated to the narrower lane.
+    fn narrow(a: I32x4, b: I32x4) & => @ir/\\ <ir-i16x8-narrow-i32x4-u><ir-ident name="a"/><ir-ident name="b"/></ir-i16x8-narrow-i32x4-u> \\/
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: U8x16) & => @ir/\\ <ir-i16x8-extend-low-i8x16-u><ir-ident name="v"/></ir-i16x8-extend-low-i8x16-u> \\/
+    fn extend_high(v: U8x16) & => @ir/\\ <ir-i16x8-extend-high-i8x16-u><ir-ident name="v"/></ir-i16x8-extend-high-i8x16-u> \\/
+}
+
+mod I32x4 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: I32) & => @ir/\\ <ir-i32x4-splat><ir-ident name="x"/></ir-i32x4-splat> \\/
+    fn of(a: I32, b: I32, c: I32, d: I32) & => @ir/\\ <ir-lanes lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) I32 => @ir/\\ <ir-i32x4-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-i32x4-extract-lane> \\/
+    fn &.replace |v| (lane: I32, x: I32) & => @ir/\\ <ir-i32x4-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i32x4-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-i32x4-add><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-i32x4-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-sub> \\/
+    fn &:mul |a, b| & => @ir/\\ <ir-i32x4-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-mul> \\/
+    fn &:neg |a| & => @ir/\\ <ir-i32x4-neg><ir-ident name="a"/></ir-i32x4-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+    fn shl(v: &, n: I32) & => @ir/\\ <ir-i32x4-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shl> \\/
+    fn shr(v: &, n: I32) & => @ir/\\ <ir-i32x4-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shr-s> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-i32x4-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-i32x4-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-i32x4-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-lt-s> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-i32x4-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-le-s> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-i32x4-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-gt-s> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-i32x4-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ge-s> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-i32x4-min-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-min-s> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-i32x4-max-s><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-max-s> \\/
+    fn abs(v: &) & => @ir/\\ <ir-i32x4-abs><ir-ident name="v"/></ir-i32x4-abs> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i32x4-bitmask><ir-ident name="m"/></ir-i32x4-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i32x4-all-true><ir-ident name="m"/></ir-i32x4-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 3: 4 constants, each 0 to 7.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: I16x8) & => @ir/\\ <ir-i32x4-extend-low-i16x8-s><ir-ident name="v"/></ir-i32x4-extend-low-i16x8-s> \\/
+    fn extend_high(v: I16x8) & => @ir/\\ <ir-i32x4-extend-high-i16x8-s><ir-ident name="v"/></ir-i32x4-extend-high-i16x8-s> \\/
+}
+
+mod U32x4 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: U32) & => @ir/\\ <ir-i32x4-splat><ir-ident name="x"/></ir-i32x4-splat> \\/
+    fn of(a: U32, b: U32, c: U32, d: U32) & => @ir/\\ <ir-lanes lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) U32 => @ir/\\ <ir-i32x4-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-i32x4-extract-lane> \\/
+    fn &.replace |v| (lane: I32, x: U32) & => @ir/\\ <ir-i32x4-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i32x4-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-i32x4-add><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-i32x4-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-sub> \\/
+    fn &:mul |a, b| & => @ir/\\ <ir-i32x4-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-mul> \\/
+    fn &:neg |a| & => @ir/\\ <ir-i32x4-neg><ir-ident name="a"/></ir-i32x4-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+    fn shl(v: &, n: I32) & => @ir/\\ <ir-i32x4-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shl> \\/
+    fn shr(v: &, n: I32) & => @ir/\\ <ir-i32x4-shr-u><ir-ident name="v"/><ir-ident name="n"/></ir-i32x4-shr-u> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-i32x4-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-i32x4-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-i32x4-lt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-lt-u> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-i32x4-le-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-le-u> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-i32x4-gt-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-gt-u> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-i32x4-ge-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-ge-u> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-i32x4-min-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-min-u> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-i32x4-max-u><ir-ident name="a"/><ir-ident name="b"/></ir-i32x4-max-u> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i32x4-bitmask><ir-ident name="m"/></ir-i32x4-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i32x4-all-true><ir-ident name="m"/></ir-i32x4-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 3: 4 constants, each 0 to 7.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: U16x8) & => @ir/\\ <ir-i32x4-extend-low-i16x8-u><ir-ident name="v"/></ir-i32x4-extend-low-i16x8-u> \\/
+    fn extend_high(v: U16x8) & => @ir/\\ <ir-i32x4-extend-high-i16x8-u><ir-ident name="v"/></ir-i32x4-extend-high-i16x8-u> \\/
+}
+
+mod I64x2 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: I64) & => @ir/\\ <ir-i64x2-splat><ir-ident name="x"/></ir-i64x2-splat> \\/
+    fn of(a: I64, b: I64) & => @ir/\\ <ir-lanes lanes="2"><ir-ident name="a"/><ir-ident name="b"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) I64 => @ir/\\ <ir-i64x2-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-i64x2-extract-lane> \\/
+    fn &.replace |v| (lane: I32, x: I64) & => @ir/\\ <ir-i64x2-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-i64x2-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-i64x2-add><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-i64x2-sub><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-sub> \\/
+    fn &:mul |a, b| & => @ir/\\ <ir-i64x2-mul><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-mul> \\/
+    fn &:neg |a| & => @ir/\\ <ir-i64x2-neg><ir-ident name="a"/></ir-i64x2-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+    fn shl(v: &, n: I32) & => @ir/\\ <ir-i64x2-shl><ir-ident name="v"/><ir-ident name="n"/></ir-i64x2-shl> \\/
+    fn shr(v: &, n: I32) & => @ir/\\ <ir-i64x2-shr-s><ir-ident name="v"/><ir-ident name="n"/></ir-i64x2-shr-s> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-i64x2-eq><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-i64x2-ne><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-i64x2-lt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-lt-s> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-i64x2-le-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-le-s> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-i64x2-gt-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-gt-s> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-i64x2-ge-s><ir-ident name="a"/><ir-ident name="b"/></ir-i64x2-ge-s> \\/
+    fn abs(v: &) & => @ir/\\ <ir-i64x2-abs><ir-ident name="v"/></ir-i64x2-abs> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i64x2-bitmask><ir-ident name="m"/></ir-i64x2-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i64x2-all-true><ir-ident name="m"/></ir-i64x2-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 1: 2 constants, each 0 to 3.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="2"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+
+    // The low or high half of v's lanes, each widened.
+    fn extend_low(v: I32x4) & => @ir/\\ <ir-i64x2-extend-low-i32x4-s><ir-ident name="v"/></ir-i64x2-extend-low-i32x4-s> \\/
+    fn extend_high(v: I32x4) & => @ir/\\ <ir-i64x2-extend-high-i32x4-s><ir-ident name="v"/></ir-i64x2-extend-high-i32x4-s> \\/
+}
+
+mod F32x4 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: F32) & => @ir/\\ <ir-f32x4-splat><ir-ident name="x"/></ir-f32x4-splat> \\/
+    fn of(a: F32, b: F32, c: F32, d: F32) & => @ir/\\ <ir-lanes lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="c"/><ir-ident name="d"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) F32 => @ir/\\ <ir-f32x4-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-f32x4-extract-lane> \\/
+    fn &.replace |v| (lane: I32, x: F32) & => @ir/\\ <ir-f32x4-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-f32x4-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-f32x4-add><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-f32x4-sub><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-sub> \\/
+    fn &:mul |a, b| & => @ir/\\ <ir-f32x4-mul><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-mul> \\/
+    fn &:div |a, b| & => @ir/\\ <ir-f32x4-div><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-div> \\/
+    fn &:neg |a| & => @ir/\\ <ir-f32x4-neg><ir-ident name="a"/></ir-f32x4-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-f32x4-eq><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-f32x4-ne><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-f32x4-lt><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-lt> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-f32x4-le><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-le> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-f32x4-gt><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-gt> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-f32x4-ge><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-ge> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-f32x4-min><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-min> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-f32x4-max><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-max> \\/
+    // pmin/pmax: b < a ? b : a and a < b ? b : a, one instruction each (min/max propagate NaN).
+    fn pmin(a: &, b: &) & => @ir/\\ <ir-f32x4-pmin><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-pmin> \\/
+    fn pmax(a: &, b: &) & => @ir/\\ <ir-f32x4-pmax><ir-ident name="a"/><ir-ident name="b"/></ir-f32x4-pmax> \\/
+    fn sqrt(v: &) & => @ir/\\ <ir-f32x4-sqrt><ir-ident name="v"/></ir-f32x4-sqrt> \\/
+    fn abs(v: &) & => @ir/\\ <ir-f32x4-abs><ir-ident name="v"/></ir-f32x4-abs> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i32x4-bitmask><ir-ident name="m"/></ir-i32x4-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i32x4-all-true><ir-ident name="m"/></ir-i32x4-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 3: 4 constants, each 0 to 7.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="4"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+}
+
+mod F64x2 {
+    type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
+
+    fn splat(x: F64) & => @ir/\\ <ir-f64x2-splat><ir-ident name="x"/></ir-f64x2-splat> \\/
+    fn of(a: F64, b: F64) & => @ir/\\ <ir-lanes lanes="2"><ir-ident name="a"/><ir-ident name="b"/></ir-lanes> \\/
+    fn &.extract |v| (lane: I32) F64 => @ir/\\ <ir-f64x2-extract-lane><ir-ident name="v"/><ir-ident name="lane"/></ir-f64x2-extract-lane> \\/
+    fn &.replace |v| (lane: I32, x: F64) & => @ir/\\ <ir-f64x2-replace-lane><ir-ident name="v"/><ir-ident name="lane"/><ir-ident name="x"/></ir-f64x2-replace-lane> \\/
+    fn &.bits |v| () V128 => @ir/\\ <ir-ident name="v"/> \\/
+    fn from_bits(v: V128) & => @ir/\\ <ir-ident name="v"/> \\/
+
+    fn &:add |a, b| & => @ir/\\ <ir-f64x2-add><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-add> \\/
+    fn &:sub |a, b| & => @ir/\\ <ir-f64x2-sub><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-sub> \\/
+    fn &:mul |a, b| & => @ir/\\ <ir-f64x2-mul><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-mul> \\/
+    fn &:div |a, b| & => @ir/\\ <ir-f64x2-div><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-div> \\/
+    fn &:neg |a| & => @ir/\\ <ir-f64x2-neg><ir-ident name="a"/></ir-f64x2-neg> \\/
+    fn &:band |a, b| & => @ir/\\ <ir-v128-and><ir-ident name="a"/><ir-ident name="b"/></ir-v128-and> \\/
+    fn &:bor |a, b| & => @ir/\\ <ir-v128-or><ir-ident name="a"/><ir-ident name="b"/></ir-v128-or> \\/
+    fn &:bxor |a, b| & => @ir/\\ <ir-v128-xor><ir-ident name="a"/><ir-ident name="b"/></ir-v128-xor> \\/
+    fn &:bnot |a| & => @ir/\\ <ir-v128-not><ir-ident name="a"/></ir-v128-not> \\/
+
+    fn eq(a: &, b: &) M128 => @ir/\\ <ir-f64x2-eq><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-eq> \\/
+    fn ne(a: &, b: &) M128 => @ir/\\ <ir-f64x2-ne><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-ne> \\/
+    fn lt(a: &, b: &) M128 => @ir/\\ <ir-f64x2-lt><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-lt> \\/
+    fn le(a: &, b: &) M128 => @ir/\\ <ir-f64x2-le><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-le> \\/
+    fn gt(a: &, b: &) M128 => @ir/\\ <ir-f64x2-gt><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-gt> \\/
+    fn ge(a: &, b: &) M128 => @ir/\\ <ir-f64x2-ge><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-ge> \\/
+    fn min(a: &, b: &) & => @ir/\\ <ir-f64x2-min><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-min> \\/
+    fn max(a: &, b: &) & => @ir/\\ <ir-f64x2-max><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-max> \\/
+    // pmin/pmax: b < a ? b : a and a < b ? b : a, one instruction each (min/max propagate NaN).
+    fn pmin(a: &, b: &) & => @ir/\\ <ir-f64x2-pmin><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-pmin> \\/
+    fn pmax(a: &, b: &) & => @ir/\\ <ir-f64x2-pmax><ir-ident name="a"/><ir-ident name="b"/></ir-f64x2-pmax> \\/
+    fn sqrt(v: &) & => @ir/\\ <ir-f64x2-sqrt><ir-ident name="v"/></ir-f64x2-sqrt> \\/
+    fn abs(v: &) & => @ir/\\ <ir-f64x2-abs><ir-ident name="v"/></ir-f64x2-abs> \\/
+    fn bitmask(m: M128) I32 => @ir/\\ <ir-i64x2-bitmask><ir-ident name="m"/></ir-i64x2-bitmask> \\/
+    fn all_true(m: M128) Bool => @ir/\\ <ir-i64x2-all-true><ir-ident name="m"/></ir-i64x2-all-true> \\/
+    // Each lane from a where m is all-ones, from b where it is zero.
+    fn select(m: M128, a: &, b: &) & => @ir/\\ <ir-v128-bitselect><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="m"/></ir-v128-bitselect> \\/
+
+    // Byte k of the result is byte idx[k] of v (0 when idx[k] > 15).
+    fn &.swizzle |v| (idx: U8x16) & => @ir/\\ <ir-i8x16-swizzle><ir-ident name="v"/><ir-ident name="idx"/></ir-i8x16-swizzle> \\/
+    // Lane k is lane lanes[k] of a, or of b past 1: 2 constants, each 0 to 3.
+    fn shuffle(a: &, b: &, lanes: Array[I32]) & => @ir/\\ <ir-shuffle lanes="2"><ir-ident name="a"/><ir-ident name="b"/><ir-ident name="lanes"/></ir-shuffle> \\/
+}
+`.replaceAll("@@IR_WASM@@",w)],["std:Spatial",`using Buffer from std:Buffer
 
 // Static priority search tree: minimum y at each node, balanced x partitions.
 // Coordinates are copied at construction. Query results are caller-supplied IDs.
@@ -2531,7 +2975,7 @@ mod Spatial {
         }
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Str",`// std/Str.utu \u2014 Str string reference type module
+`.replaceAll("@@IR_WASM@@",w)],["std:Str",`// std/Str.utu \u2014 Str string reference type module
 // & maps to Binaryen's stringref-backed host string model.
 // This is a deliberate Binaryen feature, not a core Wasm GC heap type like
 // arrays or structs. Utu treats it as a first-class type because Binaryen is
@@ -2608,6 +3052,7 @@ mod Str {
     // Receiver/index forms mirror Array's surface while preserving the
     // existing static Str.len/slice/get entry points.
     fn &.len |self| () I32 => @ir/\\ <ir-string-measure-utf16><ir-ident name="self"/></ir-string-measure-utf16> \\/;
+    fn &.is_empty |self| () Bool => self.len() == 0;
     fn &.slice |self| (start: I32, end_: I32) & { return slice(self, start, end_) }
     fn &.get |self| (i: I32) I32 => @ir/\\ <ir-string-get-wtf16><ir-ident name="self"/><ir-ident name="i"/></ir-string-get-wtf16> \\/;
     fn &.get_index |self| (i: I32) I32 => @ir/\\ <ir-string-get-wtf16><ir-ident name="self"/><ir-ident name="i"/></ir-string-get-wtf16> \\/;
@@ -2751,7 +3196,7 @@ mod Str {
         return f(self)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:StrMap",`//! Str keys to values of any type: \`using StrMap from std:StrMap;\`.
+`.replaceAll("@@IR_WASM@@",w)],["std:StrMap",`//! Str keys to values of any type: \`using StrMap from std:StrMap;\`.
 //!
 //! \`\`\`
 //! let ages = StrMap[I32].new();
@@ -2892,7 +3337,7 @@ mod StrMap[V] {
         return f(key)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:Stream",`//! \`Stream[T]\`: a JavaScript async iterable, held as an externref. An async
+`.replaceAll("@@IR_WASM@@",w)],["std:Stream",`//! \`Stream[T]\`: a JavaScript async iterable, held as an externref. An async
 //! generator, a \`ReadableStream\`, a Node stream: anything with
 //! \`[Symbol.asyncIterator]\`. As with \`Promise[T]\`, nothing is wrapped: a
 //! stream utu returns is one JS reads with \`for await\`, and one from the host
@@ -3001,7 +3446,7 @@ mod Stream[T1] {
         await f(iterator)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:U32",`// std/U32.utu \u2014 U32 scalar type module
+`.replaceAll("@@IR_WASM@@",w)],["std:U32",`// std/U32.utu \u2014 U32 scalar type module
 mod U32 {
     type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-i32"/> \\/
 
@@ -3027,8 +3472,17 @@ mod U32 {
     //   bnot a = a xor 0xFFFFFFFF
     fn &:neg  |a| & => @ir/\\ <ir-u32-sub><ir-lit kind="int" type-name="U32" value="0"/><ir-ident name="a"/></ir-u32-sub> \\/;
     fn &:bnot |a| & => @ir/\\ <ir-u32-xor><ir-ident name="a"/><ir-lit kind="int" type-name="I32" value="-1"/></ir-u32-xor> \\/;
+    // The lesser and the greater of two (unsigned order).
+    fn min(p: &, q: &) & { return if p < q { p } else { q } }
+    fn max(p: &, q: &) & { return if q < p { p } else { q } }
+    // Leading zeros, trailing zeros, and one bits: each as a U32.
+    fn clz(x: &) & => @ir/\\ <ir-i32-clz><ir-ident name="x"/></ir-i32-clz> \\/;
+    fn ctz(x: &) & => @ir/\\ <ir-i32-ctz><ir-ident name="x"/></ir-i32-ctz> \\/;
+    fn popcnt(x: &) & => @ir/\\ <ir-i32-popcnt><ir-ident name="x"/></ir-i32-popcnt> \\/;
 
     // Conversions are one wasm instruction each. Float \u2192 int saturates (NaN \u2192 0), like Rust \`as\`.
+    // Itself: so \`x.u32()\` reads one way for every number type (a generic body).
+    fn &.u32 |self| () & => @ir/\\ <ir-ident name="self"/> \\/;
     fn &.i32 |self| () I32 => @ir/\\ <ir-i32-or><ir-ident name="self"/><ir-lit kind="int" type-name="I32" value="0"/></ir-i32-or> \\/;
     fn &.i64 |self| () I64 => @ir/\\ <ir-i64-extend-u><ir-ident name="self"/></ir-i64-extend-u> \\/;
     fn &.u64 |self| () U64 => @ir/\\ <ir-u64-extend-u><ir-ident name="self"/></ir-u64-extend-u> \\/;
@@ -3041,7 +3495,7 @@ mod U32 {
         return format(self)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:U64",`// std/U64.utu \u2014 U64 scalar type module
+`.replaceAll("@@IR_WASM@@",w)],["std:U64",`// std/U64.utu \u2014 U64 scalar type module
 mod U64 {
     type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-i64"/> \\/
 
@@ -3067,8 +3521,17 @@ mod U64 {
     //   bnot a = a xor 0xFFFFFFFFFFFFFFFF
     fn &:neg  |a| & => @ir/\\ <ir-u64-sub><ir-lit kind="int" type-name="U64" value="0"/><ir-ident name="a"/></ir-u64-sub> \\/;
     fn &:bnot |a| & => @ir/\\ <ir-u64-xor><ir-ident name="a"/><ir-lit kind="int" type-name="I64" value="-1"/></ir-u64-xor> \\/;
+    // The lesser and the greater of two (unsigned order).
+    fn min(p: &, q: &) & { return if p < q { p } else { q } }
+    fn max(p: &, q: &) & { return if q < p { p } else { q } }
+    // Leading zeros, trailing zeros, and one bits: each as a U64.
+    fn clz(x: &) & => @ir/\\ <ir-i64-clz><ir-ident name="x"/></ir-i64-clz> \\/;
+    fn ctz(x: &) & => @ir/\\ <ir-i64-ctz><ir-ident name="x"/></ir-i64-ctz> \\/;
+    fn popcnt(x: &) & => @ir/\\ <ir-i64-popcnt><ir-ident name="x"/></ir-i64-popcnt> \\/;
 
     // Conversions are one wasm instruction each. Float \u2192 int saturates (NaN \u2192 0), like Rust \`as\`.
+    // Itself: so \`x.u64()\` reads one way for every number type (a generic body).
+    fn &.u64 |self| () & => @ir/\\ <ir-ident name="self"/> \\/;
     fn &.u32 |self| () U32 => @ir/\\ <ir-u32-wrap><ir-ident name="self"/></ir-u32-wrap> \\/;
     fn &.i32 |self| () I32 => @ir/\\ <ir-i32-wrap><ir-ident name="self"/></ir-i32-wrap> \\/;
     fn &.i64 |self| () I64 => @ir/\\ <ir-i64-or><ir-ident name="self"/><ir-lit kind="int" type-name="I64" value="0"/></ir-i64-or> \\/;
@@ -3081,15 +3544,16 @@ mod U64 {
         return format(self)
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:V128",`// std/V128.utu \u2014 V128 SIMD vector type module
+`.replaceAll("@@IR_WASM@@",w)],["std:V128",`// std/V128.utu \u2014 V128 SIMD vector type module
 // & is the WebAssembly 128-bit SIMD vector type.
 // Interpreted as different lane types depending on the operation:
 //   i8x16, i16x8, i32x4, i64x2, f32x4, f64x2
 //
 // Operator overloads are intentionally not defined here \u2014 SIMD arithmetic
 // requires knowing the lane interpretation (e.g. i32x4:add vs f32x4:add).
-// Use the specific sub-modules (e.g. i32x4, f32x4) for typed SIMD ops.
-// The bitwise ops below are lane-interpretation-independent.
+// The lane types of std/Simd.utu (I32x4, F32x4, \u2026) have them; \`v.bits()\`
+// and \`I32x4.from_bits(v)\` go between. The bitwise ops below are
+// lane-interpretation-independent.
 
 mod V128 {
     type & = @ir/\\ <@@IR_WASM@@scalar type-repr="wasm-v128"/> \\/
@@ -3112,7 +3576,7 @@ mod V128 {
         </ir-v128-bitselect> \\/;
     fn any_true(a: V128) Bool => @ir/\\ <ir-v128-any-true><ir-ident name="a"/></ir-v128-any-true> \\/;
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:console",'//! The host\'s console: `using console from std:console;`, then\n//! `console.log("hello")`, `console.log(42)`, `console.log(p)`: any value\n//! with a `str()` (a Str is itself), written as its str. Nothing out; each\n//! function ships only when used.\n\nmod console {\n    let host_log: fun(Str) Void = @es/\\ (s) => console.log(s) \\/\n    let host_warn: fun(Str) Void = @es/\\ (s) => console.warn(s) \\/\n    let host_error: fun(Str) Void = @es/\\ (s) => console.error(s) \\/\n\n    /// A line on standard output (`console.log`): `x.str()`.\n    fn log(x: $T) Void { host_log(x.str()) }\n\n    /// A line on standard error, as a warning (`console.warn`): `x.str()`.\n    fn warn(x: $T) Void { host_warn(x.str()) }\n\n    /// A line on standard error (`console.error`): `x.str()`.\n    fn error(x: $T) Void { host_error(x.str()) }\n}\n'.replaceAll("@@IR_WASM@@",$)],["std:time",`//! Clocks: \`using time from std:time;\`, then \`time.now()\`. Each function ships only when used.
+`.replaceAll("@@IR_WASM@@",w)],["std:console",'//! The host\'s console: `using console from std:console;`, then\n//! `console.log("hello")`, `console.log(42)`, `console.log(p)`: any value\n//! with a `str()` (a Str is itself), written as its str. Nothing out; each\n//! function ships only when used.\n\nmod console {\n    let host_log: fun(Str) Void = @es/\\ (s) => console.log(s) \\/\n    let host_warn: fun(Str) Void = @es/\\ (s) => console.warn(s) \\/\n    let host_error: fun(Str) Void = @es/\\ (s) => console.error(s) \\/\n\n    /// A line on standard output (`console.log`): `x.str()`.\n    fn log(x: $T) Void { host_log(x.str()) }\n\n    /// A line on standard error, as a warning (`console.warn`): `x.str()`.\n    fn warn(x: $T) Void { host_warn(x.str()) }\n\n    /// A line on standard error (`console.error`): `x.str()`.\n    fn error(x: $T) Void { host_error(x.str()) }\n}\n'.replaceAll("@@IR_WASM@@",w)],["std:time",`//! Clocks: \`using time from std:time;\`, then \`time.now()\`. Each function ships only when used.
 
 mod time {
     /// Milliseconds since an arbitrary start, with sub-millisecond precision
@@ -3128,7 +3592,7 @@ mod time {
         return f()
     }
 }
-`.replaceAll("@@IR_WASM@@",$)],["std:wutu",`// Generated from src/runtime/wutu.js by the build. No runtime ships unless used.
+`.replaceAll("@@IR_WASM@@",w)],["std:wutu",`// Generated from src/runtime/wutu.js by the build. No runtime ships unless used.
 mod Component {
     proto &:
         | render() Externref
@@ -3248,6 +3712,14 @@ mod wutu {
     api.autoSave?.();
   }
 
+  // > 0 while Wutu itself calls utu (a redraw and its after-render callbacks, a
+  // timer, a store's encode or apply): that call is no change from outside.
+  let calling = 0, touching = false;
+  function quietly(f) {
+    calling++;
+    try { return f(); } finally { calling--; }
+  }
+
   function invalidate(name) {
     const view = scopes.get(name)?.deref();
     if (!view) return;
@@ -3284,13 +3756,14 @@ mod wutu {
     const selection = focused && 'selectionStart' in focused
       ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection]
       : null;
+    const keep = new Set(wanted), end = range ? range.end : null;
     let cursor = range ? range.start.nextSibling : parent.firstChild;
     for (const node of wanted) {
+      while (cursor && cursor !== end && !keep.has(cursor)) cursor = cursor.nextSibling;
       if (node === cursor) { cursor = cursor.nextSibling; continue; }
       if (parent.moveBefore && node.parentNode === parent) parent.moveBefore(node, cursor);
       else parent.insertBefore(node, cursor);
     }
-    const keep = new Set(wanted);
     for (const node of [...children]) {
       if (keep.has(node)) continue;
       // The page's <head> (an \`html { }\` template may not write one) and Wutu's own
@@ -3320,13 +3793,15 @@ mod wutu {
 
   /** The previous render's element for this identity, if one can be reused. */
   function reusable(parent, identity, tag, global) {
-    // Usually it is where it was last time.
+    // Usually it is where it was last time. (Not one a component root took:
+    // one call site's two cards have insides of one identity.)
+    const taken = node => parent.used.has(node) || looseTaken(node);
     const at = parent?.old[parent.wanted.length];
-    if (at?.nodeType === 1 && at.localName === tag && identityOfNode(at) === identity && !parent.used.has(at)) return at;
+    if (at?.nodeType === 1 && at.localName === tag && identityOfNode(at) === identity && !taken(at)) return at;
     const queue = parent && byKey(parent).get(identity);
     while (queue && queue.index < queue.nodes.length) {
       const candidate = queue.nodes[queue.index++];
-      if (!parent.used.has(candidate) && candidate.localName === tag) return candidate;
+      if (!taken(candidate) && candidate.localName === tag) return candidate;
     }
     return global ? globalNode(identity) : undefined;
   }
@@ -3360,18 +3835,30 @@ mod wutu {
    * argument to another component lands inside it, not in the frame open
    * while it is made. (By identity, from the outermost element's subtree.)
    */
-  function looseNode(identity, tag) {
+  /** This render's loose lookup, under its root. */
+  function looseState() {
     const root = frames[0]?.node;
     if (loose?.root !== root) loose = { root, index: null, used: new Set() };
+    return loose;
+  }
+  const looseTaken = node => loose?.root === frames[0]?.node && loose.used.has(node);
+
+  function looseNode(identity, tag, parent) {
+    looseState();
+    // Each identity's elements in document order: one call site that makes a
+    // component twice (\`pair(side("x"), side("y"))\`) takes them in turn.
     if (!loose.index) {
       loose.index = new Map();
-      for (const node of descendants(root)) {
+      for (const node of descendants(loose.root)) {
         const id = identityOfNode(node);
-        if (!loose.index.has(id)) loose.index.set(id, node);
+        if (loose.index.has(id)) loose.index.get(id).push(node);
+        else loose.index.set(id, [node]);
       }
     }
-    const node = loose.index.get(identity);
-    if (!node || node.localName !== tag || loose.used.has(node)) return undefined;
+    // (One inside the frame it is made in first: its own card's.)
+    const nodes = loose.index.get(identity) ?? [];
+    const node = nodes.find(node => !loose.used.has(node) && parent?.node?.contains(node)) ?? nodes.find(node => !loose.used.has(node));
+    if (!node || node.localName !== tag) return undefined;
     loose.used.add(node);
     return node;
   }
@@ -3401,7 +3888,8 @@ mod wutu {
     }
     claimIdentity(parent, identity, global, explicit);
     let node = reusable(parent, identity, tag, global);
-    if (isLoose && parent) node ??= looseNode(identity, tag);
+    if (node && parent) looseState().used.add(node);
+    if (isLoose && parent) node ??= looseNode(identity, tag, parent);
     else if (node) active?.retained.add(node);
     // A root reuses its own previous element, or adopts prerendered markup:
     // its controls, disabled until now, take input again (but a lazy
@@ -3567,7 +4055,8 @@ mod wutu {
    * saves stores and schedules the owning view, unless every handler that ran
    * was quiet (\`~event\`: it changed only DOM the template does not read).
    * \`mount\` is no DOM event: its handler runs once per element, after the
-   * render that made it.
+   * render that made it. A handler that awaits gives a promise: when it
+   * settles, every view redraws.
    */
   function listen(node, event, handler) {
     if (event === 'mount') {
@@ -3575,16 +4064,23 @@ mod wutu {
       mounted.add(node);
       const view = active;
       queueMicrotask(() => {
+        if (!node.isConnected) { mounted.delete(node); return; }
         const outer = owner;
         owner = [node, view];
-        try { handler(new Event('mount')); } finally { owner = outer; }
+        let result;
+        try { result = handler(new Event('mount')); } finally { owner = outer; }
         autoSave();
         if (view) schedule(view);
+        if (result?.then) result.then(refresh, error => { refresh(); setTimeout(() => { throw error; }); });
       });
       return;
     }
     const quiet = event[0] === '~';
     if (quiet) event = event.slice(1);
+    // \`=event\`: a binding's. One on input reads back on change too, and every one as its form is submitted: autofill may fire neither.
+    const bound = event[0] === '=';
+    if (bound) event = event.slice(1);
+    if (bound && event === 'input') listen(node, 'change', handler);
     let map = listeners.get(node);
     if (!map) listeners.set(node, map = new Map());
     let record = map.get(event);
@@ -3605,7 +4101,10 @@ mod wutu {
           owner = outer;
           if (loud) {
             autoSave();
-            if (record.view) schedule(record.view);
+            // (A checkbox or radio is checked once its click ends: the render waits, so as not to undo that.)
+            const view = record.view;
+            if (view && e.type === 'click' && ['checkbox', 'radio'].includes(e.target.type)) setTimeout(() => schedule(view));
+            else if (view) schedule(view);
           }
         }
       });
@@ -3614,7 +4113,7 @@ mod wutu {
       record.handlers = [];
       record.generation = generation;
     }
-    record.handlers.push([handler, quiet]);
+    record.handlers.push([handler, quiet, bound]);
     record.view = active;
   }
 
@@ -3867,16 +4366,23 @@ mod wutu {
     return root;
   }
 
+  // The event being dispatched when views last rendered: a later listener of
+  // the same event (Wutu's hashchange, after the app's) need not render again.
+  let renderedFor = null;
+
   function drain() {
     scheduled = false;
     const batch = [...dirty];
     dirty.clear();
-    for (const view of batch) {
-      if (!connected(view.root)) continue;
-      view.dirty = false;
-      render(view);
-    }
-    for (const callback of afterRender.splice(0)) callback();
+    if (batch.length) renderedFor = globalThis.event ?? null;
+    quietly(() => {
+      for (const view of batch) {
+        if (!connected(view.root)) continue;
+        view.dirty = false;
+        render(view);
+      }
+      for (const callback of afterRender.splice(0)) callback();
+    });
   }
 
   /** Synchronously re-render every connected view. */
@@ -3910,9 +4416,22 @@ mod wutu {
     for (const child of node.childNodes ?? []) dispose(child);
   }
 
+  // A form's bound fields are read back before its own submit handlers run.
+  globalThis.document?.addEventListener('submit', e => {
+    for (const field of e.target.elements ?? []) {
+      for (const record of listeners.get(field)?.values() ?? []) {
+        for (const [handler, , bound] of record.handlers) if (bound) { handler(e); schedule(record.view); }
+      }
+    }
+    autoSave();
+  }, true);
+
   // (Where there is a window: a DOM without one, in tests, has no routes.)
-  globalThis.addEventListener?.('hashchange', refresh);
-  globalThis.addEventListener?.('popstate', refresh);
+  // Back or Forward across a hash fires popstate, then hashchange: one render, at the hashchange.
+  let lastHash = globalThis.location?.hash;
+  // (An app's own hashchange listener, added first, has drawn the new route already.)
+  globalThis.addEventListener?.('hashchange', () => { lastHash = globalThis.location.hash; if (!renderedFor || renderedFor !== globalThis.event) refresh(); });
+  globalThis.addEventListener?.('popstate', () => { if (globalThis.location.hash === lastHash) refresh(); });
 
   const api = {
     enter, append, attr, url, listen, leave, mount, refresh, invalidate, selectValue, here,
@@ -3928,6 +4447,28 @@ mod wutu {
         const view = ref.deref();
         if (view && connected(view.root)) schedule(view);
       }
+    },
+    quietly,
+    /** \`wutu.redraw()\`: every view, once, after what runs now (nothing from a render). */
+    redraw() {
+      if (active) return;
+      autoSave();
+      api.notify();
+    },
+    /**
+     * JavaScript called a utu closure (a promise's \`.then\`, a subscription's
+     * callback, a listener utu added): it may have changed state, so every
+     * view redraws once after it, and stores save; one whose body awaits
+     * (\`promise\`), again as it settles. Not when Wutu called it (a render, a
+     * handler, \`on mount\`, a timer): those redraw as they need.
+     */
+    touched(promise) {
+      if (active || owner || calling) return;
+      if (!touching) {
+        touching = true;
+        queueMicrotask(() => { touching = false; autoSave(); api.notify(); });
+      }
+      promise?.then(() => api.touched(), error => { api.touched(); setTimeout(() => { throw error; }); });
     },
     /**
      * A timer, started once per key. Started by a render, the view owns it:
@@ -3948,7 +4489,7 @@ mod wutu {
       const entry = { callback, id: 0, node };
       entry.id = setInterval(() => {
         if (node && !node.isConnected) { clearInterval(entry.id); effects.delete(key); return; }
-        entry.callback(); autoSave(); schedule(view);
+        quietly(entry.callback); autoSave(); schedule(view);
       }, Math.max(16, milliseconds));
       effects.set(key, entry);
     },
@@ -3982,7 +4523,8 @@ mod wutu {
     fn page(root: Externref) Void {
         // The page's <html>: in place of the document's, with the styles Wutu
         // has put in the old head (a prerendered page adopts its own: no swap).
-        let attach: fun(Externref) Void = @es/\\ root=>{if(root===document.documentElement)return;const head=root.querySelector(':scope>head')??root.insertBefore(document.createElement('head'),root.firstChild);for(const s of document.head.querySelectorAll('style'))head.append(s);document.replaceChild(root,document.documentElement)} \\/;
+        // (A head with no style at all: WebKit lays out no new <html> then, so one, empty.)
+        let attach: fun(Externref) Void = @es/\\ root=>{if(root===document.documentElement)return;const head=root.querySelector(':scope>head')??root.insertBefore(document.createElement('head'),root.firstChild);for(const s of document.head.querySelectorAll('style,[data-wutu-style]'))head.append(s);if(!head.querySelector('style,link'))head.append(document.createElement('style'));document.replaceChild(root,document.documentElement)} \\/;
         attach(root);
     }
     fn storage_init() Void {
@@ -4007,7 +4549,7 @@ mod wutu {
     for (const [key, store] of stores) {
       if (!store.dirty || store.conflict) continue;
       try {
-        const value = store.encode();
+        const value = api.quietly(store.encode);
         if (value !== store.last) {
           localStorage.setItem(key, value);
           store.last = value;
@@ -4043,7 +4585,7 @@ mod wutu {
     if (!store) return;
     try {
       const raw = localStorage.getItem(key);
-      store.apply?.(raw ?? '');
+      api.quietly(() => store.apply?.(raw ?? ''));
       store.last = raw;
       store.dirty = false;
       store.conflict = false;
@@ -4067,7 +4609,7 @@ mod wutu {
         continue;
       }
       try {
-        store.apply?.(event.newValue ?? '');
+        api.quietly(() => store.apply?.(event.newValue ?? ''));
         store.last = event.newValue;
         api.storageError = '';
         api.refresh();
@@ -4179,6 +4721,11 @@ mod wutu {
     fn key_text(value: Externref) Str {
         return "";
     }
+    /// \`bind:number\`'s number \`x\` as \`like\`'s type (\`x.i32()\`, \u2026). The
+    /// compiler converts; this body is never what runs.
+    fn number_as(x: Externref, like: Externref) Externref {
+        return like;
+    }
     /// A text hole's reuse key (\`= f(a, b);\`): the compiler makes it, from
     /// the call and its arguments; this body is never what runs.
     fn memo_key(call: Externref, key: Str) Str {
@@ -4216,17 +4763,24 @@ mod wutu {
         let update: fun() Void = @es/\\ () => globalThis.__utuWutu?.refresh() \\/;
         update();
     }
+    /// Every view redraws once, after what runs now (a handler, a callback):
+    /// calls made meanwhile, and the handler's own redraw, are that one.
+    /// From a render it does nothing. (refresh() redraws at once.)
+    fn redraw() Void {
+        let update: fun() Void = @es/\\ () => globalThis.__utuWutu?.redraw() \\/;
+        update();
+    }
 }
-`.replaceAll("@@IR_WASM@@",$)]]);re.set("std:Browser",un);re.set("std:JS",mn);re.set("std:Web",pn);re.set("std:Worker",hn);function gn(e,n,t){let r=n.findIndex(g=>g.key===t);if(r<0)throw new Error(`no loaded file ${t}`);let s=e.file_first_token(r),a=e.file_end_token(r),f=new Uint8Array(e.node_kind.buffer),c=new Int32Array(e.node_first.buffer),o=new Int32Array(e.node_last.buffer),u=new Int32Array(e.node_child.buffer),m=new Int32Array(e.node_next.buffer),i=-1;for(let g=0,d=e.node_count();g<d;g++)if(f[g]===0&&c[g]>=s&&o[g]<=a){i=g;break}if(i<0)throw new Error(`no syntax tree for ${t}`);let l=new Map,p=g=>{let d=f[g];return l.has(d)||l.set(d,e.node_kind_name(d)),l.get(d)},w=g=>{let d=[];for(let _=u[g];_>=0;_=m[_])d.push(w(_));return`(${p(g)}${d.length?` ${d.join(" ")}`:""})`};return w(i)}function Bt(e,n){let t=new TextEncoder().encode(n),r=e.source(t.length);return new Uint8Array(e.src.buffer).set(t,r),e.tokens(t.length),e.nodes(t.length)<0?null:gn(e,[{key:"<source>"}],"<source>")}var we={binding:"#2563eb",call:"#059669",import:"#d97706",type:"#7c3aed"},yn={binding:"name resolves to declaration",call:"call reaches function",import:"module imports file",type:"expression uses type"};function bn(e,n,t){let r=ye(e,n),s=ne(n),a=n.find(d=>d.key===t);if(!a)throw new Error(`no loaded file ${t}`);let f=[],c=new Set,o=(d,_,v,k="")=>{if(!_||!v)return;let R=`${d}:${_.file}:${_.start}:${v.file}:${v.start}`;c.has(R)||(c.add(R),f.push({kind:d,from:_,to:v,label:k||yn[d]}))};for(let{decl:d,at:_}of r.names(t)){let v=r.definition(d);v&&!(_.file===v.file&&_.start===v.start)&&o("binding",_,v)}let u=new Uint8Array(e.node_kind.buffer),m=new Int32Array(e.node_first.buffer),i=new Int32Array(e.node_last.buffer),l=new Int32Array(e.tok_start.buffer),p=new Int32Array(e.node_child.buffer),w=new Int32Array(e.node_next.buffer),g=new Int32Array(e.node_decl.buffer);for(let d=0,_=e.node_count();d<_;d++){if(m[d]>=i[d]||l[m[d]]<a.offset||l[m[d]]>=a.offset+a.bytes.length)continue;let v=r.at(d);if(!v||v.file!==t)continue;if(e.node_kind_name(u[d])==="call_expr"){let R=p[d];if(R>=0){let A=g[R];if(A<0)for(let T=p[R];T>=0;T=w[T])g[T]>=0&&(A=g[T]);A>=0&&o("call",v,r.definition(A))}}let k=e.node_type_decl?.(d,1)??-1;k>=0&&o("type",v,r.definition(k))}for(let d=0,_=e.import_count();d<_;d++){if(n[e.import_from(d)]?.key!==t)continue;let k=s(e.import_path_start(d)),R=s(e.import_path_end(d)),A=k&&{file:k.file.key,start:k.offset,end:R?.offset??k.offset},T=new TextDecoder().decode(new Uint8Array(e.src.buffer,e.import_path_start(d),e.import_path_end(d)-e.import_path_start(d))).replace(/^['"]|['"]$/g,""),F={file:n.find(O=>O.key===T||O.key.endsWith(`/${T.replace(/^\.\//,"")}`))?.key??T,start:0,end:0};o("import",A,F,`imports ${F.file}`)}return{key:t,source:a.text,edges:f}}var L=e=>String(e).replace(/[&<>"']/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[n]);function Rt(e,n,t){let{source:r,edges:s}=bn(e,n,t),a=r.split(`
-`),f=[0];for(let d=0;d<r.length;d++)r[d]===`
-`&&f.push(d+1);let c=d=>{let _=0,v=f.length-1;for(;_<v;){let k=_+v+1>>1;f[k]<=d?_=k:v=k-1}return{x:64+(d-f[_])*8.4,y:24+_*20}},o=s.filter(d=>d.from.file===t&&d.to.file===t),u=s.filter(d=>d.from.file===t&&d.to.file!==t),m=Math.max(720,64+Math.max(40,...a.map(d=>d.length))*8.4+180),i=32+a.length*20,l=o.map(d=>{let _=c(d.from.start),v=c(d.to.start),k=Math.min(120,24+Math.abs(_.y-v.y)*.35);return`<path class="edge ${d.kind}" d="M${_.x} ${_.y-5} C${_.x+k} ${_.y-24},${v.x+k} ${v.y-24},${v.x} ${v.y-5}" stroke="${we[d.kind]}"><title>${L(d.label)}</title></path>`}).join(`
-`),p=a.map((d,_)=>`<text class="ln" x="8" y="${24+_*20}">${_+1}</text><text class="src" x="64" y="${24+_*20}">${L(d)}</text>`).join(`
-`),w=Object.keys(we).map(d=>`<label><input type="checkbox" data-kind="${d}" checked><span style="color:${we[d]}">\u25CF</span> ${L(yn[d])} (${s.filter(_=>_.kind===d).length})</label>`).join(" "),g=u.map(d=>`<li>${L(d.label)} \u2014 ${L(d.to.file)}</li>`).join("");return`<!doctype html><meta charset="utf-8"><title>utu graphs \u2014 ${L(t)}</title>
+`.replaceAll("@@IR_WASM@@",w)]]);N.set("std:Browser",Ge);N.set("std:JS",Ke);N.set("std:Web",Ye);N.set("std:Worker",He);function Ze(e,n,t){let r=n.findIndex(b=>b.key===t);if(r<0)throw new Error(`no loaded file ${t}`);let a=e.file_first_token(r),i=e.file_end_token(r),s=new Uint8Array(e.node_kind.buffer),d=new Int32Array(e.node_first.buffer),l=new Int32Array(e.node_last.buffer),m=new Int32Array(e.node_child.buffer),u=new Int32Array(e.node_next.buffer),o=-1;for(let b=0,c=e.node_count();b<c;b++)if(s[b]===0&&d[b]>=a&&l[b]<=i){o=b;break}if(o<0)throw new Error(`no syntax tree for ${t}`);let f=new Map,p=b=>{let c=s[b];return f.has(c)||f.set(c,e.node_kind_name(c)),f.get(c)},g=b=>{let c=[];for(let h=m[b];h>=0;h=u[h])c.push(g(h));return`(${p(b)}${c.length?` ${c.join(" ")}`:""})`};return g(o)}function ut(e,n){let t=new TextEncoder().encode(n),r=e.source(t.length);return new Uint8Array(e.src.buffer).set(t,r),e.tokens(t.length),e.nodes(t.length)<0?null:Ze(e,[{key:"<source>"}],"<source>")}var ne={binding:"#2563eb",call:"#059669",import:"#d97706",type:"#7c3aed"},Xe={binding:"name resolves to declaration",call:"call reaches function",import:"module imports file",type:"expression uses type"};function Qe(e,n,t){let r=X(e,n),a=D(n),i=n.find(c=>c.key===t);if(!i)throw new Error(`no loaded file ${t}`);let s=[],d=new Set,l=(c,h,y,x="")=>{if(!h||!y)return;let k=`${c}:${h.file}:${h.start}:${y.file}:${y.start}`;d.has(k)||(d.add(k),s.push({kind:c,from:h,to:y,label:x||Xe[c]}))};for(let{decl:c,at:h}of r.names(t)){let y=r.definition(c);y&&!(h.file===y.file&&h.start===y.start)&&l("binding",h,y)}let m=new Uint8Array(e.node_kind.buffer),u=new Int32Array(e.node_first.buffer),o=new Int32Array(e.node_last.buffer),f=new Int32Array(e.tok_start.buffer),p=new Int32Array(e.node_child.buffer),g=new Int32Array(e.node_next.buffer),b=new Int32Array(e.node_decl.buffer);for(let c=0,h=e.node_count();c<h;c++){if(u[c]>=o[c]||f[u[c]]<i.offset||f[u[c]]>=i.offset+i.bytes.length)continue;let y=r.at(c);if(!y||y.file!==t)continue;if(e.node_kind_name(m[c])==="call_expr"){let k=p[c];if(k>=0){let _=b[k];if(_<0)for(let v=p[k];v>=0;v=g[v])b[v]>=0&&(_=b[v]);_>=0&&l("call",y,r.definition(_))}}let x=e.node_type_decl?.(c,1)??-1;x>=0&&l("type",y,r.definition(x))}for(let c=0,h=e.import_count();c<h;c++){if(n[e.import_from(c)]?.key!==t)continue;let x=a(e.import_path_start(c)),k=a(e.import_path_end(c)),_=x&&{file:x.file.key,start:x.offset,end:k?.offset??x.offset},v=new TextDecoder().decode(new Uint8Array(e.src.buffer,e.import_path_start(c),e.import_path_end(c)-e.import_path_start(c))).replace(/^['"]|['"]$/g,""),S={file:n.find(A=>A.key===v||A.key.endsWith(`/${v.replace(/^\.\//,"")}`))?.key??v,start:0,end:0};l("import",_,S,`imports ${S.file}`)}return{key:t,source:i.text,edges:s}}var $=e=>String(e).replace(/[&<>"']/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[n]);function mt(e,n,t){let{source:r,edges:a}=Qe(e,n,t),i=r.split(`
+`),s=[0];for(let c=0;c<r.length;c++)r[c]===`
+`&&s.push(c+1);let d=c=>{let h=0,y=s.length-1;for(;h<y;){let x=h+y+1>>1;s[x]<=c?h=x:y=x-1}return{x:64+(c-s[h])*8.4,y:24+h*20}},l=a.filter(c=>c.from.file===t&&c.to.file===t),m=a.filter(c=>c.from.file===t&&c.to.file!==t),u=Math.max(720,64+Math.max(40,...i.map(c=>c.length))*8.4+180),o=32+i.length*20,f=l.map(c=>{let h=d(c.from.start),y=d(c.to.start),x=Math.min(120,24+Math.abs(h.y-y.y)*.35);return`<path class="edge ${c.kind}" d="M${h.x} ${h.y-5} C${h.x+x} ${h.y-24},${y.x+x} ${y.y-24},${y.x} ${y.y-5}" stroke="${ne[c.kind]}"><title>${$(c.label)}</title></path>`}).join(`
+`),p=i.map((c,h)=>`<text class="ln" x="8" y="${24+h*20}">${h+1}</text><text class="src" x="64" y="${24+h*20}">${$(c)}</text>`).join(`
+`),g=Object.keys(ne).map(c=>`<label><input type="checkbox" data-kind="${c}" checked><span style="color:${ne[c]}">\u25CF</span> ${$(Xe[c])} (${a.filter(h=>h.kind===c).length})</label>`).join(" "),b=m.map(c=>`<li>${$(c.label)} \u2014 ${$(c.to.file)}</li>`).join("");return`<!doctype html><meta charset="utf-8"><title>utu graphs \u2014 ${$(t)}</title>
 <style>body{font:13px system-ui,sans-serif;color:CanvasText;background:Canvas;margin:24px}h1{font-size:16px}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}.wrap{overflow:auto;border:1px solid #8886;border-radius:6px}svg{display:block;font:12px ui-monospace,monospace;white-space:pre}.ln{fill:#888}.src{fill:CanvasText}.edge{fill:none;stroke-width:1.5;opacity:.7}.edge:hover{opacity:1;stroke-width:2.5}.edge.off{display:none}</style>
-<h1>Compiler graphs</h1><p>${L(t)}</p><div class="legend">${w}</div>
-<div class="wrap"><svg width="${m}" height="${i}" viewBox="0 0 ${m} ${i}">${l}${p}</svg></div>
-${g?`<h2>Other files</h2><ul>${g}</ul>`:""}
-<script>for(const box of document.querySelectorAll('input[data-kind]'))box.addEventListener('change',()=>{for(const edge of document.querySelectorAll('.edge.'+box.dataset.kind))edge.classList.toggle('off',!box.checked)})</script>`}async function Ot(e,{map:n=null,files:t=[],source:r=!1}={}){let{print:s}=await import("./wasm-tools-4LXQBNK6.js"),a=await s(e);if(!r||!n?.functions?.length||!t.length)return a;let f=new Map(t.map(i=>[i.key,i])),c=new Map(t.map(i=>[i.key,i.text.split(/\r?\n/)])),o=new Map;for(let i of n.entries??[])i.ownerAt==null||!i.file||!i.line||(o.has(i.ownerAt)||o.set(i.ownerAt,[]),o.get(i.ownerAt).push(i));let u=new Map,m=i=>{for(let l=t.length-1;l>=0;l--){let p=t[l];if(i<p.offset||i>=p.offset+p.bytes.length)continue;let w=new TextDecoder().decode(p.bytes.subarray(0,i-p.offset));return{file:p,line:w.split(`
-`).length}}return null};for(let i=0;i<n.functions.length;i++){let l=n.functions[i];if(l==null)continue;let p=m(l);if(!p)continue;let w=o.get(l)??[],g=new Map([[`${p.file.key}:${p.line}`,p.line]]);for(let _ of w)g.set(`${_.file}:${_.line}`,_.line);let d=[];for(let _ of[...g.keys()].sort((v,k)=>v.localeCompare(k,void 0,{numeric:!0})).slice(0,80)){let v=_.lastIndexOf(":"),k=f.get(_.slice(0,v)),R=Number(_.slice(v+1));if(!k)continue;let A=c.get(k.key)?.[R-1]?.trim()??"";d.push(`  ;; ${_.replace(/[\r\n]/g," ")} ${A.replace(/[\r\n]/g," ")}`)}u.set(i,d.join(`
-`))}return a.replace(/^(\s*)\(func (?:\$[^\s]+ )?\(;([0-9]+);\)/gm,(i,l,p)=>{let w=u.get(Number(p));return w?`${w}
-${i}`:i})}export{oe as MODES,me as OPTIMIZE,re as PLATFORM_SOURCES,D as ROLE,le as TARGET,he as builtModule,ft as catalogStdlib,Bn as compile,nn as compileProgram,_t as formatDiagnostics,At as glueSource,bn as graphData,ge as instantiate,En as loadCompiler,pe as loadProgram,Tt as loaderSource,Bt as parseSyntaxTree,Ot as printWat,ye as programIndex,tn as readDiagnostics,Rt as renderGraphHtml,gn as syntaxTree};
+<h1>Compiler graphs</h1><p>${$(t)}</p><div class="legend">${g}</div>
+<div class="wrap"><svg width="${u}" height="${o}" viewBox="0 0 ${u} ${o}">${f}${p}</svg></div>
+${b?`<h2>Other files</h2><ul>${b}</ul>`:""}
+<script>for(const box of document.querySelectorAll('input[data-kind]'))box.addEventListener('change',()=>{for(const edge of document.querySelectorAll('.edge.'+box.dataset.kind))edge.classList.toggle('off',!box.checked)})</script>`}async function pt(e,{map:n=null,files:t=[],source:r=!1}={}){let{print:a}=await import("./wasm-tools-4LXQBNK6.js"),i=await a(e);if(!r||!n?.functions?.length||!t.length)return i;let s=new Map(t.map(o=>[o.key,o])),d=new Map(t.map(o=>[o.key,o.text.split(/\r?\n/)])),l=new Map;for(let o of n.entries??[])o.ownerAt==null||!o.file||!o.line||(l.has(o.ownerAt)||l.set(o.ownerAt,[]),l.get(o.ownerAt).push(o));let m=new Map,u=o=>{for(let f=t.length-1;f>=0;f--){let p=t[f];if(o<p.offset||o>=p.offset+p.bytes.length)continue;let g=new TextDecoder().decode(p.bytes.subarray(0,o-p.offset));return{file:p,line:g.split(`
+`).length}}return null};for(let o=0;o<n.functions.length;o++){let f=n.functions[o];if(f==null)continue;let p=u(f);if(!p)continue;let g=l.get(f)??[],b=new Map([[`${p.file.key}:${p.line}`,p.line]]);for(let h of g)b.set(`${h.file}:${h.line}`,h.line);let c=[];for(let h of[...b.keys()].sort((y,x)=>y.localeCompare(x,void 0,{numeric:!0})).slice(0,80)){let y=h.lastIndexOf(":"),x=s.get(h.slice(0,y)),k=Number(h.slice(y+1));if(!x)continue;let _=d.get(x.key)?.[k-1]?.trim()??"";c.push(`  ;; ${h.replace(/[\r\n]/g," ")} ${_.replace(/[\r\n]/g," ")}`)}m.set(o,c.join(`
+`))}return i.replace(/^(\s*)\(func (?:\$[^\s]+ )?\(;([0-9]+);\)/gm,(o,f,p)=>{let g=m.get(Number(p));return g?`${g}
+${o}`:o})}export{P as MODES,K as OPTIMIZE,N as PLATFORM_SOURCES,M as ROLE,J as TARGET,H as builtModule,Cn as catalogStdlib,hn as compile,qe as compileProgram,Xn as formatDiagnostics,at as glueSource,Qe as graphData,Z as instantiate,pn as loadCompiler,Y as loadProgram,st as loaderSource,ut as parseSyntaxTree,pt as printWat,X as programIndex,Ne as readDiagnostics,mt as renderGraphHtml,Ze as syntaxTree};

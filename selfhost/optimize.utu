@@ -75,6 +75,8 @@ let opt_shared: I32 = 0
 /// Upper bound on field reads in the current function. Constant folding and
 /// local substitution can drop or move a field read, but never duplicate one.
 let opt_field_reads: I32 = 0
+/// Count of float constants and ArrayNew nodes seen in the current function.
+let opt_floats: I32 = 0
 /// By local: its index once unused locals are gone.
 vec opt_renumber: I32
 /// Whether a local rewrite put a constant, or an add or sub, where a read
@@ -135,17 +137,20 @@ fn optimize_function(f: I32) Void {
         folded = if not pristine { fold_constants(f) } else if opt_foldable[0] == 1 { fold_surveyed(f) } else { cf_unchanged }
         if folded == cf_unchanged { break }
     }
-    if optimize_level == 1 and opt_field_reads >= 3 and reuse_loads(f) {
+    if opt_field_reads >= 3 and reuse_loads(f) {
         total = params + func_local_count[f]
         opt_collect(f, total)
     }
     // (Logic keeps the survey good for what follows: it drops a read only
     // in a range test, which counts it, and the blocks it leaves or makes
     // hold no store.)
-    if optimize_level == 1 { fold_logic() }
+    fold_logic()
     tee_stores()
     remove_unused_locals(f, params, total)
     coalesce_locals(f, params)
+    drop_init_zeros(f, params)
+    strip_tail_return(func_body[f])
+    if opt_floats > 0 { tidy_floats_and_arrays(f) }
 }
 
 /// Survey in breadth-first order. Queue parents rather than copying every
@@ -165,6 +170,7 @@ fn opt_collect(f: I32, total: I32) Void {
     opt_sink_edges.clear()
     opt_shared = 0
     opt_field_reads = 0
+    opt_floats = 0
     opt_foldable[0] = 0
     opt_note(func_body[f], -1)
     let head = 0
@@ -208,6 +214,8 @@ fn opt_note(node: I32, edge: I32) Void {
         opt_field_reads += 1
     } else if op == Op.GlobalGet.i32() and glob_folded(w_a[node]) {
         opt_foldable[0] = 1
+    } else if op == Op.F64Const.i32() or op == Op.F32Const.i32() or op == Op.ArrayNew.i32() or op == Op.StructNew.i32() {
+        opt_floats += 1
     }
 }
 
@@ -300,7 +308,7 @@ fn propagate_copies(params: I32) Bool {
         if opt_sets[l] == 1 {
             let write = opt_write[l]
             let source = if w_count[write] == 1 { w_kid(write, 0) } else { -1 }
-            if optimize_level == 1 and w_op[write] == Op.LocalSet.i32() and source >= 0 and opt_gets[l] > 0
+            if w_op[write] == Op.LocalSet.i32() and source >= 0 and opt_gets[l] > 0
                 and opt_literal(source) and (opt_gets[l] == 1 or sm_bytes(source, true) <= 2) {
                 opt_const_of[l] = source
                 changed = true
@@ -626,6 +634,16 @@ vec co_tree: I32
 fn coalesce_locals(f: I32, params: I32) Void {
     let n = func_local_count[f]
     if n < 2 { return }
+    let first = func_locals[f]
+    let dup_type = false
+    for (0 ..< n) |i| {
+        let vt = local_types[first + i]
+        for (i + 1 ..< n) |j| {
+            if local_types[first + j] == vt { dup_type = true; break }
+        }
+        if dup_type { break }
+    }
+    if not dup_type { return }
     let total = params + n
     co_first.resize(total)
     co_last.resize(total)
@@ -659,7 +677,6 @@ fn coalesce_locals(f: I32, params: I32) Void {
     let order = Array[I32].new(n, 0)
     for (0 ..< n) |i| { order[i] = params + i }
     sort_by_key(order, start)
-    let first = func_locals[f]
     co_group_locals(order, first, params, total)
     // Slot reuse is independent between types. Allocate one type at a time
     // in first-appearance order, so each new slot already has its final
@@ -1578,6 +1595,7 @@ fn cf_binary_candidate(n: I32) Bool {
     let v = cf_val(if rc { r } else { l })
     if v == 0 and (op == 106 or op == 107 or op == 108 or op == 113 or op == 114 or op == 115) { return true }
     if (v == 1 and op == 108) or (v == -1 and op == 113) { return true }
+    if (op == 108 or (rc and (op == 110 or op == 112))) and cf_pow2_shift(v, code != op) >= 1 { return true }
     if op >= 116 and op <= 120 and (v & 31) == 0 { return true }
     if op == 106 or op == 107 {
         let other = if rc { l } else { r }
@@ -1673,9 +1691,36 @@ fn cf_binary(n: I32) I32 {
             return cf_take(x)
         }
         if v == 0 and (op == 108 or op == 113) and opt_pure(x) { return cf_set(n, vt, 0) }
+        if op == 108 or (rc and (op == 110 or op == 112)) {
+            let s = cf_pow2_shift(v, wide)
+            if s >= 1 {
+                let new_op = if op == 108 { if wide { 134 } else { 116 } }
+                    else if op == 110 { if wide { 136 } else { 118 } }
+                    else { if wide { 131 } else { 113 } }
+                let new_v = if op == 112 { v - 1 } else { s.i64() }
+                w_a[n] = new_op
+                set_kid(n, 0, x)
+                set_kid(n, 1, c)
+                cf_set(c, vt, new_v)
+                return n
+            }
+        }
     }
     if op == 106 or op == 107 { return cf_reassociate(n, c, x) }
     return n
+}
+
+/// If `v` is an exact power of two (`>= 2`), its shift count; else -1.
+fn cf_pow2_shift(v: I64, wide: Bool) I32 {
+    if v < 2 or (v & (v - 1)) != 0 { return -1 }
+    if not wide and v > 1073741824 { return -1 }
+    let s = 0
+    let t = v
+    while (t > 1) {
+        t = t >> 1
+        s += 1
+    }
+    return s
 }
 
 /// An `i32` comparison (by its opcode; `wide`, of `i64`s) of a and b.
@@ -1829,5 +1874,577 @@ fn cf_if(n: I32) Void {
     w_b[n] = 0
     set_kid(n, 0, arm)
     w_count[n] = 1
+}
+
+//! = Outlining (-O small)
+//!
+//! For larger modules, repeated non-loop linear-memory loads (`mem[i]`),
+//! WasmGC vec accesses (`vec[i]`, `vec[i] = v`), and calls with repeated
+//! constant `I32` arguments are outlined into tiny leaf wrappers. Loop bodies
+//! are skipped so hot loops keep direct instructions; engines inline the leaf
+//! wrappers when hot while each call site shrinks from 6-10 bytes to 2-3 bytes.
+
+/// Outlined accessor candidates: kind (0 mem load, 1 vec get, 2 vec set),
+/// parameters, value types, occurrence count, and generated wrapper function.
+vec oa_kind: U8
+vec oa_a: I32
+vec oa_b: I32
+vec oa_c: I32
+vec oa_vt: I32
+vec oa_gvt: I32
+vec oa_cnt: I32
+vec oa_fn: I32
+vec oa_table: I32
+
+/// Outlined constant-argument call candidates.
+vec oc_fn: I32
+vec oc_mask: I32
+vec oc_cstart: I32
+vec oc_clen: I32
+vec oc_cvals: I32
+vec oc_cnt: I32
+vec oc_bytes: I32
+vec oc_wrap: I32
+vec oc_table: I32
+vec oc_tmp: I32
+
+fn oa_find(kind: I32, a: I32, b: I32, c: I32, vt: I32, gvt: I32, add: Bool) I32 {
+    if oa_table.len() == 0 {
+        oa_table.resize(4096)
+        for (0 ..< 4096) |i| { oa_table[i] = -1 }
+    }
+    let mask = oa_table.len() - 1
+    let h = (((kind * 31 + a) * 31 + b) * 31 + c) * 31 + vt
+    let slot = h & mask
+    while (true) {
+        let id = oa_table[slot]
+        if id < 0 {
+            if not add { return -1 }
+            let nid = oa_kind.len()
+            oa_kind.push(kind)
+            oa_a.push(a)
+            oa_b.push(b)
+            oa_c.push(c)
+            oa_vt.push(vt)
+            oa_gvt.push(gvt)
+            oa_cnt.push(1)
+            oa_fn.push(-1)
+            oa_table[slot] = nid
+            if (nid + 1) * 2 > oa_table.len() {
+                let nsz = oa_table.len() * 2
+                oa_table.resize(nsz)
+                for (0 ..< nsz) |i| { oa_table[i] = -1 }
+                let nmask = nsz - 1
+                for (0 ..< oa_kind.len()) |k| {
+                    let kh = (((oa_kind[k] * 31 + oa_a[k]) * 31 + oa_b[k]) * 31 + oa_c[k]) * 31 + oa_vt[k]
+                    let s = kh & nmask
+                    while (oa_table[s] >= 0) { s = (s + 1) & nmask }
+                    oa_table[s] = k
+                }
+            }
+            return nid
+        }
+        if oa_kind[id] == kind and oa_a[id] == a and oa_b[id] == b and oa_c[id] == c and oa_vt[id] == vt {
+            if add { oa_cnt[id] += 1 }
+            return id
+        }
+        slot = (slot + 1) & mask
+    }
+    return -1
+}
+
+fn oc_i32_bytes(v: I32) I32 {
+    if v >= -64 and v <= 63 { return 2 }
+    if v >= -8192 and v <= 8191 { return 3 }
+    return 4
+}
+
+fn oc_find(callee: I32, mask: I32, cstart: I32, clen: I32, cbytes: I32, add: Bool) I32 {
+    if oc_table.len() == 0 {
+        oc_table.resize(4096)
+        for (0 ..< 4096) |i| { oc_table[i] = -1 }
+    }
+    let h = callee * 31 + mask
+    for (0 ..< clen) |i| { h = h * 31 + oc_tmp[cstart + i] }
+    let mask_t = oc_table.len() - 1
+    let slot = h & mask_t
+    while (true) {
+        let id = oc_table[slot]
+        if id < 0 {
+            if not add { return -1 }
+            let nid = oc_fn.len()
+            oc_fn.push(callee)
+            oc_mask.push(mask)
+            oc_cstart.push(oc_cvals.len())
+            oc_clen.push(clen)
+            for (0 ..< clen) |i| { oc_cvals.push(oc_tmp[cstart + i]) }
+            oc_cnt.push(1)
+            oc_bytes.push(cbytes)
+            oc_wrap.push(-1)
+            oc_table[slot] = nid
+            if (nid + 1) * 2 > oc_table.len() {
+                let nsz = oc_table.len() * 2
+                oc_table.resize(nsz)
+                for (0 ..< nsz) |i| { oc_table[i] = -1 }
+                let nmask = nsz - 1
+                for (0 ..< oc_fn.len()) |k| {
+                    let kh = oc_fn[k] * 31 + oc_mask[k]
+                    let ks = oc_cstart[k]
+                    for (0 ..< oc_clen[k]) |j| { kh = kh * 31 + oc_cvals[ks + j] }
+                    let s = kh & nmask
+                    while (oc_table[s] >= 0) { s = (s + 1) & nmask }
+                    oc_table[s] = k
+                }
+            }
+            return nid
+        }
+        if oc_fn[id] == callee and oc_mask[id] == mask and oc_clen[id] == clen {
+            let cs = oc_cstart[id]
+            let same = true
+            for (0 ..< clen) |i| { if oc_cvals[cs + i] != oc_tmp[cstart + i] { same = false; break } }
+            if same {
+                if add { oc_cnt[id] += 1 }
+                return id
+            }
+        }
+        slot = (slot + 1) & mask_t
+    }
+    return -1
+}
+
+fn oc_match_call(n: I32, add: Bool) I32 {
+    if w_op[n] != Op.Call.i32() { return -1 }
+    let k = w_count[n]
+    if k < 2 or k > 8 { return -1 }
+    let callee = w_a[n]
+    let mask = 0
+    let cbytes = 0
+    let cstart = oc_tmp.len()
+    let non_const = 0
+    for (0 ..< k) |i| {
+        let arg = w_kid(n, i)
+        if w_op[arg] == Op.I32Const.i32() and w_count[arg] == 0 {
+            mask = mask | (1 << i)
+            cbytes += oc_i32_bytes(w_a[arg])
+            oc_tmp.push(w_a[arg])
+        } else {
+            non_const += 1
+        }
+    }
+    let clen = oc_tmp.len() - cstart
+    let id = if clen > 0 and cbytes >= 2 and non_const <= 4 { oc_find(callee, mask, cstart, clen, cbytes, add) } else { -1 }
+    oc_tmp.resize(cstart)
+    return id
+}
+
+/// Count non-loop accessor and constant-argument call candidates under `n`.
+fn outline_count_walk(n: I32) Void {
+    let op = w_op[n]
+    if op == Op.Loop.i32() { return }
+    let first = w_first[n]
+    let cnt = w_count[n]
+    for (first ..< first + cnt) |k| { outline_count_walk(w_kids[k]) }
+    if op == Op.Call.i32() {
+        oc_match_call(n, true)
+    } else if op == Op.Load.i32() and cnt == 1 {
+        let c = w_kids[first]
+        if w_op[c] == Op.Plain.i32() and w_a[c] == i32_shl and w_count[c] == 2 {
+            let sh = w_kid(c, 1)
+            if w_op[sh] == Op.I32Const.i32() and w_type[n] < vt_tuple and w_type[n] != vt_unreachable {
+                oa_find(0, w_a[n], w_b[n], w_a[sh], w_type[n], 0, true)
+            }
+        }
+    } else if (op == Op.ArrayGet.i32() or op == Op.ArrayGetU.i32() or op == Op.ArrayGetS.i32()) and cnt == 2 {
+        let g = w_kids[first]
+        if w_op[g] == Op.GlobalGet.i32() and w_type[n] < vt_tuple and w_type[n] != vt_unreachable {
+            oa_find(1, op, w_a[n], w_a[g], w_type[n], w_type[g], true)
+        }
+    } else if op == Op.ArraySet.i32() and cnt == 3 {
+        let g = w_kids[first]
+        let vvt = w_type[w_kids[first + 2]]
+        if w_op[g] == Op.GlobalGet.i32() and vvt < vt_tuple and vvt != vt_unreachable and vvt != vt_none {
+            oa_find(2, 0, w_a[n], w_a[g], vvt, w_type[g], true)
+        }
+    }
+}
+
+/// Rewrite matched non-loop nodes under `n` to call their outlined wrappers.
+fn outline_rewrite_walk(n: I32, has_oa: Bool, has_oc: Bool) Void {
+    let op = w_op[n]
+    if op == Op.Loop.i32() { return }
+    let first = w_first[n]
+    let cnt = w_count[n]
+    for (first ..< first + cnt) |k| { outline_rewrite_walk(w_kids[k], has_oa, has_oc) }
+    if has_oc and op == Op.Call.i32() {
+        let id = oc_match_call(n, false)
+        if id >= 0 and oc_wrap[id] >= 0 {
+            let mask = oc_mask[id]
+            w_a[n] = oc_wrap[id]
+            w_first[n] = w_kid_end()
+            let kept = 0
+            for (0 ..< cnt) |i| {
+                if ((mask >> i) & 1) == 0 {
+                    w_append_kid(w_kids[first + i])
+                    kept += 1
+                }
+            }
+            w_count[n] = kept
+            return
+        }
+    }
+    if not has_oa { return }
+    if op == Op.Load.i32() and cnt == 1 {
+        let c = w_kids[first]
+        if w_op[c] == Op.Plain.i32() and w_a[c] == i32_shl and w_count[c] == 2 {
+            let sh = w_kid(c, 1)
+            if w_op[sh] == Op.I32Const.i32() and w_type[n] < vt_tuple and w_type[n] != vt_unreachable {
+                let id = oa_find(0, w_a[n], w_b[n], w_a[sh], w_type[n], 0, false)
+                if id >= 0 and oa_fn[id] >= 0 {
+                    let k0 = w_kid(c, 0)
+                    w_op[n] = Op.Call.i32()
+                    w_a[n] = oa_fn[id]
+                    w_b[n] = 0
+                    w_first[n] = w_kid_end()
+                    w_append_kid(k0)
+                    w_count[n] = 1
+                }
+            }
+        }
+    } else if (op == Op.ArrayGet.i32() or op == Op.ArrayGetU.i32() or op == Op.ArrayGetS.i32()) and cnt == 2 {
+        let g = w_kids[first]
+        if w_op[g] == Op.GlobalGet.i32() and w_type[n] < vt_tuple and w_type[n] != vt_unreachable {
+            let id = oa_find(1, op, w_a[n], w_a[g], w_type[n], w_type[g], false)
+            if id >= 0 and oa_fn[id] >= 0 {
+                let k1 = w_kids[first + 1]
+                let gg = w_a[g]
+                if glob_uses[gg] > 1 { glob_uses[gg] -= 1 }
+                w_op[n] = Op.Call.i32()
+                w_a[n] = oa_fn[id]
+                w_b[n] = 0
+                w_first[n] = w_kid_end()
+                w_append_kid(k1)
+                w_count[n] = 1
+            }
+        }
+    } else if op == Op.ArraySet.i32() and cnt == 3 {
+        let g = w_kids[first]
+        let vvt = w_type[w_kids[first + 2]]
+        if w_op[g] == Op.GlobalGet.i32() and vvt < vt_tuple and vvt != vt_unreachable and vvt != vt_none {
+            let id = oa_find(2, 0, w_a[n], w_a[g], vvt, w_type[g], false)
+            if id >= 0 and oa_fn[id] >= 0 {
+                let k1 = w_kids[first + 1]
+                let k2 = w_kids[first + 2]
+                let gg = w_a[g]
+                if glob_uses[gg] > 1 { glob_uses[gg] -= 1 }
+                w_op[n] = Op.Call.i32()
+                w_a[n] = oa_fn[id]
+                w_b[n] = 0
+                w_first[n] = w_kid_end()
+                w_append_kid(k1)
+                w_append_kid(k2)
+                w_count[n] = 2
+            }
+        }
+    }
+}
+
+/// Outline repeated non-loop accessors and constant-argument calls in large
+/// `-O small` builds.
+fn outline_module() Void {
+    if w_node_count < 8000 { return }
+    oa_kind.clear()
+    oa_a.clear()
+    oa_b.clear()
+    oa_c.clear()
+    oa_vt.clear()
+    oa_gvt.clear()
+    oa_cnt.clear()
+    oa_fn.clear()
+    oa_table.clear()
+    oc_fn.clear()
+    oc_mask.clear()
+    oc_cstart.clear()
+    oc_clen.clear()
+    oc_cvals.clear()
+    oc_cnt.clear()
+    oc_bytes.clear()
+    oc_wrap.clear()
+    oc_table.clear()
+    oc_tmp.clear()
+    let nf = func_kind.len()
+    for (0 ..< nf) |f| {
+        if func_live[f] == 1 and func_body[f] >= 0 and func_code[f] < 0 {
+            outline_count_walk(func_body[f])
+        }
+    }
+    let has_oa = false
+    for (0 ..< oa_kind.len()) |id| {
+        let kind = oa_kind[id]
+        let min_cnt = if kind == 0 { 4 } else { 6 }
+        if oa_cnt[id] < min_cnt { continue }
+        has_oa = true
+        if kind == 0 {
+            let f = helper(vl_one(vt_i32), vl_one(oa_vt[id]), vl_empty(), "mem.get")
+            let m = w_mark()
+            let msh = w_mark()
+            w_get(vt_i32, 0)
+            w_i32(oa_c[id])
+            w_i32_op(i32_shl, msh)
+            w_node(Op.Load, oa_vt[id], oa_a[id], oa_b[id], m)
+            func_body[f] = w_pop()
+            oa_fn[id] = f
+            mark_late(f)
+            func_uses[f] += oa_cnt[id]
+        } else if kind == 1 {
+            let f = helper(vl_one(vt_i32), vl_one(oa_vt[id]), vl_empty(), "vec.get")
+            let m = w_mark()
+            w_leaf(Op.GlobalGet, oa_gvt[id], oa_c[id], 0)
+            w_get(vt_i32, 0)
+            w_node(Op(oa_a[id]), oa_vt[id], oa_b[id], 0, m)
+            func_body[f] = w_pop()
+            oa_fn[id] = f
+            mark_late(f)
+            func_uses[f] += oa_cnt[id]
+        } else {
+            let mp = vl_begin()
+            vl_add(vt_i32)
+            vl_add(oa_vt[id])
+            let f = helper(vl_end(mp), vl_empty(), vl_empty(), "vec.set")
+            let m = w_mark()
+            w_leaf(Op.GlobalGet, oa_gvt[id], oa_c[id], 0)
+            w_get(vt_i32, 0)
+            w_get(oa_vt[id], 1)
+            w_node(Op.ArraySet, vt_none, oa_b[id], 0, m)
+            func_body[f] = w_pop()
+            oa_fn[id] = f
+            mark_late(f)
+            func_uses[f] += oa_cnt[id]
+        }
+    }
+    let has_oc = false
+    for (0 ..< oc_fn.len()) |id| {
+        let cb = oc_bytes[id]
+        let cnt = oc_cnt[id]
+        let callee = oc_fn[id]
+        let params = ht_a[func_type_of[callee]]
+        let np = vl_len[params]
+        let non_const = np - oc_clen[id]
+        let wrap_cost = 10 + non_const * 2 + cb
+        if cnt * (cb - 1) <= wrap_cost + 6 { continue }
+        has_oc = true
+        let mask = oc_mask[id]
+        let mp = vl_begin()
+        for (0 ..< np) |i| {
+            if ((mask >> i) & 1) == 0 { vl_add(vl_item(params, i)) }
+        }
+        let results = ht_b[func_type_of[callee]]
+        let rvt = if vl_len[results] == 0 { vt_none } else if vl_len[results] == 1 { vl_item(results, 0) } else { vt_tuple_of(results) }
+        let w = helper(vl_end(mp), results, vl_empty(), "call.p")
+        let m = w_mark()
+        let ci = 0
+        let pi = 0
+        let cs = oc_cstart[id]
+        for (0 ..< np) |i| {
+            if ((mask >> i) & 1) == 1 {
+                w_i32(oc_cvals[cs + ci])
+                ci += 1
+            } else {
+                w_get(vl_item(params, i), pi)
+                pi += 1
+            }
+        }
+        w_node(Op.Call, rvt, callee, 0, m)
+        func_body[w] = w_pop()
+        oc_wrap[id] = w
+        mark_late(w)
+        func_uses[w] += cnt
+    }
+    if not has_oa and not has_oc { return }
+    for (0 ..< nf) |f| {
+        if func_live[f] == 1 and func_body[f] >= 0 and func_code[f] < 0 {
+            outline_rewrite_walk(func_body[f], has_oa, has_oc)
+        }
+    }
+}
+
+//! = Zero-fill arrays & repeated float constants (-O small)
+//!
+//! `Array.new(n, 0)` / `Array.new(n, 0.0)` becomes `array.new_default(n)`,
+//! and repeated `f64.const` (9 bytes) / `f32.const` (5 bytes) values within
+//! a function are hoisted into locals (2-byte `local.get` at each use).
+
+vec fc_op: U16
+vec fc_a: I32
+vec fc_b: I32
+vec fc_cnt: I32
+vec fc_loc: I32
+
+fn is_zero_const(n: I32) Bool {
+    if w_count[n] != 0 { return false }
+    let op = w_op[n]
+    if op == Op.I32Const.i32() or op == Op.F32Const.i32() { return w_a[n] == 0 }
+    if op == Op.I64Const.i32() or op == Op.F64Const.i32() { return w_a[n] == 0 and w_b[n] == 0 }
+    return op == Op.RefNull.i32()
+}
+
+fn fc_walk_count(n: I32) Void {
+    let op = w_op[n]
+    let first = w_first[n]
+    let cnt = w_count[n]
+    if op == Op.ArrayNew.i32() and cnt == 2 and is_zero_const(w_kids[first]) {
+        let len_node = w_kids[first + 1]
+        w_op[n] = Op.ArrayNewDefault.i32()
+        w_first[n] = w_kid_end()
+        w_append_kid(len_node)
+        w_count[n] = 1
+        fc_walk_count(len_node)
+        return
+    }
+    if op == Op.StructNew.i32() and cnt > 0 {
+        let all_zero = true
+        for (0 ..< cnt) |i| { if not is_zero_const(w_kids[first + i]) { all_zero = false; break } }
+        if all_zero {
+            w_op[n] = Op.StructNewDefault.i32()
+            w_count[n] = 0
+            return
+        }
+    }
+    if op == Op.F64Const.i32() or op == Op.F32Const.i32() {
+        let a = w_a[n]
+        let b = w_b[n]
+        for (0 ..< fc_op.len()) |i| {
+            if fc_op[i] == op and fc_a[i] == a and fc_b[i] == b {
+                fc_cnt[i] += 1
+                return
+            }
+        }
+        fc_op.push(op)
+        fc_a.push(a)
+        fc_b.push(b)
+        fc_cnt.push(1)
+        fc_loc.push(-1)
+        return
+    }
+    for (first ..< first + cnt) |k| { fc_walk_count(w_kids[k]) }
+}
+
+fn fc_walk_replace(n: I32) Void {
+    let op = w_op[n]
+    if op == Op.F64Const.i32() or op == Op.F32Const.i32() {
+        let a = w_a[n]
+        let b = w_b[n]
+        for (0 ..< fc_op.len()) |i| {
+            if fc_loc[i] >= 0 and fc_op[i] == op and fc_a[i] == a and fc_b[i] == b {
+                w_op[n] = Op.LocalGet.i32()
+                w_a[n] = fc_loc[i]
+                w_b[n] = 0
+                return
+            }
+        }
+        return
+    }
+    let first = w_first[n]
+    let cnt = w_count[n]
+    for (first ..< first + cnt) |k| { fc_walk_replace(w_kids[k]) }
+}
+
+fn tidy_floats_and_arrays(f: I32) Void {
+    fc_op.clear()
+    fc_a.clear()
+    fc_b.clear()
+    fc_cnt.clear()
+    fc_loc.clear()
+    fc_walk_count(func_body[f])
+    let any = false
+    for (0 ..< fc_op.len()) |i| {
+        let min_cnt = if fc_op[i] == Op.F64Const.i32() { 3 } else { 4 }
+        if fc_cnt[i] >= min_cnt {
+            let vt = if fc_op[i] == Op.F64Const.i32() { vt_f64 } else { vt_f32 }
+            fc_loc[i] = add_local(f, vt)
+            any = true
+        }
+    }
+    if not any { return }
+    fc_walk_replace(func_body[f])
+    let old = func_body[f]
+    let m = w_mark()
+    for (0 ..< fc_op.len()) |i| {
+        if fc_loc[i] >= 0 {
+            let vt = if fc_op[i] == Op.F64Const.i32() { vt_f64 } else { vt_f32 }
+            let ms = w_mark()
+            w_leaf(Op(fc_op[i]), vt, fc_a[i], fc_b[i])
+            w_node(Op.LocalSet, vt_none, fc_loc[i], 0, ms)
+        }
+    }
+    w_push(old)
+    w_node(Op.Seq, w_type[old], 0, 0, m)
+    func_body[f] = w_pop()
+}
+
+/// Drop redundant initial zero-stores to non-parameter locals on function
+/// entry (Wasm guarantees locals start zero-initialized).
+vec iz_seen: U8
+
+fn iz_mark_reads(n: I32) Void {
+    let op = w_op[n]
+    if op == Op.LocalGet.i32() or op == Op.LocalSet.i32() or op == Op.LocalTee.i32() {
+        let l = w_a[n]
+        if l < iz_seen.len() { iz_seen[l] = 1 }
+    }
+    let first = w_first[n]
+    for (first ..< first + w_count[n]) |k| { iz_mark_reads(w_kids[k]) }
+}
+
+fn iz_walk_prefix(n: I32, params: I32) Bool {
+    let op = w_op[n]
+    if op == Op.Seq.i32() or op == Op.Block.i32() {
+        let first = w_first[n]
+        for (first ..< first + w_count[n]) |k| {
+            if not iz_walk_prefix(w_kids[k], params) { return false }
+        }
+        return true
+    }
+    if op == Op.LocalSet.i32() and w_count[n] == 1 {
+        let l = w_a[n]
+        let val = w_kid(n, 0)
+        if l >= params and l < iz_seen.len() and iz_seen[l] == 0 and is_zero_const(val) {
+            opt_erase(n)
+            return true
+        }
+        iz_mark_reads(val)
+        if l < iz_seen.len() { iz_seen[l] = 1 }
+        return true
+    }
+    if op == Op.Loop.i32() or op == Op.If.i32() or op == Op.Try.i32()
+        or op == Op.Br.i32() or op == Op.BrIf.i32() or op == Op.BrTable.i32()
+        or op == Op.NullElse.i32() or op == Op.CastArms.i32() {
+        return false
+    }
+    iz_mark_reads(n)
+    return true
+}
+
+fn drop_init_zeros(f: I32, params: I32) Void {
+    let total = params + func_local_count[f]
+    if func_local_count[f] == 0 { return }
+    iz_seen.resize(total)
+    for (0 ..< total) |i| { iz_seen[i] = 0 }
+    iz_walk_prefix(func_body[f], params)
+}
+
+/// Remove a redundant explicit `return` in tail position of a function body.
+fn strip_tail_return(n: I32) Void {
+    let cur = n
+    while (w_op[cur] == Op.Seq.i32() and w_count[cur] > 0) {
+        cur = w_kid(cur, w_count[cur] - 1)
+    }
+    if w_op[cur] == Op.Return.i32() and w_count[cur] <= 1 {
+        if w_count[cur] == 0 {
+            opt_erase(cur)
+        } else {
+            w_op[cur] = Op.Seq.i32()
+            w_type[cur] = w_type[w_kid(cur, 0)]
+        }
+    }
 }
 

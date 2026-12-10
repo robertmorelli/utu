@@ -35,6 +35,9 @@ mod Array[T1] {
 
     // Number of elements. Call as `array.len()`.
     fn &.len |self| () I32 => @ir/\ <ir-array-len><ir-ident name="self"/></ir-array-len> \/;
+    fn &.is_empty |self| () Bool => self.len() == 0;
+    fn &.first |self| () T1 => self[0];
+    fn &.last |self| () T1 => self[self.len() - 1];
 
     // `[1, 2, 3]`: each element's str, between brackets (`console.log(xs)`).
     fn &.str |self| () Str {

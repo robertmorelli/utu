@@ -36,6 +36,8 @@ vec mem_store_fn: I32
 vec mem_grow: I32
 /// The shared push helpers made so far, in pairs: an array heap type, its function.
 vec mem_array_push: I32
+/// The shared resize helpers made so far, in pairs: an array heap type, its function.
+vec mem_array_resize: I32
 /// By declaration: 1 when the host makes its memory (it uses `copy_in` or view), 0 not, -1 unknown.
 vec mem_hosted: I32
 /// By declaration: its `copy_in` import (view follows), or -1.
@@ -58,6 +60,7 @@ fn reset_mems() Void {
     mem_store_fn.resize(decl_kind.len())
     mem_grow.clear()
     mem_array_push.clear()
+    mem_array_resize.clear()
     mem_hosted.resize(decl_kind.len())
     mem_host_ops.resize(decl_kind.len())
     mem_array.resize(decl_kind.len())
@@ -793,7 +796,7 @@ fn check_mem_method(decl: I32, name: I32, args: I32, at: I32, cx: Cx) I32 {
         report(Diag.MemNoMethod, first_child(at), word)
         return error_value()
     }
-    let writes = method == MemMethod.Push.i32() or method == MemMethod.Reserve.i32() or method == MemMethod.Resize.i32()
+    let writes = method == MemMethod.Push.i32() or method == MemMethod.Pop.i32() or method == MemMethod.Reserve.i32() or method == MemMethod.Resize.i32()
         or method == MemMethod.Clear.i32() or method == MemMethod.Store_v128.i32() or method == MemMethod.Copy_from.i32()
     if writes and mem_is_const(decl) {
         report2(Diag.ConstMem, first_child(at), decl_name[decl], word, -1)
@@ -801,7 +804,8 @@ fn check_mem_method(decl: I32, name: I32, args: I32, at: I32, cx: Cx) I32 {
     }
     let a = if args >= 0 { first_child(args) } else { -1 }
     let want = if method == MemMethod.Push.i32() or method == MemMethod.Reserve.i32() or method == MemMethod.Resize.i32() { 1 }
-        else if method == MemMethod.Len.i32() or method == MemMethod.Cap.i32() or method == MemMethod.Clear.i32() { 0 } else { -1 }
+        else if method == MemMethod.Len.i32() or method == MemMethod.Cap.i32() or method == MemMethod.Clear.i32()
+            or method == MemMethod.Pop.i32() or method == MemMethod.Last.i32() or method == MemMethod.Is_empty.i32() { 0 } else { -1 }
     let given = if args >= 0 { child_count(args) } else { 0 }
     if want >= 0 and given != want {
         report2(Diag.WrongArity, at, -1, want, given)
@@ -819,6 +823,33 @@ fn check_mem_method(decl: I32, name: I32, args: I32, at: I32, cx: Cx) I32 {
         w_i32(0)
         w_node(Op.GlobalSet, vt_none, len_g, 0, m)
         return ty_void()
+    }
+    if method == MemMethod.Is_empty.i32() {
+        w_leaf(Op.GlobalGet, vt_i32, len_g, 0)
+        w_i32_op(i32_eqz, m)
+        return prelude(Prelude.Bool)
+    }
+    if method == MemMethod.Last.i32() or method == MemMethod.Pop.i32() {
+        let s = mem_storage(decl)
+        let vt = storage_vt(s)
+        let in_array = mem_array[decl] >= 0
+        let mval = w_mark()
+        let mi = w_mark()
+        w_leaf(Op.GlobalGet, vt_i32, len_g, 0)
+        w_i32(1)
+        w_i32_op(i32_sub, mi)
+        checked_index(decl, mval)
+        if in_array { array_access(decl, mval, array_get_op(s), vt) }
+        else { mem_address(s, mval); w_node(Op.Load, vt, memory_of(decl), load_opcode(s), mval) }
+        if method == MemMethod.Pop.i32() {
+            let mset = w_mark()
+            w_leaf(Op.GlobalGet, vt_i32, len_g, 0)
+            w_i32(1)
+            w_i32_op(i32_sub, mset)
+            w_node(Op.GlobalSet, vt_none, len_g, 0, mset)
+            w_node(Op.Seq, vt, 0, 0, m)
+        }
+        return mem_value_type(decl)
     }
     if method >= MemMethod.Intern.i32() { return call_interner(decl, method, args, at, m, cx) }
     if method == MemMethod.Copy_from.i32() or method == MemMethod.Copy_to.i32() {
@@ -960,6 +991,9 @@ enum(U8) MemMethod:
     | Len
     | Cap
     | Push
+    | Pop
+    | Last
+    | Is_empty
     | Reserve
     | Resize
     | Clear
@@ -1287,11 +1321,81 @@ fn array_push_helper(h: I32, vt: I32) I32 {
     return push
 }
 
+/// `resize(array, old_len, new_len)` of the mems in arrays of heap type `h`:
+/// `array = grow(array, new_len); if new_len > old_len { array.fill(array, old_len, 0, new_len - old_len) }; array`.
+fn array_resize_helper(h: I32, vt: I32) I32 {
+    let i = 0
+    while (i < mem_array_resize.len()) {
+        if mem_array_resize[i] == h { return mem_array_resize[i + 1] }
+        i += 2
+    }
+    let grow = array_grow_helper(h)
+    let arr = vt_ref(h, false)
+    let mp = vl_begin()
+    vl_add(arr)
+    vl_add(vt_i32)
+    vl_add(vt_i32)
+    let resize = helper(vl_end(mp), vl_one(arr), vl_empty(), "mem.resize")
+    mem_array_resize.push(h)
+    mem_array_resize.push(resize)
+    let m = w_mark()
+    let mg = w_mark()
+    w_get(arr, 0)
+    w_get(vt_i32, 2)
+    w_node(Op.Call, arr, grow, 0, mg)
+    w_node(Op.LocalSet, vt_none, 0, 0, mg)
+    let mif = w_mark()
+    let mc = w_mark()
+    w_get(vt_i32, 2)
+    w_get(vt_i32, 1)
+    w_i32_op(i32_gt_s, mc)
+    let mf = w_mark()
+    w_get(arr, 0)
+    w_get(vt_i32, 1)
+    w_default(vt)
+    let mn = w_mark()
+    w_get(vt_i32, 2)
+    w_get(vt_i32, 1)
+    w_i32_op(i32_sub, mn)
+    w_node(Op.ArrayFill, vt_none, h, 0, mf)
+    w_node(Op.If, vt_none, 1, 0, mif)
+    w_get(arr, 0)
+    w_node(Op.Seq, arr, 0, 0, m)
+    func_body[resize] = w_pop()
+    return resize
+}
+
 /// `resize(n)`: `reserve(n); if n > len { elements [len, n) = 0 }; len = n`
 /// (a safe build traps on a negative n).
 fn mem_resize_helper(decl: I32) Void {
     let resize = helper(vl_one(vt_i32), vl_empty(), vl_empty(), "mem.resize")
     let r = w_mark()
+    if optimize_level == 1 and safe_checks == 0 and mem_array[decl] >= 0 {
+        let s = mem_storage(decl)
+        let h = mem_array_heap(s)
+        let vec_count = 0
+        for (0 ..< decl_kind.len()) |d| {
+            if decl_is(d, Decl.Mem) and mem_planned[d] == 2 and mem_storage(d) == s {
+                vec_count += 1
+                if vec_count >= 2 { break }
+            }
+        }
+        if vec_count >= 2 {
+            let len_g = mem_len[decl]
+            let pa = w_mark()
+            w_mem_array(decl)
+            w_leaf(Op.GlobalGet, vt_i32, len_g, 0)
+            w_get(vt_i32, 0)
+            w_node(Op.Call, vt_ref(h, false), array_resize_helper(h, storage_vt(s)), 0, pa)
+            w_node(Op.GlobalSet, vt_none, mem_array[decl], 0, pa)
+            let pl = w_mark()
+            w_get(vt_i32, 0)
+            w_node(Op.GlobalSet, vt_none, len_g, 0, pl)
+            w_node(Op.Seq, vt_none, 0, 0, r)
+            func_body[resize] = w_pop()
+            return
+        }
+    }
     if safe_checks == 1 {
         let mif = w_mark()
         w_get(vt_i32, 0)
@@ -1405,20 +1509,30 @@ fn plan_mems() Void {
     // The kept prelude's nodes name only its own declarations: when it
     // declares no mem, they name none.
     let first = kept[2]
+    let any_mem = false
     for (0 ..< decl_kind.len()) |d| {
         if decl_is(d, Decl.Mem) {
             mem_hosted[d] = 0
-            mem_planned[d] = if mem_is_vec(d) { 2 } else { 1 }
+            let vec_ = mem_is_vec(d)
+            mem_planned[d] = if vec_ { 2 } else { 1 }
+            if not vec_ { any_mem = true }
             if decl_node[d] < kept[2] { first = 0 }
         }
     }
-    for (first ..< node_kind.len()) |n| {
+    if not any_mem { return }
+    let nn = node_kind.len()
+    for (first ..< nn) |n| {
         if node_kind[n] == Node.Call_expr.i32() {
             let callee = node_child[n]
-            if is_kind(callee, Node.Field_expr) and is_kind(first_child(callee), Node.Identifier) {
-                let d = node_decl[first_child(callee)]
-                let w = word_of(last_child(callee))
-                if d >= 0 and decl_is(d, Decl.Mem) and mem_planned[d] == 1 and (w == copy_in or w == view) { mem_hosted[d] = 1 }
+            if callee >= 0 and node_kind[callee] == Node.Field_expr.i32() {
+                let recv = node_child[callee]
+                if recv >= 0 and node_kind[recv] == Node.Identifier.i32() {
+                    let d = node_decl[recv]
+                    if d >= 0 and decl_kind[d] == Decl.Mem.i32() and mem_planned[d] == 1 {
+                        let w = word_of(last_child(callee))
+                        if w == copy_in or w == view { mem_hosted[d] = 1 }
+                    }
+                }
             }
         }
     }

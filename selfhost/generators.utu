@@ -208,23 +208,26 @@ vec fl_next: I32
 
 /// File the declarations not yet filed under their functions (see @fl_first).
 fn file_locals() Void {
-    // (Pushed, not resized: a vec's resize can bring back a past build's values.)
-    while (fl_first.len() < node_kind.len()) {
-        fl_first.push(0)
-        fl_last.push(0)
+    let nn = node_kind.len()
+    if fl_first.len() < nn {
+        fl_first.resize(nn)
+        fl_last.resize(nn)
     }
     let d = fl_next.len()
-    while (d < decl_kind.len()) {
-        fl_next.push(0)
-        if is_local_decl(d) and decl_node[d] >= 0 {
-            let f = node_parent[decl_node[d]]
-            while (f >= 0 and not is_kind(f, Node.Fn_decl)) { f = node_parent[f] }
-            if f >= 0 {
-                if fl_last[f] > 0 { fl_next[fl_last[f] - 1] = d + 1 } else { fl_first[f] = d + 1 }
-                fl_last[f] = d + 1
+    let nd = decl_kind.len()
+    if d < nd {
+        fl_next.resize(nd)
+        while (d < nd) {
+            if is_local_decl(d) and decl_node[d] >= 0 {
+                let f = node_parent[decl_node[d]]
+                while (f >= 0 and not is_kind(f, Node.Fn_decl)) { f = node_parent[f] }
+                if f >= 0 {
+                    if fl_last[f] > 0 { fl_next[fl_last[f] - 1] = d + 1 } else { fl_first[f] = d + 1 }
+                    fl_last[f] = d + 1
+                }
             }
+            d += 1
         }
-        d += 1
     }
 }
 

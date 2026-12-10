@@ -144,23 +144,28 @@ html {
 Apply by default for all Wutu UI output unless the user explicitly asks for legacy behavior. Primary objective: minimize DOM depth and element count while preserving semantics and accessibility.
 
 - Every element carries content or is interactive: no wrapper `div`s. Lay out with grid/subgrid on the content elements themselves (the `li` is the grid, the `button` is the card). Decoration is `::before`/`::after`, counters and backgrounds.
-- No `top/right/bottom/left` nudging when a layout primitive can do it. No `position: relative` or `position: absolute`, in any case (overlays, popovers, fallbacks included).
+- No `top/right/bottom/left` nudging when a layout primitive can do it. Never `position: relative` or `position: absolute`, in any case (overlays, popovers, fallbacks included): overlap is grid, floating UI is anchor positioning.
 - Top-down and contained: grid. Top-down and out of flow (floating UI): anchor positioning with `position: fixed`. Bottom-up and contained: flexbox. Overlap (badges, markers, stacked layers) and known-aspect-ratio compositions: grid.
 - Size and container queries are a last resort.
 - Semantic elements (`main section article nav button` …). `background` images for decoration; `img` only for content.
-- `rem` for sizing; `px` only for borders and hairlines. `clamp()` for fluid type and spacing over breakpoint steps. Logical properties (`margin-inline`, `padding-block`).
+- `stretch` sizing (`inline-size: stretch`, `block-size: stretch`) to fill a container, not `100%` plus `box-sizing` fixes. `rem` for sizing; `px` only for borders and hairlines. `clamp()` for fluid type and spacing over breakpoint steps. Logical properties (`margin-inline`, `padding-block`).
 - `gap` over margins. On one layout boundary use margin or padding, not both, unless there is a strong, explicit reason.
 - z-index scale `0, 1, 10, 100` only.
 - Tokens as CSS variables for spacing, radius, color and type; no color literals in component rules. Author colors in `oklch()`/`oklab()`; derive them with `color-mix(in oklab, …)`.
 - Animate `transform` and `opacity`, never `width height top left margin`. `will-change` only while animating. `contain`/`content-visibility` deliberately on large regions. No heavy `filter`, `backdrop-filter` or large blur shadows unless required.
 - No `!important`, except documented utility escape hatches.
 - Prefer cutting-edge CSS. Target Chrome and Safari only.
-- Features worth reaching for. Before relying on one not listed here, check it in both (Safari through Playwright WebKit).
+- Features worth reaching for. Before relying on one not listed here, check it in both (installed Chrome via Playwright's `channel: 'chrome'`, since bundled Chromium lags; Safari through Playwright WebKit).
   - Use these (both browsers have them):
     - Anchor positioning (`anchor-name`, `position-anchor`, `position-area`, `anchor()`, `position-try-fallbacks`, `@position-try`).
     - Scroll-driven animations (`animation-timeline: scroll()` / `view()`) instead of scroll listeners.
     - Cross-document view transitions (`@view-transition { navigation: auto }`).
-    - `text-wrap: pretty` for body text (`balance` for headings).
+    - `transition-behavior: allow-discrete` (with `@starting-style`) to animate `display`, `overlay` and popover/dialog enter and exit.
+    - `stretch` sizing.
+    - `margin-trim: block` (or `inline`) on a container, so its children's edge margins don't add jank or an extra scroll box.
+    - `:past` and `:future` (`::cue(:past)`, `::cue(:future)`) to style timed text as it plays, not a JS `timeupdate` handler. Not `:current` (Safari lacks it).
     - The inline `if()` function (`padding: if(media(width > 40rem): 2rem; else: 1rem)`).
+  - Suggested: `text-wrap: pretty` for body text (`balance` for headings).
   - Not these: `initial-letter` (Safari has only the prefixed form), `interpolate-size` and `calc-size()` (Chrome only), `fit-content()` outside grid (neither).
 - No vendor prefixes (`-webkit-` …) unless there is truly no other way.
+- All or nothing: gate the site's required features with one `@supports` query. A browser missing any of them gets an "unsupported browser" page, not a fallback layout; no second set of overlapping styles.

@@ -242,6 +242,12 @@ lib {
     /// growing to at most this many nodes (0, the default: any).
     fn set_move_limit(nodes: I32) Void { sm_cap = nodes }
 
+    /// Pack ASCII string constants into a compressed passive data segment (1), or keep them as imports (0, the default).
+    fn set_pack_strings(on: I32) Void { pack_strings = on }
+
+    /// Keep checked expression types in builds used by semantic grep.
+    fn set_node_types(on: I32) Void { keep_node_types = on }
+
     /// Whether builds keep the checks wasm makes anyway (1), or not (0, the default).
     fn set_safe(on: I32) Void { safe_checks = on }
 

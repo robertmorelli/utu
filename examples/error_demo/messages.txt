@@ -10139,7 +10139,7 @@ ok
 
  1 │ // What: a method declared on a generic module's type without its type argument
  2 │ // Expect: Array takes 1 type arguments, given 0
- 3 │ fn Array.first |xs| () I32 { return xs[0]; }
+ 3 │ fn Array.head |xs| () I32 { return xs[0]; }
    │    ━━━━━
    │    ╰─ here
  4 │

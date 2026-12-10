@@ -1173,7 +1173,7 @@ lib {
       ['mem s: Str;\nlib { fn run() I32 { return 1; } }', 'mem s cannot store Str'],
       ['mem s: U8;\nmem s: U8;\nlib { fn run() I32 { return 1; } }', 'Duplicate mem s'],
       ['mem s: U8;\nfn s() I32 { return 1; }\nlib { fn run() I32 { return 1; } }', 'mem s clashes with a function or global'],
-      ['mem s: U8;\nlib { fn run() I32 { s.pop(); return 1; } }', 'mem s has no method pop'],
+      ['mem s: U8;\nlib { fn run() I32 { s.shift(); return 1; } }', 'mem s has no method shift'],
       ['mem s: I32;\nlib { fn run() I32 { return s.intern(0, 1); } }', 'Only U8 and I8 mems intern'],
       ['mem s: U8;\nlib { fn run() I32 { let t = s; return 1; } }', 'mem s is not a value'],
       ['mem s: U8;\nlib { fn run() I32 { s[0, 1]; return 1; } }', 'mem s takes one index'],

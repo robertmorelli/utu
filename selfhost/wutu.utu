@@ -596,6 +596,10 @@ fn wutu_helper(kind: Str) Str {
     } else if kind == "memo_keep" {
         params = "Str, Externref"
         js = "(k,n)=>globalThis.__utuWutu.memoKeep(k,n)"
+    } else if kind == "autofilled" {
+        params = "Browser.Element"
+        result = "Bool"
+        js = "(n)=>!!n.ownerDocument?.defaultView?.CSS?.supports?.('selector(:autofill)')&&n.matches(':autofill')"
     } else if kind == "select_set" {
         // `bind:values`: a multiple select's chosen values, joined by U+001F, both ways.
         params = "Browser.Element, Str"
@@ -1047,6 +1051,8 @@ fn binding_sync(kind: Str, id: Str, target: Str) Str {
     if kind == "group" { return `if ${id}.checked != (${id}.value == (${target})) { ${id}.checked = ${id}.value == (${target}); }` }
     if kind == "values" { return `${wutu_helper("select_set")}(${id}, if (${target}).len() == 0 { ""; } else { ${values_separator()} + ${values_separator()}.join(${target}); })` }
     if kind == "files" { return "" }
+    // (Autofill fills a field without an event: what it filled stays, and is read back as the form is sent.)
+    if kind == "value" { return `if ${id}.value != (${target}) and not ${wutu_helper("autofilled")}(${id}) { ${id}.value = (${target}); }` }
     return `if ${id}.${kind} != (${target}) { ${id}.${kind} = (${target}); }`
 }
 

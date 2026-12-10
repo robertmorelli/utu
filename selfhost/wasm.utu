@@ -1288,22 +1288,28 @@ fn sweep_types() Void {
             continue
         }
         let op = w_op[node]
-        if owner >= 0 { count_branch_targets(node, op, func_target_base[owner]) }
+        if owner >= 0 and ((op >= Op.Br.i32() and op <= Op.BrTable.i32()) or op == Op.Rethrow.i32()) {
+            count_branch_targets(node, op, func_target_base[owner])
+        }
         // Only a block's several results need a function type (a call's
         // are its callee's).
         let vt = w_type[node]
-        if vt >= vt_tuple and not (op == Op.Block.i32() or op == Op.Loop.i32() or op == Op.If.i32() or op == Op.Try.i32()) {
-            mark_list(vt - vt_tuple)
-        } else {
-            mark_vt(vt)
+        if vt >= vt_defined {
+            if vt >= vt_tuple and not (op == Op.Block.i32() or op == Op.Loop.i32() or op == Op.If.i32() or op == Op.Try.i32()) {
+                mark_list(vt - vt_tuple)
+            } else {
+                mark_vt(vt)
+            }
         }
-        if op == Op.RefNull.i32() or op == Op.RefTest.i32() or op == Op.RefCast.i32() { mark_vt(w_a[node]) }
-        else if op == Op.CastArms.i32() { for (0 ..< w_b[node] + 1) |i| { mark_vt(w_aux[w_a[node] + i]) } }
-        else if op == Op.CallRef.i32() or (op >= Op.StructNew.i32() and op <= Op.ArrayInitData.i32() and op != Op.ArrayLen.i32()) {
-            mark_type(w_a[node])
-            if op == Op.ArrayCopy.i32() { mark_type(w_b[node]) }
+        if op >= Op.StructNew.i32() or op == Op.CallRef.i32() {
+            if op == Op.RefNull.i32() or op == Op.RefTest.i32() or op == Op.RefCast.i32() { mark_vt(w_a[node]) }
+            else if op == Op.CastArms.i32() { for (0 ..< w_b[node] + 1) |i| { mark_vt(w_aux[w_a[node] + i]) } }
+            else if op == Op.CallRef.i32() or (op >= Op.StructNew.i32() and op <= Op.ArrayInitData.i32() and op != Op.ArrayLen.i32()) {
+                mark_type(w_a[node])
+                if op == Op.ArrayCopy.i32() { mark_type(w_b[node]) }
+            }
         }
-        live_push_children(node)
+        if w_count[node] > 0 { live_push_children(node) }
     }
     if owner >= 0 { func_target_end[owner] = label_targeted.len() }
     while (type_work.len() > 0) {
@@ -1776,8 +1782,10 @@ fn encode_module() I32 {
     if optimize_level != 0 and struct_returns() { sweep() }
     finish_mems()
     if optimize_level != 0 { optimize_module() }
-    if (optimize_level == 2 or luge_all == 1 or has_luge_directives()) and tierup_loops() { sweep() }
+    if (luge_all == 1 or has_luge_directives()) and tierup_loops() { sweep() }
     write_host_json()
+    if pack_strings == 1 { pack_string_constants() }
+    if optimize_level == 1 { outline_module() }
     number_memories()
     number_types()
     number_functions()

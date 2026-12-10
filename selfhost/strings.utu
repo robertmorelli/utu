@@ -299,3 +299,726 @@ fn quoted_literal(text: Str, json: Bool) Str {
 
 fn js_string(text: Str) Str => quoted_literal(text, false)
 fn json_quoted(text: Str) Str => quoted_literal(text, true)
+
+//! = Packed string pool
+//!
+//! When `pack_strings` is enabled, pure-ASCII string constant imports (other
+//! than the hottest tiny ones and any referenced in global initializers) are
+//! packed into a single LZSS-compressed passive data segment and decoded lazily
+//! on first use.
+
+let pack_strings: I32 = 0
+
+vec sp_pinned: U8
+vec sp_globs: I32
+vec sp_id: I32
+vec sp_raw: U8
+vec sp_comp: U8
+vec sp_head: I32
+vec sp_prev: I32
+
+fn sp_pin_walk(n: I32) Void {
+    if w_op[n] == Op.GlobalGet.i32() { sp_pinned[w_a[n]] = 1 }
+    for (0 ..< w_count[n]) |i| { sp_pin_walk(w_kid(n, i)) }
+}
+
+fn sp_cmp_name(ga: I32, gb: I32) I32 {
+    let na = glob_field_name[ga]
+    let nb = glob_field_name[gb]
+    let sa = name_start[na]
+    let sb = name_start[nb]
+    let la = name_len[na]
+    let lb = name_len[nb]
+    let n = if la < lb { la } else { lb }
+    for (0 ..< n) |i| {
+        let ca = names[sa + i]
+        let cb = names[sb + i]
+        if ca != cb { return ca - cb }
+    }
+    return la - lb
+}
+
+fn sp_sort(lo: I32, hi: I32) Void {
+    if hi - lo <= 16 {
+        for (lo + 1 ..< hi) |i| {
+            let v = sp_globs[i]
+            let j = i - 1
+            while (j >= lo and sp_cmp_name(sp_globs[j], v) > 0) {
+                sp_globs[j + 1] = sp_globs[j]
+                j -= 1
+            }
+            sp_globs[j + 1] = v
+        }
+        return
+    }
+    let pivot = sp_globs[lo + (hi - lo) / 2]
+    let i = lo
+    let j = hi - 1
+    while (i <= j) {
+        while (sp_cmp_name(sp_globs[i], pivot) < 0) { i += 1 }
+        while (sp_cmp_name(sp_globs[j], pivot) > 0) { j -= 1 }
+        if i <= j {
+            let t = sp_globs[i]
+            sp_globs[i] = sp_globs[j]
+            sp_globs[j] = t
+            i += 1
+            j -= 1
+        }
+    }
+    if lo < j + 1 { sp_sort(lo, j + 1) }
+    if i < hi { sp_sort(i, hi) }
+}
+
+fn sp_compress() Void {
+    let n = sp_raw.len()
+    sp_comp.clear()
+    sp_head.resize(65536)
+    for (0 ..< 65536) |h| { sp_head[h] = -1 }
+    sp_prev.resize(n)
+    let i = 0
+    while (i < n) {
+        let best_len = 0
+        let best_dist = 0
+        if i + 3 <= n {
+            let h = ((sp_raw[i] << 8) ^ (sp_raw[i + 1] << 4) ^ sp_raw[i + 2]) & 65535
+            let p = sp_head[h]
+            let steps = 0
+            while (p >= 0 and i - p <= 65535 and steps < 256) {
+                let l = 0
+                let max_l = n - i
+                if max_l > 255 { max_l = 255 }
+                while (l < max_l and sp_raw[p + l] == sp_raw[i + l]) { l += 1 }
+                let dist = i - p
+                let ok = (l >= 3 and dist <= 4095) or (l >= 4 and dist <= 65535)
+                if ok and l > best_len {
+                    best_len = l
+                    best_dist = dist
+                    if l == max_l { break }
+                }
+                p = sp_prev[p]
+                steps += 1
+            }
+        }
+        if best_len >= 3 {
+            if best_len <= 9 and best_dist <= 4095 {
+                sp_comp.push(128 | ((best_len - 3) << 4) | (best_dist >> 8))
+                sp_comp.push(best_dist & 255)
+            } else if best_len >= 10 and best_len <= 23 {
+                sp_comp.push(240 + (best_len - 10))
+                sp_comp.push((best_dist >> 8) & 255)
+                sp_comp.push(best_dist & 255)
+            } else {
+                sp_comp.push(255)
+                sp_comp.push(best_len)
+                sp_comp.push((best_dist >> 8) & 255)
+                sp_comp.push(best_dist & 255)
+            }
+            for (0 ..< best_len) |k| {
+                let pos = i + k
+                if pos + 3 <= n {
+                    let h = ((sp_raw[pos] << 8) ^ (sp_raw[pos + 1] << 4) ^ sp_raw[pos + 2]) & 65535
+                    sp_prev[pos] = sp_head[h]
+                    sp_head[h] = pos
+                }
+            }
+            i += best_len
+        } else {
+            if i + 3 <= n {
+                let h = ((sp_raw[i] << 8) ^ (sp_raw[i + 1] << 4) ^ sp_raw[i + 2]) & 65535
+                sp_prev[i] = sp_head[h]
+                sp_head[h] = i
+            }
+            let b = sp_raw[i]
+            if b >= 128 { sp_comp.push(254) }
+            sp_comp.push(b)
+            i += 1
+        }
+    }
+}
+
+fn sp_rewrite_walk(n: I32, f_get: I32) Void {
+    if w_op[n] == Op.GlobalGet.i32() {
+        let g = w_a[n]
+        if g < sp_id.len() and sp_id[g] >= 0 {
+            let id = sp_id[g]
+            w_op[n] = Op.Call.i32()
+            w_a[n] = f_get
+            w_b[n] = 0
+            w_first[n] = w_kid_end()
+            w_append_kid(w_i32_detached(id))
+            w_count[n] = 1
+            return
+        }
+    }
+    for (0 ..< w_count[n]) |i| { sp_rewrite_walk(w_kid(n, i), f_get) }
+}
+
+fn sp_set_add(local: I32, delta: I32) Void {
+    let m = w_mark()
+    w_get(vt_i32, local)
+    w_i32(delta)
+    w_i32_op(i32_add, m)
+    w_node(Op.LocalSet, vt_none, local, 0, m)
+}
+
+fn sp_arr_get_u(h: I32, arr_local: I32, arr_vt: I32, idx_local: I32) Void {
+    let m = w_mark()
+    w_get(arr_vt, arr_local)
+    w_get(vt_i32, idx_local)
+    w_node(Op.ArrayGetU, vt_i32, h, 0, m)
+}
+
+fn sp_build_getter(seg: I32, comp_len: I32, raw_len: I32, count: I32, h_u8: I32, h_i32: I32, h_ext: I32, g_cache: I32, g_raw: I32, g_off: I32, f_from_codes: I32) I32 {
+    let h_u16 = code_units_type()
+    let t_u8 = vt_ref(h_u8, true)
+    let t_i32 = vt_ref(h_i32, true)
+    let t_ext = vt_ref(h_ext, true)
+    let t_u16 = vt_ref(h_u16, true)
+    let ml = vl_begin()
+    vl_add(t_ext)        // 1: cache
+    vl_add(t_u8)         // 2: raw
+    vl_add(t_i32)        // 3: off
+    vl_add(t_u8)         // 4: comp
+    vl_add(vt_i32)       // 5: i
+    vl_add(vt_i32)       // 6: o
+    vl_add(vt_i32)       // 7: b
+    vl_add(vt_i32)       // 8: d
+    vl_add(vt_externref) // 9: s
+    vl_add(t_u16)        // 10: codes
+    let f = helper(vl_one(vt_i32), vl_one(vt_extern), vl_end(ml), "str_pool.get")
+    let m = w_mark()
+
+    // if (g_cache == null) { decompress and build offset table }
+    let m_init = w_mark()
+    let m_cond = w_mark()
+    w_leaf(Op.GlobalGet, t_ext, g_cache, 0)
+    w_node(Op.RefIsNull, vt_i32, 0, 0, m_cond)
+    let m_then = w_mark()
+    // comp = array.new_data h_u8 seg 0 comp_len
+    let m1 = w_mark()
+    w_i32(0)
+    w_i32(comp_len)
+    w_node(Op.ArrayNewData, vt_ref(h_u8, false), h_u8, seg, m1)
+    w_node(Op.LocalSet, vt_none, 4, 0, m1)
+    // raw = array.new_default h_u8 raw_len
+    let m2 = w_mark()
+    w_i32(raw_len)
+    w_node(Op.ArrayNewDefault, vt_ref(h_u8, false), h_u8, 0, m2)
+    w_node(Op.LocalSet, vt_none, 2, 0, m2)
+    // block 2 { loop 3 { br_if 2 (i >= comp_len); ...; br 3 } }
+    let mb2 = w_mark()
+    let ml3 = w_mark()
+    let mbr2 = w_mark()
+    let mc2 = w_mark()
+    w_get(vt_i32, 5)
+    w_i32(comp_len)
+    w_i32_op(i32_ge_s, mc2)
+    w_node(Op.BrIf, vt_none, 2, 0, mbr2)
+    // b = comp[i]; i += 1
+    let mb = w_mark()
+    sp_arr_get_u(h_u8, 4, t_u8, 5)
+    w_node(Op.LocalSet, vt_none, 7, 0, mb)
+    sp_set_add(5, 1)
+    // if (b < 128 or b == 254) { if b == 254 { b = comp[i]; i += 1 }; raw[o] = b; o += 1 } else { match }
+    let mif4 = w_mark()
+    let mc4 = w_mark()
+    let mc4a = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(128)
+    w_i32_op(i32_lt_s, mc4a)
+    let mc4b = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(254)
+    w_i32_op(i32_eq, mc4b)
+    w_i32_op(i32_or, mc4)
+    let mt4 = w_mark()
+    let mif4e = w_mark()
+    let mc4e = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(254)
+    w_i32_op(i32_eq, mc4e)
+    let mt4e = w_mark()
+    let mb4e = w_mark()
+    sp_arr_get_u(h_u8, 4, t_u8, 5)
+    w_node(Op.LocalSet, vt_none, 7, 0, mb4e)
+    sp_set_add(5, 1)
+    w_node(Op.Seq, vt_none, 0, 0, mt4e)
+    w_node(Op.If, vt_none, 15, 0, mif4e)
+    let ms1 = w_mark()
+    w_get(t_u8, 2)
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 7)
+    w_node(Op.ArraySet, vt_none, h_u8, 0, ms1)
+    sp_set_add(6, 1)
+    w_node(Op.Seq, vt_none, 0, 0, mt4)
+    let me4 = w_mark()
+    // if (b < 240) { d = ((b & 15) << 8) | comp[i]; i += 1; b = ((b - 128) >> 4) + 3 }
+    let mif5 = w_mark()
+    let mc5 = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(240)
+    w_i32_op(i32_lt_s, mc5)
+    let mt5 = w_mark()
+    let md1 = w_mark()
+    let mor1 = w_mark()
+    let msh1 = w_mark()
+    let mand1 = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(15)
+    w_i32_op(i32_and, mand1)
+    w_i32(8)
+    w_i32_op(i32_shl, msh1)
+    sp_arr_get_u(h_u8, 4, t_u8, 5)
+    w_i32_op(i32_or, mor1)
+    w_node(Op.LocalSet, vt_none, 8, 0, md1)
+    sp_set_add(5, 1)
+    let ml1 = w_mark()
+    let madd1 = w_mark()
+    let mshr1 = w_mark()
+    let msub1 = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(128)
+    w_i32_op(i32_sub, msub1)
+    w_i32(4)
+    w_i32_op(i32_shr_u, mshr1)
+    w_i32(3)
+    w_i32_op(i32_add, madd1)
+    w_node(Op.LocalSet, vt_none, 7, 0, ml1)
+    w_node(Op.Seq, vt_none, 0, 0, mt5)
+    let me5 = w_mark()
+    // if (b < 255) { b = b - 230 } else { b = comp[i]; i += 1 }
+    let mif6 = w_mark()
+    let mc6 = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(255)
+    w_i32_op(i32_lt_s, mc6)
+    let mt6 = w_mark()
+    let mb6 = w_mark()
+    let msub6 = w_mark()
+    w_get(vt_i32, 7)
+    w_i32(230)
+    w_i32_op(i32_sub, msub6)
+    w_node(Op.LocalSet, vt_none, 7, 0, mb6)
+    w_node(Op.Seq, vt_none, 0, 0, mt6)
+    let me6 = w_mark()
+    let mb7 = w_mark()
+    sp_arr_get_u(h_u8, 4, t_u8, 5)
+    w_node(Op.LocalSet, vt_none, 7, 0, mb7)
+    sp_set_add(5, 1)
+    w_node(Op.Seq, vt_none, 0, 0, me6)
+    w_node(Op.If, vt_none, 6, 0, mif6)
+    // d = (comp[i] << 8) | comp[i + 1]; i += 2
+    let md2 = w_mark()
+    let mor2 = w_mark()
+    let msh2 = w_mark()
+    sp_arr_get_u(h_u8, 4, t_u8, 5)
+    w_i32(8)
+    w_i32_op(i32_shl, msh2)
+    let mg2 = w_mark()
+    w_get(t_u8, 4)
+    let mi2 = w_mark()
+    w_get(vt_i32, 5)
+    w_i32(1)
+    w_i32_op(i32_add, mi2)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mg2)
+    w_i32_op(i32_or, mor2)
+    w_node(Op.LocalSet, vt_none, 8, 0, md2)
+    sp_set_add(5, 2)
+    w_node(Op.Seq, vt_none, 0, 0, me5)
+    w_node(Op.If, vt_none, 5, 0, mif5)
+    // Copy b bytes from raw[o - d] to raw[o]
+    let mb7_blk = w_mark()
+    let ml8 = w_mark()
+    let mbr7 = w_mark()
+    let mc7 = w_mark()
+    w_get(vt_i32, 7)
+    w_i32_op(i32_eqz, mc7)
+    w_node(Op.BrIf, vt_none, 7, 0, mbr7)
+    let mset_r = w_mark()
+    w_get(t_u8, 2)
+    w_get(vt_i32, 6)
+    let mget_r = w_mark()
+    w_get(t_u8, 2)
+    let msub_r = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 8)
+    w_i32_op(i32_sub, msub_r)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mget_r)
+    w_node(Op.ArraySet, vt_none, h_u8, 0, mset_r)
+    sp_set_add(6, 1)
+    sp_set_add(7, -1)
+    w_leaf(Op.Br, vt_none, 8, 0)
+    w_node(Op.Loop, vt_none, 8, 0, ml8)
+    w_node(Op.Block, vt_none, 7, 0, mb7_blk)
+    w_node(Op.Seq, vt_none, 0, 0, me4)
+    w_node(Op.If, vt_none, 4, 0, mif4)
+    w_leaf(Op.Br, vt_none, 3, 0)
+    w_node(Op.Loop, vt_none, 3, 0, ml3)
+    w_node(Op.Block, vt_none, 2, 0, mb2)
+
+    // off = array.new_default h_i32 (count + 1)
+    let m_off = w_mark()
+    w_i32(count + 1)
+    w_node(Op.ArrayNewDefault, vt_ref(h_i32, false), h_i32, 0, m_off)
+    w_node(Op.LocalSet, vt_none, 3, 0, m_off)
+    // i = 0; d = 0
+    let mi0 = w_mark()
+    w_i32(0)
+    w_node(Op.LocalSet, vt_none, 5, 0, mi0)
+    let md0 = w_mark()
+    w_i32(0)
+    w_node(Op.LocalSet, vt_none, 8, 0, md0)
+    // block 9 { loop 10 { br_if 9 (i >= raw_len); if (raw[i] == 0) { d += 1; off[d] = i + 1 }; i += 1; br 10 } }
+    let mb9 = w_mark()
+    let ml10 = w_mark()
+    let mbr9 = w_mark()
+    let mc9 = w_mark()
+    w_get(vt_i32, 5)
+    w_i32(raw_len)
+    w_i32_op(i32_ge_s, mc9)
+    w_node(Op.BrIf, vt_none, 9, 0, mbr9)
+    let mif11 = w_mark()
+    let mc11 = w_mark()
+    sp_arr_get_u(h_u8, 2, t_u8, 5)
+    w_i32_op(i32_eqz, mc11)
+    let mt11 = w_mark()
+    sp_set_add(8, 1)
+    let mso = w_mark()
+    w_get(t_i32, 3)
+    w_get(vt_i32, 8)
+    let mi1 = w_mark()
+    w_get(vt_i32, 5)
+    w_i32(1)
+    w_i32_op(i32_add, mi1)
+    w_node(Op.ArraySet, vt_none, h_i32, 0, mso)
+    w_node(Op.Seq, vt_none, 0, 0, mt11)
+    w_node(Op.If, vt_none, 11, 0, mif11)
+    sp_set_add(5, 1)
+    w_leaf(Op.Br, vt_none, 10, 0)
+    w_node(Op.Loop, vt_none, 10, 0, ml10)
+    w_node(Op.Block, vt_none, 9, 0, mb9)
+
+    // g_raw = raw; g_off = off; g_cache = array.new_default h_ext count
+    let mg_r = w_mark()
+    w_get(t_u8, 2)
+    w_node(Op.GlobalSet, vt_none, g_raw, 0, mg_r)
+    let mg_o = w_mark()
+    w_get(t_i32, 3)
+    w_node(Op.GlobalSet, vt_none, g_off, 0, mg_o)
+    let mg_c = w_mark()
+    let mnew_c = w_mark()
+    w_i32(count)
+    w_node(Op.ArrayNewDefault, vt_ref(h_ext, false), h_ext, 0, mnew_c)
+    w_node(Op.GlobalSet, vt_none, g_cache, 0, mg_c)
+    w_node(Op.Seq, vt_none, 0, 0, m_then)
+    w_node(Op.If, vt_none, 1, 0, m_init)
+
+    // cache = g_cache; s = cache[id]; if (s != null) return ref.as_non_null(s)
+    let mc_get = w_mark()
+    w_leaf(Op.GlobalGet, t_ext, g_cache, 0)
+    w_node(Op.LocalSet, vt_none, 1, 0, mc_get)
+    let ms_get = w_mark()
+    let mag_c = w_mark()
+    w_get(t_ext, 1)
+    w_get(vt_i32, 0)
+    w_node(Op.ArrayGet, vt_externref, h_ext, 0, mag_c)
+    w_node(Op.LocalSet, vt_none, 9, 0, ms_get)
+    let mif12 = w_mark()
+    let mc12 = w_mark()
+    let mnull12 = w_mark()
+    w_get(vt_externref, 9)
+    w_node(Op.RefIsNull, vt_i32, 0, 0, mnull12)
+    w_i32_op(i32_eqz, mc12)
+    let mt12 = w_mark()
+    let mret12 = w_mark()
+    let mnn12 = w_mark()
+    w_get(vt_externref, 9)
+    w_node(Op.RefAsNonNull, vt_extern, 0, 0, mnn12)
+    w_node(Op.Return, vt_unreachable, 0, 0, mret12)
+    w_node(Op.Seq, vt_none, 0, 0, mt12)
+    w_node(Op.If, vt_none, 12, 0, mif12)
+
+    // off = g_off; raw = g_raw; o = off[id]; b = off[id + 1] - o - 1
+    let mo_get = w_mark()
+    w_leaf(Op.GlobalGet, t_i32, g_off, 0)
+    w_node(Op.LocalSet, vt_none, 3, 0, mo_get)
+    let mr_get = w_mark()
+    w_leaf(Op.GlobalGet, t_u8, g_raw, 0)
+    w_node(Op.LocalSet, vt_none, 2, 0, mr_get)
+    let mstart = w_mark()
+    let mag_o1 = w_mark()
+    w_get(t_i32, 3)
+    w_get(vt_i32, 0)
+    w_node(Op.ArrayGet, vt_i32, h_i32, 0, mag_o1)
+    w_node(Op.LocalSet, vt_none, 6, 0, mstart)
+    let mlen = w_mark()
+    let msub_l2 = w_mark()
+    let msub_l1 = w_mark()
+    let mag_o2 = w_mark()
+    w_get(t_i32, 3)
+    let mid1 = w_mark()
+    w_get(vt_i32, 0)
+    w_i32(1)
+    w_i32_op(i32_add, mid1)
+    w_node(Op.ArrayGet, vt_i32, h_i32, 0, mag_o2)
+    w_get(vt_i32, 6)
+    w_i32_op(i32_sub, msub_l1)
+    w_i32(1)
+    w_i32_op(i32_sub, msub_l2)
+    w_node(Op.LocalSet, vt_none, 7, 0, mlen)
+
+    // codes = array.new_default h_u16 b; i = 0; d = 0 (UTF-16 unit count)
+    let mcodes = w_mark()
+    w_get(vt_i32, 7)
+    w_node(Op.ArrayNewDefault, vt_ref(h_u16, false), h_u16, 0, mcodes)
+    w_node(Op.LocalSet, vt_none, 10, 0, mcodes)
+    let mi_z = w_mark()
+    w_i32(0)
+    w_node(Op.LocalSet, vt_none, 5, 0, mi_z)
+    let md_z = w_mark()
+    w_i32(0)
+    w_node(Op.LocalSet, vt_none, 8, 0, md_z)
+    // block 13 { loop 14 { br_if 13 (i >= b); decode 1/2/3-byte UTF-8 into codes[d]; d += 1; br 14 } }
+    let mb13 = w_mark()
+    let ml14 = w_mark()
+    let mbr13 = w_mark()
+    let mc13 = w_mark()
+    w_get(vt_i32, 5)
+    w_get(vt_i32, 7)
+    w_i32_op(i32_ge_s, mc13)
+    w_node(Op.BrIf, vt_none, 13, 0, mbr13)
+    // Reuse local 0 (id) or compute c = raw[o + i]: wait, id is needed for cache[id] = s!
+    // So check raw[o + i] < 128 directly.
+    let mif16 = w_mark()
+    let mc16 = w_mark()
+    let mgr16 = w_mark()
+    w_get(t_u8, 2)
+    let moi16 = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi16)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr16)
+    w_i32(128)
+    w_i32_op(i32_lt_s, mc16)
+    let mt16 = w_mark()
+    let msc = w_mark()
+    w_get(t_u16, 10)
+    w_get(vt_i32, 8)
+    let mgr = w_mark()
+    w_get(t_u8, 2)
+    let moi = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr)
+    w_node(Op.ArraySet, vt_none, h_u16, 0, msc)
+    sp_set_add(5, 1)
+    w_node(Op.Seq, vt_none, 0, 0, mt16)
+    let me16 = w_mark()
+    // 2-byte (< 224) or 3-byte (< 240) UTF-8
+    let mif17 = w_mark()
+    let mc17 = w_mark()
+    let mgr17 = w_mark()
+    w_get(t_u8, 2)
+    let moi17 = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi17)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr17)
+    w_i32(224)
+    w_i32_op(i32_lt_s, mc17)
+    let mt17 = w_mark()
+    // codes[d] = ((raw[o+i] & 31) << 6) | (raw[o+i+1] & 63); i += 2
+    let msc2 = w_mark()
+    w_get(t_u16, 10)
+    w_get(vt_i32, 8)
+    let mor_u2 = w_mark()
+    let msh_u2 = w_mark()
+    let mand_u2a = w_mark()
+    let mgr_u2a = w_mark()
+    w_get(t_u8, 2)
+    let moi_u2a = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi_u2a)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr_u2a)
+    w_i32(31)
+    w_i32_op(i32_and, mand_u2a)
+    w_i32(6)
+    w_i32_op(i32_shl, msh_u2)
+    let mand_u2b = w_mark()
+    let mgr_u2b = w_mark()
+    w_get(t_u8, 2)
+    let moi_u2b = w_mark()
+    let moi_u2b1 = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi_u2b1)
+    w_i32(1)
+    w_i32_op(i32_add, moi_u2b)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr_u2b)
+    w_i32(63)
+    w_i32_op(i32_and, mand_u2b)
+    w_i32_op(i32_or, mor_u2)
+    w_node(Op.ArraySet, vt_none, h_u16, 0, msc2)
+    sp_set_add(5, 2)
+    w_node(Op.Seq, vt_none, 0, 0, mt17)
+    let me17 = w_mark()
+    // codes[d] = ((raw[o+i] & 15) << 12) | ((raw[o+i+1] & 63) << 6) | (raw[o+i+2] & 63); i += 3
+    let msc3 = w_mark()
+    w_get(t_u16, 10)
+    w_get(vt_i32, 8)
+    let mor_u3b = w_mark()
+    let mor_u3a = w_mark()
+    let msh_u3a = w_mark()
+    let mand_u3a = w_mark()
+    let mgr_u3a = w_mark()
+    w_get(t_u8, 2)
+    let moi_u3a = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi_u3a)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr_u3a)
+    w_i32(15)
+    w_i32_op(i32_and, mand_u3a)
+    w_i32(12)
+    w_i32_op(i32_shl, msh_u3a)
+    let msh_u3b = w_mark()
+    let mand_u3b = w_mark()
+    let mgr_u3b = w_mark()
+    w_get(t_u8, 2)
+    let moi_u3b = w_mark()
+    let moi_u3b1 = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi_u3b1)
+    w_i32(1)
+    w_i32_op(i32_add, moi_u3b)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr_u3b)
+    w_i32(63)
+    w_i32_op(i32_and, mand_u3b)
+    w_i32(6)
+    w_i32_op(i32_shl, msh_u3b)
+    w_i32_op(i32_or, mor_u3a)
+    let mand_u3c = w_mark()
+    let mgr_u3c = w_mark()
+    w_get(t_u8, 2)
+    let moi_u3c = w_mark()
+    let moi_u3c1 = w_mark()
+    w_get(vt_i32, 6)
+    w_get(vt_i32, 5)
+    w_i32_op(i32_add, moi_u3c1)
+    w_i32(2)
+    w_i32_op(i32_add, moi_u3c)
+    w_node(Op.ArrayGetU, vt_i32, h_u8, 0, mgr_u3c)
+    w_i32(63)
+    w_i32_op(i32_and, mand_u3c)
+    w_i32_op(i32_or, mor_u3b)
+    w_node(Op.ArraySet, vt_none, h_u16, 0, msc3)
+    sp_set_add(5, 3)
+    w_node(Op.Seq, vt_none, 0, 0, me17)
+    w_node(Op.If, vt_none, 17, 0, mif17)
+    w_node(Op.Seq, vt_none, 0, 0, me16)
+    w_node(Op.If, vt_none, 16, 0, mif16)
+    sp_set_add(8, 1)
+    w_leaf(Op.Br, vt_none, 14, 0)
+    w_node(Op.Loop, vt_none, 14, 0, ml14)
+    w_node(Op.Block, vt_none, 13, 0, mb13)
+
+    // s = fromCharCodeArray(codes, 0, d); cache[id] = s; ref.as_non_null(s)
+    let mcall = w_mark()
+    let mfc = w_mark()
+    w_get(t_u16, 10)
+    w_i32(0)
+    w_get(vt_i32, 8)
+    w_node(Op.Call, vt_extern, f_from_codes, 0, mfc)
+    w_node(Op.LocalSet, vt_none, 9, 0, mcall)
+    let mcache_set = w_mark()
+    w_get(t_ext, 1)
+    w_get(vt_i32, 0)
+    w_get(vt_externref, 9)
+    w_node(Op.ArraySet, vt_none, h_ext, 0, mcache_set)
+    let mres = w_mark()
+    w_get(vt_externref, 9)
+    w_node(Op.RefAsNonNull, vt_extern, 0, 0, mres)
+    w_node(Op.Seq, vt_extern, 0, 0, m)
+    func_body[f] = w_pop()
+    return f
+}
+
+fn sp_null(vt: I32) I32 {
+    w_leaf(Op.RefNull, vt, heap_of(vt), 0)
+    return w_pop()
+}
+
+fn pack_string_constants() Void {
+    let ng = glob_kind.len()
+    sp_pinned.resize(ng)
+    sp_id.resize(ng)
+    for (0 ..< ng) |g| {
+        sp_pinned[g] = 0
+        sp_id[g] = -1
+    }
+    for (0 ..< ng) |g| {
+        if glob_live[g] == 1 and glob_init[g] >= 0 { sp_pin_walk(glob_init[g]) }
+    }
+    sp_globs.clear()
+    for (0 ..< ng) |g| {
+        if glob_live[g] != 1 or glob_kind[g] != FuncKind.Import.i32() or sp_pinned[g] == 1 { continue }
+        let mod_name = glob_module_name[g]
+        if mod_name < 0 or name_len[mod_name] != 1 or names[name_start[mod_name]] != 39 { continue }
+        let fnm = glob_field_name[g]
+        let len = name_len[fnm]
+        // Keep only the hottest tiny strings as 1-byte global imports.
+        if glob_uses[g] >= 25 and len <= 4 { continue }
+        // Pack non-null BMP UTF-8 strings (all bytes in 1..239).
+        let s = name_start[fnm]
+        let packable = true
+        for (0 ..< len) |i| {
+            let c = names[s + i]
+            if c == 0 or c >= 240 { packable = false; break }
+        }
+        if packable { sp_globs.push(g) }
+    }
+    let count = sp_globs.len()
+    if count < 16 { return }
+    sp_sort(0, count)
+    sp_raw.clear()
+    let total_uses = 0
+    for (0 ..< count) |i| {
+        let g = sp_globs[i]
+        sp_id[g] = i
+        total_uses += glob_uses[g]
+        let fnm = glob_field_name[g]
+        let s = name_start[fnm]
+        for (0 ..< name_len[fnm]) |k| { sp_raw.push(names[s + k]) }
+        sp_raw.push(0)
+    }
+    sp_compress()
+    let seg = data_memory.len()
+    data_memory.push(-1)
+    data_start.push(data_bytes.len())
+    data_len.push(sp_comp.len())
+    data_src.push(-1)
+    for (0 ..< sp_comp.len()) |i| { data_bytes.push(sp_comp[i]) }
+    let h_u8 = array_type(vt_i8, true)
+    let h_i32 = array_type(vt_i32, true)
+    let h_ext = array_type(vt_externref, true)
+    let g_cache = add_global(vt_ref(h_ext, true), true, sp_null(vt_ref(h_ext, true)))
+    let g_raw = add_global(vt_ref(h_u8, true), true, sp_null(vt_ref(h_u8, true)))
+    let g_off = add_global(vt_ref(h_i32, true), true, sp_null(vt_ref(h_i32, true)))
+    let f_from_codes = builtin(Builtin.FromCharCodeArray)
+    let f_get = sp_build_getter(seg, sp_comp.len(), sp_raw.len(), count, h_u8, h_i32, h_ext, g_cache, g_raw, g_off, f_from_codes)
+    mark_late(f_get)
+    func_uses[f_get] += total_uses
+    for (0 ..< func_kind.len()) |f| {
+        if f != f_get and func_live[f] == 1 and func_body[f] >= 0 {
+            sp_rewrite_walk(func_body[f], f_get)
+        }
+    }
+    for (0 ..< count) |i| {
+        let g = sp_globs[i]
+        glob_live[g] = 0
+        glob_uses[g] = 0
+    }
+}

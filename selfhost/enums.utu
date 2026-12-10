@@ -279,7 +279,23 @@ fn enum_name_table(decl: I32, f: I32) Void {
         text_constant(name)
     }
     w_node(Op.ArrayNewFixed, vt_ref(h, false), h, 0, mt)
-    let table = add_global(vt_ref(h, false), false, w_pop())
+    let init_arr = w_pop()
+    let mseq = w_mark()
+    let table = if pack_strings == 1 {
+        let t_null = vt_ref(h, true)
+        let g = add_global(t_null, true, sp_null(t_null))
+        let mif = w_mark()
+        let mc = w_mark()
+        w_leaf(Op.GlobalGet, t_null, g, 0)
+        w_node(Op.RefIsNull, vt_i32, 0, 0, mc)
+        let mset = w_mark()
+        w_push(init_arr)
+        w_node(Op.GlobalSet, vt_none, g, 0, mset)
+        w_node(Op.If, vt_none, new_label(), 0, mif)
+        g
+    } else {
+        add_global(vt_ref(h, false), false, init_arr)
+    }
     // at = value - lo; if at <u len { names[at] } else { "?" }
     let m = w_mark()
     let mc = w_mark()
@@ -292,7 +308,7 @@ fn enum_name_table(decl: I32, f: I32) Void {
     w_i32_op(i32_lt_u, mc)
     let mt2 = w_mark()
     let mg = w_mark()
-    w_leaf(Op.GlobalGet, vt_ref(h, false), table, 0)
+    w_leaf(Op.GlobalGet, vt_ref(h, pack_strings == 1), table, 0)
     w_get(vt_i32, 1)
     w_node(Op.ArrayGet, vt_extern, h, 0, mg)
     w_node(Op.Seq, vt_extern, 0, 0, mt2)
@@ -300,6 +316,7 @@ fn enum_name_table(decl: I32, f: I32) Void {
     text_constant(unknown)
     w_node(Op.Seq, vt_extern, 0, 0, me)
     w_node(Op.If, vt_extern, new_label(), 0, m)
+    if pack_strings == 1 { w_node(Op.Seq, vt_extern, 0, 0, mseq) }
     func_body[f] = w_pop()
 }
 
