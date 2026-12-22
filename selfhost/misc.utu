@@ -326,25 +326,90 @@ fn optional_override(node: I32) I32 {
     return -1
 }
 
-/// The leftmost `?.` of a statement not yet being checked as present: one
-/// whose base has none. A block's statements are guarded on their own; one
-/// in a nested branch, loop, or `orelse` is a value, not looked for.
-fn leftmost_optional(node: I32) I32 {
-    let k = Node(node_kind[node])
-    if k == Node.Closure_expr or k == Node.Block or k == Node.Block_expr or k == Node.If_expr or k == Node.Match_expr
-        or k == Node.Loop_match_expr or k == Node.Alt_expr or k == Node.Promote_expr or k == Node.Else_expr
-        or k == Node.While_expr or k == Node.For_expr or k == Node.Try_expr { return -1 }
-    let c = first_child(node)
-    while (c >= 0) {
-        let found = leftmost_optional(c)
-        if found >= 0 { return found }
-        c = next_sibling(c)
+/// The first `?.` of the chain `node` is (`a?.b`, `a?.b.c`, `a?.m(x)`,
+/// `a?.b[i]`) not yet being checked as present, or -1. One in an argument or
+/// an index is that value's own.
+fn chain_optional(node: I32) I32 {
+    let found = -1
+    let n = node
+    while (n >= 0 and (is_kind(n, Node.Field_expr) or is_kind(n, Node.Optional_field_expr) or is_kind(n, Node.Call_expr) or is_kind(n, Node.Index_expr))) {
+        if is_kind(n, Node.Optional_field_expr) and optional_override(n) < 0 { found = n }
+        n = first_child(n)
     }
-    if is_kind(node, Node.Optional_field_expr) and optional_override(node) < 0 { return node }
-    return -1
+    return found
 }
 
-/// A statement with `a?.b` in it runs only when a is present:
+/// `a?.b` is being checked where a, of type `t`, is in local `s` and present:
+/// b is of the value there (a scalar's, out of its `?`).
+fn begin_present(opt: I32, t: I32, s: I32) Void {
+    let inner = ty_a[t]
+    let boxed = boxed_primitive(inner)
+    let local = s
+    if boxed >= 0 or is_opt_scalar(t) {
+        let m = w_mark()
+        w_get(repr(t), s)
+        if boxed >= 0 { foreign_unbox(inner, boxed, false) } else { opt_unwrap(t, m) }
+        inner = if boxed >= 0 { boxed } else { inner }
+        local = new_local(repr(inner))
+        w_node(Op.LocalSet, vt_none, local, 0, m)
+    }
+    optional_node.push(opt)
+    optional_local.push(local)
+    optional_type.push(inner)
+}
+
+fn end_present() Void {
+    optional_node.resize(optional_node.len() - 1)
+    optional_local.resize(optional_local.len() - 1)
+    optional_type.resize(optional_type.len() - 1)
+}
+
+/// A chain with `a?.b` in it, as a value: null when a is, and the rest of
+/// the chain is not run; else its value, as a `?T`.
+/// ```
+/// promote a { |o| => (the chain, with o.b for a?.b), ~> null, }
+/// ```
+fn check_optional_value(node: I32, opt: I32, expect: I32, cx: Cx) I32 {
+    let base = first_child(opt)
+    let m = w_mark()
+    let bt = check_expr(base, -1, cx)
+    if ty_is(bt, Ty.Error) { return finish_error(-1, m, cx) }
+    if is_dynamic(bt) { bt = dynamic_nullable(bt) }
+    if not ty_is(bt, Ty.Nullable) {
+        report2(Diag.NotNullable, base, -1, bt, -1)
+        return error_since(m)
+    }
+    let s = new_local(repr(bt))
+    w_node(Op.LocalSet, vt_none, s, 0, m)
+    let mi = w_mark()
+    let mc = w_mark()
+    w_get(repr(bt), s)
+    w_node(Op.RefIsNull, vt_i32, 0, 0, mc)
+    w_i32_op(i32_eqz, mc)
+    let mt = w_mark()
+    begin_present(opt, bt, s)
+    let t = check_expr(node, if expect >= 0 and ty_is(expect, Ty.Nullable) { ty_a[expect] } else { expect }, cx)
+    end_present()
+    if ty_is(t, Ty.Error) { return error_since(m) }
+    // (Nothing to give: the call is made, or not.)
+    if ty_is(t, Ty.Void) or ty_is(t, Ty.Never) {
+        w_node(Op.Seq, vt_none, 0, 0, mt)
+        w_node(Op.If, vt_none, new_label(), 0, mi)
+        w_node(Op.Seq, vt_none, 0, 0, m)
+        return ty_void()
+    }
+    let rt = nullable(t)
+    coerce(t, rt, node)
+    w_node(Op.Seq, repr(rt), 0, 0, mt)
+    let me = w_mark()
+    w_leaf(Op.RefNull, repr(rt), heap_of(repr(rt)), 0)
+    w_node(Op.Seq, repr(rt), 0, 0, me)
+    w_node(Op.If, repr(rt), new_label(), 0, mi)
+    w_node(Op.Seq, repr(rt), 0, 0, m)
+    return rt
+}
+
+/// `a?.b = e;` runs (e too) only when a is present:
 /// ```
 /// promote a { |o| => (the statement, with o.b for a?.b), ~> {}, }
 /// ```
@@ -366,13 +431,9 @@ fn check_optional_statement(stmt: I32, opt: I32, cx: Cx) I32 {
     w_node(Op.RefIsNull, vt_i32, 0, 0, mc)
     w_i32_op(i32_eqz, mc)
     let mt = w_mark()
-    optional_node.push(opt)
-    optional_local.push(s)
-    optional_type.push(ty_a[bt])
+    begin_present(opt, bt, s)
     discard(check_statement(stmt, ty_void(), cx))
-    optional_node.resize(optional_node.len() - 1)
-    optional_local.resize(optional_local.len() - 1)
-    optional_type.resize(optional_type.len() - 1)
+    end_present()
     w_node(Op.Seq, vt_none, 0, 0, mt)
     w_node(Op.If, vt_none, new_label(), 0, mi)
     w_node(Op.Seq, vt_none, 0, 0, m)
@@ -393,35 +454,22 @@ fn has_optionals() Bool {
     return optionals_found == 1
 }
 
-/// Whether a statement can run only when its `?.` is present: a call, an
-/// assignment, or a plain chain. Any other (a `let`, `return`, `assert`, a
-/// jump, a branch) would skip more than the chain: its `?.` is a value.
-fn guardable(stmt: I32) Bool {
-    let k = Node(node_kind[stmt])
-    return k == Node.Call_expr or k == Node.Assign_expr or k == Node.Field_expr or k == Node.Optional_field_expr or k == Node.Index_expr
-}
-
-/// A statement: an optional chain's guard, or the expression.
+/// A statement: an assignment to `a?.b`, guarded, or the expression.
 fn check_statement(stmt: I32, expect: I32, cx: Cx) I32 {
-    let opt = if has_optionals() { leftmost_optional(stmt) } else { -1 }
-    if opt >= 0 and expect >= 0 and not ty_is(expect, Ty.Void) {
-        // A statement whose value is used (a block's last) is not guarded.
-        report(Diag.OptionalOutsideStatement, opt, -1)
-        diag_note("for a value, use promote")
-        return error_value()
+    if has_optionals() and is_kind(stmt, Node.Assign_expr) {
+        let opt = chain_optional(first_child(stmt))
+        if opt >= 0 { return check_optional_statement(stmt, opt, cx) }
     }
-    if opt >= 0 and guardable(stmt) { return check_optional_statement(stmt, opt, cx) }
     return check_expr(stmt, expect, cx)
 }
 
 /// The base of a field access, pushed: `a` of `a.b`, or the present value
-/// of `a?.b` in its guarded statement.
+/// of `a?.b` in its chain.
 fn check_base(field_node: I32, cx: Cx) I32 {
     if is_kind(field_node, Node.Optional_field_expr) {
         let i = optional_override(field_node)
         if i < 0 {
             report(Diag.OptionalOutsideStatement, field_node, -1)
-            diag_note("for a value, use promote")
             return error_value()
         }
         let t = optional_type[i]
@@ -471,7 +519,8 @@ fn check_await(node: I32, cx: Cx) I32 {
     // A host promise (`Promise<Response>`): its value, as utu has it.
     let host = host_promise_value(pt)
     if host >= 0 {
-        profile_await(await_import(host), repr(host), m)
+        profile_await(await_import(host), js_repr(host), m)
+        from_js(host, m)
         return host
     }
     if not is_promise_type(pt) {
@@ -480,7 +529,8 @@ fn check_await(node: I32, cx: Cx) I32 {
         return ty_error()
     }
     let t = inst_arg(ty_inst(pt), 0)
-    profile_await(await_import(t), repr(t), m)
+    profile_await(await_import(t), js_repr(t), m)
+    from_js(t, m)
     return t
 }
 
@@ -566,7 +616,8 @@ fn check_stream_for(node: I32, cx: Cx) I32 {
     let r = new_local(repr(rt))
     let mr = w_mark()
     stream_call(next_fi, s, st, it, it_t, node, cx)
-    profile_await(await_import(rt), repr(rt), mr)
+    profile_await(await_import(rt), js_repr(rt), mr)
+    from_js(rt, mr)
     w_node(Op.LocalSet, vt_none, r, 0, mr)
     let md = w_mark()
     coerce(stream_call(done_fi, s, st, r, rt, node, cx), prelude(Prelude.Bool), node)
@@ -634,7 +685,7 @@ fn stream_call(fi: I32, s: I32, st: I32, x: I32, xt: I32, at: I32, cx: Cx) I32 {
 /// `utu.await_N`, or `await_null_N` for a nullable value, whose host import
 /// gives an undefined result as null (as an `@es` result is).
 fn await_import(t: I32) I32 {
-    let vt = repr(t)
+    let vt = js_repr(t)
     let absent = ty_is(t, Ty.Nullable)
     let key = vt * 2 + (if absent { 1 } else { 0 })
     let i = 0

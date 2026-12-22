@@ -1,5 +1,5 @@
 // What: a struct with a ?I32 field decoded by @json
-// Expect: I32 cannot be nullable, at the field (@json leaves it to the field)
+// Expect: ok (a scalar can be nullable; it once could not)
 
 struct Profile:
     | name: Str

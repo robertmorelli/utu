@@ -96,6 +96,7 @@ main {
 - Files: a file's top-level names are its own; what another file uses is a `mod`. `lib.utu` holds `mod shapes { struct P: … fn double(n: I32) I32 => … }`, and `main.utu` writes `using shapes from "./lib.utu"`, then `shapes.double(2)`, `shapes.P { x: 1 }` (`using loose from …` of a plain fn is an error: "using imports a mod"). A library file has no `main`; its `test` blocks run with `utu test lib.utu`.
 - A struct lists its protocols (`struct Cat[Named]:`); `Array[Named]` then dispatches. A protocol's methods list types, not names: `| deposit(F64) Void`; the implementation names them: `fn Account[Checking].deposit |c| (amount: F64) Void`. A `| get name : Str` member is met by a field of that name. A multi-line pipeline puts each stage with its capture at a line's start (`    map |x| { … }`).
 - Generic types are mods: `mod Stack[T] { struct &: … fn &.push |s| (v: T) Void … }` (see docs/language/generics.md). A mod promoting a type is Capitalized, one promoting a function (`fn &(…)`) lowercase.
+- A generic body is checked only for the types it is used with: call each of a library's generic functions in a `test` (`Box.bad is never checked` is that warning).
 - One-statement loop bodies drop braces: `for (pets) |p| console.log(p.name())`.
 
 ## Idioms (JS-shaped → utu)
@@ -142,7 +143,7 @@ main {
 ```
 
 - `alt` is for enums with data; `match` for numbers, Bool, integer enums (not strings). A plain enum has no `==`: test it with `alt` (or make it `enum(U8)`). Default arm is `~>`, never `_ =>`. Arms on one line end in a comma too: `promote r { |x| => x > 3.0, ~> true, }`. One arm for several: `A, B => e` (commas, not `|`; such an arm binds nothing).
-- `enum(U8)` gives small integer enums: `d.i32()`, `Dir(n)`, `Dir.count()`, `Dir.name(d)`, `==` and `<`. One is a scalar: never `?Dir` (give `match` a `~> fatal` arm instead).
+- `enum(U8)` gives small integer enums: `d.i32()`, `Dir(n)`, `Dir.count()`, `Dir.name(d)`, `==` and `<`.
 
 ### Nullables: `promote` / `orelse`, not `if (x != null)`
 
@@ -172,7 +173,7 @@ main {
 ```
 
 - `x orelse fatal` when absence is a bug; `orelse default` otherwise; `promote` to branch.
-- `a?.b` is statement-only: as a value it errors ("?. only in a statement"; use `promote`).
+- `a?.b` is a `?B`: null when `a` is, and the rest of the chain (`a?.b.c`, `a?.m(f())`) does not run: `user.address?.city orelse "unknown"`. `a?.b = v` assigns only when `a` is present.
 - Expected failures return `Result[T, E]` (in the prelude, no `using`): `Result[I32, Str].ok(n)` / `.err(msg)`, read with `is_ok() is_err() value() error() value_or(d)` (not `orelse`: a Result is never null), propagate with `try` (docs/language/errors.md). There is no Void value: a step that only fails returns `Result[Bool, E]` (`.ok(true)`) or `?E` (null when it worked). Bugs `fatal`/`assert`: both bare (`~> fatal`, `assert x > 0`), with no message.
 
 ### Pipelines, generators, generics, maps, buffers
@@ -230,7 +231,7 @@ main {
 - A statement drops its value (`p.then(…)`, `m.remove(k)`); `let _ = e` also works.
 - A pipeline's index (`each |x, i|`) is U64: compare with `i.i32()`. A range counter has its ends' type.
 - Searching: `for (xs) |x| { if … { return x } }` then `return null`, not a `found` variable set in a loop. Conditional list parts: build each, then `chain`.
-- `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing. `min_by`/`max_by` name the type and take a less-than: `(items min_by(Item) |a, b| { a.price < b.price } orelse fatal).value`.
+- `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing. `min_by`/`max_by` name the type and take a less-than: `items min_by(Item) |a, b| { a.price < b.price } orelse fatal`.
 - Return `?T`, not `""` or `-1`, when "nothing" is a real answer. A state with a few values is an enum, never a `Str`; behaviour goes on it as methods (`fn Page.path |p| () Str`). An enum that crosses JSON or the DOM spells its variants as the wire does, so `@json` and `E.name(v)` need no code.
 - A struct field or array element can't be a `fun` ("cannot be stored; use cl"): pass the `fun` as a parameter where it is used, or store a `cl` (`let fs: Array[cl(I32) I32] = [double, inc]`: a named fn decays to it).
 - A braced closure returns with `return` (`cl(i) I32 { return i * i }`); without it, it gives Void.
@@ -295,9 +296,9 @@ main {
 
 - Floats as text: `x.str()` (shortest), `x.fixed(2)` ("2.50", on F64 and F32).
 - Conversions by type name: `x.f64()`, `x.i32()`, `x.u32()`, `x.i64()`, `x.str()`, `F64(…)`, `Tag(n)`. `to_X` is gone (`x.to_f64()` → "No method I32.to_f64; did you mean f64?").
-- Untyped int literals try I32 → U32 → I64 → U64. Untyped float literals are F32 when the F32 and F64 readings agree, else F64. So `let total = 0.0` is **F32**; write `let total: F64 = 0.0` when F64 is meant (else "total is F32, got F64"); a fold seed is `fold (F64(0.0))`.
+- Untyped int literals try I32 → U32 → I64 → U64. Untyped float literals are F64; where an F32 is wanted they are that (`let x: F32 = 0.5`, `0.5 * x`).
 - Arithmetic is Wasm's: `+ - *` wrap; divide by zero and `I32.MIN / -1` trap; float→int conversions saturate. Not bugs.
-- Only reference types (structs, enums with data or plain enums, Str, Array, host refs) can be `?T`; an `enum(U8)` cannot: `?I32` is an error ("I32 cannot be nullable"), even as a generic `?T` with T = I32; check first (`if h.is_empty()`) or return a struct. Pipeline lookups (`first_where`, `min_by`) return `?Found[T]` with `.value`; a function of your own that may find a scalar returns `?Found[I32]` too (`return Found[I32].new(v)`, `return null`). `orelse` binds looser than `==`: `(m.get(k) orelse fatal).value == 1`; chains group from the left, so write `a orelse (b orelse "none")`. A `?Str` has no `==`: `(name orelse "") == "a"`.
+- Any type can be `?T`: `?I32`, `?F64`, `?Bool`, `?Str`, `?Point`. A scalar's `?` is a value (copied, changed by assigning it), and its number still has no null: unwrap with `orelse` or `promote`. Pipeline lookups (`first_where`, `min_by`, `max_by`, `reduce`) return `?T`: `(xs first_where(I32) |x| { x > 5 }) orelse 0`. `orelse` binds looser than `==`: `(m.get(k) orelse fatal) == 1`; chains group from the left, so write `a orelse (b orelse "none")`. A `?T` has no `==` but with `null`: `(name orelse "") == "a"`.
 - `Void` (not `void`). Prelude aliases: `S B U I F` = `Str Bool U64 I64 F64`, `V` = Void, `C` = Component.
 - Std modules need a `using` (`Buffer StrMap IntMap Map Set List console time`: the compiler's note gives the line); `Array`, `Result`, `Str` and the number types are the prelude's.
 - Strings have no `*`: repeat with a loop into a `Buffer[Str]` and `"".join(…)`.
@@ -314,7 +315,7 @@ main {
 - Typed browser/JS APIs: `using Browser from std:Browser`, `using JS from std:JS` (docs/language/typescript-abi.md). A file with Wutu (`wn`, `html { }`, `@wutu`) has `Browser` without the `using`.
 - Promises run at once when started: `let ps = xs map |x| { fetch(x) } collect(Promise[Str])`, then `for (ps) |p| out.push(await p)` waits for them together (no `Promise.all` needed; a native array is opaque to JS). A caught rejection `catch |e|` is an Externref: `${e}` or `e.str()` gives its text.
 - `await` takes a `Promise[T]` only: a utu `fn` that awaits inside is called plainly (`let n = total()`, not `await total()`; "Cannot await I32").
-- `Promise[T]` is a real JS promise: `await p` in any `fn` or closure (needs JSPI: Bun, Node 23+, Chrome 126+); a closure the host calls that awaits is an async JS function. `.then(cl(v) { … })` everywhere. No `async` keyword.
+- `Promise[T]` is a real JS promise: `await p` in any `fn` or closure (needs JSPI: Chrome 126+, Safari 27+, Node 23+, Bun); a closure the host calls that awaits is an async JS function. `.then(cl(v) { … })` everywhere. No `async` keyword.
 - Data crossing to JS as structure: `let text = @json/\ encode Array[Book] books \/`, `let back = @json/\ decode Array[Book] text \/ orelse fatal` (decode gives `?T`; docs/language/json.md). T is a struct, enum or array of them. A native `Array[T]` is opaque to JS.
 
 ## Low-level (compiler, std, hot loops)
@@ -413,16 +414,14 @@ bun cli/utu.mjs display:host-calls FILE   # each host call: where, its JS glue, 
 | --- | --- | --- |
 | `fn f() void` | `fn f() Void` | Write Void, not void |
 | `x.to_f64()` | `x.f64()` | No method I32.to_f64; did you mean f64? |
-| `let t = 0.0` then F64 math | `let t: F64 = 0.0` | t is F32, got F64 |
 | `xs.push(1)` on `Array[I32]` | pipeline + `collect`, or `Buffer[T]` | No method Array[I32].push |
-| `a?.b orelse d` as a value | `promote a { \|x\| => x.b, ~> d }` | ?. only in a statement |
+| `a?.b == 1` | `(a?.b orelse 0) == 1` | No == for ?I32 |
 | `let x = 1;` | `let x = 1` | accepted, but not idiomatic: no `;` at line ends |
-| `if (x != null)` on a scalar | `?Found[T]` + `promote`/`orelse` | scalars are never null |
+| `-1` or a flag for "no number" | return `?I32`, read with `orelse`/`promote` | (unidiomatic) |
 | index loop that pushes | `xs filter … map … collect(T)` | (unidiomatic, slower) |
 | `n.popcnt()` on I32 | `I32.popcnt(n)` | I32.popcnt is a function, not a method: I32.popcnt(value) |
 | `@ir/\ <ir-i64-add/> \/` | `<ir-i64-add><ir-ident name="a"/><ir-ident name="b"/></ir-i64-add>` | @ir <ir-i64-add> is written wrong here |
 | `x.extract(i)` with a variable `i` | a constant lane, or `store_v128` + a mem read | A lane is a constant, 0 to 3 |
 | `U8(x)`, `x.u8()`, `U8.wrap(x)` | `x` (an I32: a U8 mem keeps its low 8 bits), `x & 255` | U8 is a storage type: use I32 |
 | `p == Phase.Done` on a plain enum | `alt p { Done => true, ~> false }`, or `enum(U8) Phase` | No == for Phase |
-| `fold (0.0)` summing F64 | `fold (F64(0.0))` | f returns F64, got F32 |
 | `#luge` on a function | `#luge` on a `while`/`for`/`loop match` | A function's directives are #inline, #noinline, #cache, and #cache(N) |

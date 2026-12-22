@@ -1,6 +1,6 @@
-// What: an untyped float literal's let (F32) passed where an F64 is wanted
-// Expect: take takes F64, got F32; fix: let best: F64
-fn take(x: F64) F64 => x * 2.0
+// What: an untyped float literal's let (F64) passed where an F32 is wanted
+// Expect: take takes F32, got F64; fix: let best: F32
+fn take(x: F32) F32 => x * 2.0
 
 main {
     let best = -1.0

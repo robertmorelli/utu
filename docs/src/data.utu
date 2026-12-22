@@ -203,7 +203,7 @@ mod data {
         \\    let low = index.below(0.0, 3.0, 2.0) sum         // x in [0, 3], y <= 2: 60
         \\    let box = index.within(0.0, 1.0, 0.0, 2.0) sum   // a rectangle: 30
         \\    let near = index.radius(0.0, 0.0, 1.0) sum       // a circle: 10
-        \\    let closest = (index.nearest(3.1, 1.1) orelse fatal).value   // 30
+        \\    let closest = index.nearest(3.1, 1.1) orelse fatal   // 30
         \\    console.log(low + box + near + closest)                       // 130
         \\}
         \\using console from std:console

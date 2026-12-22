@@ -173,7 +173,7 @@ mod Spatial {
         }
     }
 
-    fn &.nearest |self| (x: F64, y: F64) ?Found[I32] {
+    fn &.nearest |self| (x: F64, y: F64) ?I32 {
         check_coordinate(x)
         check_coordinate(y)
         return promote self.root {
@@ -182,7 +182,7 @@ mod Spatial {
                 let dy = root.point.y - y
                 let best = Nearest { id: root.point.id, squared: dx * dx + dy * dy }
                 nearest_node(root, x, y, best)
-                Found[I32].new(best.id)
+                best.id
             },
             ~> null,
         }

@@ -77,7 +77,7 @@ export function registerAdversarialCompilerTests({ test, assert, assertEq, asser
         struct Cell: | value : I32
         lib { fn bad() Array[Cell] { return Array[Cell].new_default(1); } }
       `],
-      ['invalid-nullable-type', `lib { fn bad() ?I32 { return null; } }`],
+      ['invalid-nullable-type', `lib { fn bad() I32 { return [null].len(); } }`],
       ['invalid-nullable-type', `lib { fn bad() Void { null; } }`],
       ['unknown-field', `struct Cell: | value : I32
 lib { fn bad() Cell { return Cell { value: 1, extra: 2 }; } }`],

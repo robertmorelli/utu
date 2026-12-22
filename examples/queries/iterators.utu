@@ -32,19 +32,19 @@ main {
     let smallest = [4, 2, 3] min_by(I32) |a, b| {
         a < b
     }
-    assert (smallest orelse fatal).value == 2
+    assert (smallest orelse fatal) == 2
     let largest = [4, 2, 3] max_by(I32) |a, b| {
         a < b
     }
-    assert (largest orelse fatal).value == 4
+    assert (largest orelse fatal) == 4
     let first = [4, 2, 3] first_where(I32) |value| {
         value < 4
     }
-    assert (first orelse fatal).value == 2
+    assert (first orelse fatal) == 2
     let reduced = [4, 2, 3] reduce(I32) |acc, value| {
         acc + value
     }
-    assert (reduced orelse fatal).value == 9
+    assert (reduced orelse fatal) == 9
     let empty: Array[I32] = []
     let absent = empty reduce(I32) |acc, value| { acc + value }
     promote absent {

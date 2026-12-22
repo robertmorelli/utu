@@ -1,5 +1,5 @@
-// What: an optional chain `?.` in an assert, which would pass silently when the chain is null.
-// Expect: ?. only in a statement; for a value, use promote
+// What: an optional chain `?.` compared in an assert.
+// Expect: No == for ?I32, with a note to unwrap it
 struct Node:
     | count: I32
     | next: ?Node

@@ -399,11 +399,6 @@ fn suggest_member(owner: I32, at: I32, space: Space) Void {
 fn method_note(t: I32, word: I32) Void {
     if diag_fresh == 0 or suggested(diag_kind.len() - 1).len() > 0 { return }
     let m = word_text(word)
-    // `found.str()`, `${found}`: the element is its value.
-    if type_text(t).starts_with("Found[") {
-        diag_note("A Found holds what was found: read it with .value")
-        return
-    }
     if is_array_type(t) and (m == "push" or m == "append" or m == "pop" or m == "insert") {
         diag_note("An Array's length is fixed; a Buffer[T] grows: using Buffer from std:Buffer;")
         return

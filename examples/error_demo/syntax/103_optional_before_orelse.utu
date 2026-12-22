@@ -1,5 +1,5 @@
-// What: an optional chain `?.` with orelse, which would skip the whole assignment when the chain is null.
-// Expect: ?. only in a statement; for a value, use promote
+// What: an optional chain `?.` with orelse.
+// Expect: ok (a value: "default" when next is null)
 struct Node:
     | name: ?Str
     | next: ?Node

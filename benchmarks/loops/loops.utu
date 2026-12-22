@@ -126,15 +126,15 @@ lib {
         return windows.len() + windows[1][3]
     }
 
-    fn min_value(xs: Array[I32]) I32 { return (xs min_by(I32) |a, b| { a < b } orelse fatal).value }
+    fn min_value(xs: Array[I32]) I32 { return xs min_by(I32) |a, b| { a < b } orelse fatal }
 
     // The last element is 1000, a value the generator never produces.
     fn first_late(xs: Array[I32]) I32 {
         let found = xs first_where(I32) |x| { x == 1000 }
-        return (found orelse fatal).value
+        return found orelse fatal
     }
 
-    fn reduce_sum(xs: Array[I32]) I32 { return (xs reduce(I32) |a, x| { a + x } orelse fatal).value }
+    fn reduce_sum(xs: Array[I32]) I32 { return xs reduce(I32) |a, x| { a + x } orelse fatal }
 
     fn bisect_many(sorted: Array[I32]) I32 {
         let hits = 0

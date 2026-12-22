@@ -12,8 +12,8 @@ mod tour {
         \\    let big = 9007199254740993   // I64
         \\    let mask = 0xff              // hexadecimal
         \\    let bits = 0b1010            // binary
-        \\    let half = 0.5               // F32: it reads the same as F32 and as F64
-        \\    let tenth = 0.1              // F64: as F32 it would be 0.100000001…
+        \\    let tenth = 0.1              // F64, as every float is
+        \\    let half: F32 = 0.5          // F32, where one is asked for
         \\    let x = F64(2.5e3)           // F64(…), I64(…): a literal of that type
         \\    console.log(`${n} ${wide} ${big} ${mask} ${bits} ${half} ${tenth} ${x}`)
         \\    // 42 4000000000 9007199254740993 255 10 0.5 0.1 2500
@@ -533,7 +533,7 @@ mod tour {
         \\    let head = Node { name: "a", next: tail }
         \\    head.next?.name = "B"                  // runs only when next is present
         \\    tail.next?.name = "never"              // skipped: tail.next is null
-        \\    console.log(head.next?.name)           // B
+        \\    console.log(head.next?.name orelse "-") // B
         \\    if tail.next == null { console.log("end of the list") }
         \\}
     }
@@ -1227,10 +1227,6 @@ mod tour {
                 }
                 " it fits; a float is "
                 code {
-                    "F32"
-                }
-                " when it reads the same as F32 and as F64, else "
-                code {
                     "F64"
                 }
                 ". An annotation or "
@@ -1498,15 +1494,15 @@ mod tour {
                 code {
                     "orelse"
                 }
-                " supplies a default, and a statement containing "
+                " supplies a default, and "
                 code {
                     "a?.b"
                 }
-                " runs only when "
+                " is null when "
                 code {
                     "a"
                 }
-                " is present."
+                " is: the rest of the chain does not run."
             }
             |> code.block(promote_sample())
             |> code.block(orelse_sample())
@@ -1911,7 +1907,7 @@ mod tour {
                 code {
                     "await"
                 }
-                " (through JSPI: Chrome 126+, Node 23+, Bun); "
+                " (through JSPI: Chrome 126+, Safari 27+, Node 23+, Bun); "
                 code {
                     ".then"
                 }

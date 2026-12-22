@@ -1254,6 +1254,9 @@ fn reuse_loads(f: I32) Bool {
 fn ld_walk(n: I32) Void {
     let op = w_op[n]
     let count = w_count[n]
+    // (Before its kids: the second walk makes the `x.f` of `x.f.g` a local,
+    // and `.g` would be a read the first did not number.)
+    let read = ld_is_read(n)
     if op == Op.Loop.i32() { ld_loop_writes(n) }
     // Kids from `alone` on run each (or not) from what was known before
     // them; a block's or loop's, in turn, forgotten after it.
@@ -1266,7 +1269,7 @@ fn ld_walk(n: I32) Void {
         if i >= alone { ld_forget(mark) }
     }
     if op == Op.Block.i32() or op == Op.Loop.i32() { ld_forget(start) }
-    ld_effect(n)
+    if read { ld_read(n) } else { ld_effect_write(n) }
 }
 
 fn ld_forget(mark: I32) Void {
@@ -1359,17 +1362,14 @@ fn ld_loop_writes(n: I32) Void {
     for (0 ..< w_count[n]) |i| { ld_loop_writes(w_kid(n, i)) }
 }
 
-/// What node n's own instruction does to the reads known.
-fn ld_effect(n: I32) Void {
+/// Whether node n reads a field of a local.
+fn ld_is_read(n: I32) Bool {
     let op = w_op[n]
-    if (op == Op.StructGet.i32() or op == Op.StructGetS.i32() or op == Op.StructGetU.i32())
-        and w_op[w_kid(n, 0)] == Op.LocalGet.i32() and not non_null(w_type[n]) {
-        ld_read(n)
-    } else {
-        ld_effect_write(n)
-    }
+    return (op == Op.StructGet.i32() or op == Op.StructGetS.i32() or op == Op.StructGetU.i32())
+        and w_op[w_kid(n, 0)] == Op.LocalGet.i32() and not non_null(w_type[n])
 }
 
+/// What node n's own instruction does to the reads known.
 fn ld_effect_write(n: I32) Void {
     let op = w_op[n]
     let set = op == Op.StructSet.i32()

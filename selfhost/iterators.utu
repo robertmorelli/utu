@@ -2257,9 +2257,9 @@ fn check_partition(p: Pipe, k: I32, value: I32, vt: I32, cx: Cx) Void {
     p.result_type = at
 }
 
-//! = Found
+//! = What a terminal finds, and std's Group
 
-/// Push `M[args].new(…)` of a std module (Found, Group): the arguments are
+/// Push `M[args].new(…)` of a std module (Group): the arguments are
 /// on the stack since `m`.
 fn std_new(module_name: Str, args: I32, m: I32, cx: Cx) I32 {
     let module = prelude_lookup(intern_text(module_name))
@@ -2282,115 +2282,88 @@ fn list2(a: I32, b: I32) I32 {
     return vl_end(m)
 }
 
-/// `first_where`, `min_by`, `max_by`, `reduce`: a `?Found[T]`.
+/// `first_where`, `min_by`, `max_by`, `reduce`: a `?T`, null for none.
+/// A scalar is kept in a local, with whether there is one, and made a `?T`
+/// once, after; a reference is its own.
 fn check_found(p: Pipe, k: I32, op: I32, value: I32, vt: I32, cx: Cx) Void {
     let node = stage_node(p, k)
     let slot = p.first_stage + k
     let type_node = stage_type(node, 0)
     let et = type_of(type_node, cx.inst)
-    let module = prelude_lookup(intern_text("Found"))
-    let found_t = named(decl_a[module], instance(module, list1(et)))
-    let rt = nullable(found_t)
+    // (A null found and none found would be the same.)
+    if ty_is(et, Ty.Nullable) and not p.replay { report(Diag.InvalidNullableType, type_node, intern_text(type_text(et))) }
+    let rt = nullable(et)
+    let scalar = is_opt_scalar(rt)
     let result = stage_local(slot, 0, repr(rt))
+    let acc = if scalar { stage_local(slot, 1, repr(et)) } else { result }
+    let has = if scalar { stage_local(slot, 2, vt_i32) } else { -1 }
     if not p.replay {
         let mr = w_mark()
         w_leaf(Op.RefNull, repr(rt), heap_of(repr(rt)), 0)
         ls(result, mr)
         to_setup(p)
+        if scalar {
+            set_i32(has, 0)
+            to_setup(p)
+            let mc = w_mark()
+            lg(has)
+            let mt = w_mark()
+            lg(acc)
+            opt_wrap(rt)
+            ls(result, mt)
+            end_if(mc, mt)
+            to_cleanup(p)
+        }
     }
     p.result = result
     p.result_type = rt
-    let fheap = vt_heap(repr(found_t))
     // min_by and max_by compare two values: no index.
     let capture = stage_capture(node)
     if (op == Kw.Min_by.i32() or op == Kw.Max_by.i32()) and capture >= 0 and child_count(capture) != 2 {
         report2(Diag.IteratorCaptures, node, stage_op(p, k), 2, 1)
     }
     if op == Kw.First_where.i32() {
-        // if test { result = Found.new(value); stop }
+        // if test { acc = value; stop }
         let mi = w_mark()
         stage_body(p, k, one(value), one(vt), 1, prelude(Prelude.Bool), cx)
         let mt = w_mark()
         let ms = w_mark()
         lg(value)
         coerce(vt, et, node)
-        std_new("Found", list1(et), ms, cx)
-        ls(result, ms)
+        ls(acc, ms)
+        if scalar { set_i32(has, 1) }
         cancel(p, k)
         end_if(mi, mt)
         return
     }
-    if op == Kw.Reduce.i32() and written_scalar(type_node, false) {
-        // A number: the accumulator in a local (it has a zero); the result made once, after.
-        let acc = stage_local(slot, 1, repr(et))
-        let has = stage_local(slot, 2, vt_i32)
-        if not p.replay {
-            let ma = w_mark()
-            push_number(et, 0, false)
-            ls(acc, ma)
-            set_i32(has, 0)
-            seq_void(ma)
-            to_setup(p)
-            let mc = w_mark()
-            lg(has)
-            let mt = w_mark()
-            lg(acc)
-            std_new("Found", list1(et), mt, cx)
-            ls(result, mt)
-            end_if(mc, mt)
-            to_cleanup(p)
-        }
-        // if has { acc = body(acc, value) } else { acc = value; has = true }
-        let mi = w_mark()
-        lg(has)
-        let mt = w_mark()
-        let mb = w_mark()
+    // if there is one { … } else { acc = value }
+    let mi = w_mark()
+    if scalar { lg(has) } else {
+        lg(result)
+        w_node(Op.RefIsNull, vt_i32, 0, 0, mi)
+        w_i32_op(i32_eqz, mi)
+    }
+    let mt = w_mark()
+    let mb = w_mark()
+    if op == Kw.Reduce.i32() {
+        // acc = body(acc, value)
         stage_body(p, k, two(acc, value), two(et, vt), 2, et, cx)
         ls(acc, mb)
-        let me = else_begin(mt)
-        lg(value)
-        coerce(vt, et, node)
-        ls(acc, me)
-        set_i32(has, 1)
-        end_if(mi, me)
-        return
-    }
-    // promote result { |found| => …, ~> { result = Found.new(value) } }
-    let found = new_local(repr(found_t))
-    let fv = new_local(repr(et))
-    let mi = w_mark()
-    lg(result)
-    w_node(Op.RefIsNull, vt_i32, 0, 0, mi)
-    let mt = w_mark()
-    lg(value)
-    coerce(vt, et, node)
-    std_new("Found", list1(et), mt, cx)
-    ls(result, mt)
-    let me = else_begin(mt)
-    lg(result)
-    ls(found, me)
-    let mg = w_mark()
-    lg(found)
-    w_node(Op.StructGet, repr(et), fheap, 0, mg)
-    ls(fv, mg)
-    if op == Kw.Reduce.i32() {
-        // found.value = body(found.value, value)
-        let ms = w_mark()
-        lg(found)
-        stage_body(p, k, two(fv, value), two(et, vt), 2, et, cx)
-        w_node(Op.StructSet, vt_none, fheap, 0, ms)
     } else {
-        // if body(…) { found.value = value }: min_by binds (value, best), max_by (best, value)
-        let mb = w_mark()
-        if op == Kw.Min_by.i32() { stage_body(p, k, two(value, fv), two(vt, et), 2, prelude(Prelude.Bool), cx) }
-        else { stage_body(p, k, two(fv, value), two(et, vt), 2, prelude(Prelude.Bool), cx) }
+        // if body(…) { acc = value }: min_by binds (value, best), max_by (best, value)
+        if op == Kw.Min_by.i32() { stage_body(p, k, two(value, acc), two(vt, et), 2, prelude(Prelude.Bool), cx) }
+        else { stage_body(p, k, two(acc, value), two(et, vt), 2, prelude(Prelude.Bool), cx) }
         let mt2 = w_mark()
-        lg(found)
         lg(value)
         coerce(vt, et, node)
-        w_node(Op.StructSet, vt_none, fheap, 0, mt2)
+        ls(acc, mt2)
         end_if(mb, mt2)
     }
+    let me = else_begin(mt)
+    lg(value)
+    coerce(vt, et, node)
+    ls(acc, me)
+    if scalar { set_i32(has, 1) }
     end_if(mi, me)
 }
 

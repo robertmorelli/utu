@@ -249,14 +249,14 @@ mod iterators {
     fn min_by_sample() Str {
         return \\main {
         \\    let shortest = ["pear", "fig", "plum", "kiwi"] min_by(Str) |a, b| { a.len() < b.len() }
-        \\    console.log((shortest orelse fatal).value)   // "fig"
+        \\    console.log(shortest orelse fatal)   // "fig"
         \\}
         \\using console from std:console
     }
     fn max_by_sample() Str {
         return \\main {
         \\    let longest = ["pear", "fig", "plum", "kiwi"] max_by(Str) |a, b| { a.len() < b.len() }
-        \\    console.log((longest orelse fatal).value)   // "pear"
+        \\    console.log(longest orelse fatal)   // "pear"
         \\}
         \\using console from std:console
     }
@@ -264,7 +264,7 @@ mod iterators {
         return \\main {
         \\    let found = [4, 9, 2, 12] first_where(I32) |n| { n > 5 }
         \\    console.log(promote found {
-        \\        |hit| => hit.value,
+        \\        |hit| => hit,
         \\        ~> -1,
         \\    })   // 9
         \\}
@@ -273,7 +273,7 @@ mod iterators {
     fn reduce_sample() Str {
         return \\main {
         \\    let biggest = [4, 9, 2, 12, 7] reduce(I32) |best, n| { if n > best { n } else { best } }
-        \\    console.log((biggest orelse fatal).value)   // 12
+        \\    console.log(biggest orelse fatal)   // 12
         \\}
         \\using console from std:console
     }
@@ -418,7 +418,7 @@ mod iterators {
         \\    let temps: Array[F64] = [12.5, 17.0, 9.5, 21.0]
         \\    let mean = temps sum / temps.len().f64()
         \\    let hottest = temps reduce(F64) |a, b| { if b > a { b } else { a } }
-        \\    console.log(`mean ${mean}, max ${(hottest orelse fatal).value}`)   // "mean 15, max 21"
+        \\    console.log(`mean ${mean}, max ${hottest orelse fatal}`)   // "mean 15, max 21"
         \\}
         \\using console from std:console
     }
@@ -1230,7 +1230,7 @@ mod iterators {
                         }
                         td {
                             code {
-                                "?Found[T]"
+                                "?T"
                             }
                         }
                     }
@@ -1251,7 +1251,7 @@ mod iterators {
                         }
                         td {
                             code {
-                                "?Found[T]"
+                                "?T"
                             }
                         }
                     }
@@ -1272,7 +1272,7 @@ mod iterators {
                         }
                         td {
                             code {
-                                "?Found[T]"
+                                "?T"
                             }
                         }
                     }
@@ -1293,7 +1293,7 @@ mod iterators {
                         }
                         td {
                             code {
-                                "?Found[T]"
+                                "?T"
                             }
                         }
                     }
@@ -1565,13 +1565,9 @@ mod iterators {
                 p {
                     "A pipeline must end in a terminal, which consumes it immediately. Terminals that may find nothing return "
                     code {
-                        "?Found[T]"
+                        "?T"
                     }
-                    ": unwrap "
-                    code {
-                        ".value"
-                    }
-                    " with "
+                    ": unwrap it with "
                     code {
                         "promote"
                     }

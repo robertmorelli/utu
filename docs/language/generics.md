@@ -5,6 +5,11 @@ template, and `Stack[I32]` and `Stack[Str]` are two instances, each checked
 and compiled on its own, with T replaced by its argument. A function takes
 its own type parameters with `$T` (below): `fn max(a: $T, b: T) T`.
 
+A generic function's body is checked for each type it is used with, so one
+nothing uses is not checked. In a library (a file with no `main` or `html`),
+`utu check`, `utu test` and `utu build` warn of each in its mods: `Box.bad is
+never checked: it is generic, and nothing here uses it`. Call it in a `test`.
+
 ```utu
 mod Stack[T] {
     struct &:

@@ -360,7 +360,7 @@ operator, so `await a + b` is `(await a) + b`, as in JS.
 > performs no CPS or state-machine transform.
 >
 > The cost is a host requirement: `await` needs a JSPI-capable host (Chrome
-> 126+, Node 23+, Bun). `.then` does not, and is the portable floor.
+> 126+, Safari 27+, Node 23+, Bun). `.then` does not, and is the portable floor.
 >
 > A closure (`cl`) may await too. Called from utu, it suspends as a function
 > does. Called by the host (a callback given to `.then`, an `@es` function, a
@@ -537,8 +537,8 @@ Array      // std:Array — mutable WasmGC Array, invariant in T1
 ```
 
 All auto-imported names can be shadowed by an explicit `using ... |Alias|`.
-A file's own declarations may not take a prelude module's name (`struct Found`
-is an error: `Found is a standard type`).
+A file's own declarations may not take a prelude module's name (`struct Group`
+is an error: `Group is a standard type`).
 
 Names are per file. Only modules cross files: `using M from "f.utu"` brings
 module `M` (under its alias, when it has one) into this file. The imported
@@ -576,7 +576,7 @@ fn f() Array[I32] { return Array[I32].new(10, 0) }
 
 ## Scalar types
 
-Scalars are value types — they live on the wasm stack, not the heap, and are never nullable by default.
+Scalars are value types — they live on the wasm stack, not the heap, and are not nullable unless written `?`.
 
 ```
 I32  U32  I64  U64   // integers
@@ -620,7 +620,9 @@ they are written.
 
 Reference types: `Externref`, `I31`, `Array[T]`, `Str`, structs and enums, function pointers `fun(T1, T2) R`, closures `cl(T1, T2) R`.
 
-Nullable: prefix with `?` — e.g. `?T1`, `?Str`; a scalar never is (`?I32` is an error).
+Nullable: prefix with `?` — e.g. `?T1`, `?Str`, `?I32`. A `?T` is as a `T` is, or null: a `?Point` is the same Point, a `?I32` a value,
+copied (`let b = a` then `b = null` leaves `a`), and changed only by assigning it. `??T` is `?T`. In wasm a scalar's `?` is a reference to
+an immutable box, which nothing in utu can tell; a `?Bool` and a `?E` of an `enum(U8)` are an `i31ref` and allocate nothing.
 
 ---
 
@@ -663,6 +665,10 @@ orelse
 `x is ${x}`                   // template string: see below
 true  false  null
 ```
+
+A number literal takes the type its place expects (`let x: F32 = 0.5`,
+`0.5 * x`, `[0.0, x]`). With none, an integer is the first of `I32`, `U32`,
+`I64`, `U64` it fits, and a float is `F64`.
 
 A character literal is an integer literal, so it takes the type its place
 expects (`s[i] == 'a'`, `const mem m: U8 = ['a', 'z']`, `match` arms): one character, or one
@@ -722,6 +728,12 @@ promote expr {
     |x| => { ... },
         ~> ...,
 }
+
+// a?.b: null when a is null, else a's b, as a ?T. The rest of the chain
+// (its calls and their arguments) runs only when a is present.
+let city = user.address?.city orelse "unknown"
+user.address?.clear()
+user.address?.city = "Oslo"    // assigns only when address is present
 
 // for / while (support labels). A range's counter has its ends' type: I32 for
 // `0 ..< 10`, I64 for `0 ..< n` with n: I64. An array's element has its type.

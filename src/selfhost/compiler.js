@@ -108,7 +108,7 @@ export async function compile(utu, entry, host) {
     return { wasm: null, spec: null, diagnostics: [tooDeep(utu, files, error)], files };
   }
   const wrongEs = esSyntax(utu, files);
-  const diagnostics = readDiagnostics(utu, files).concat(wrongEs, sourceWarnings(files));
+  const diagnostics = readDiagnostics(utu, files).concat(wrongEs, sourceWarnings(files), uncheckedWarnings(utu, files));
   if (size < 0 || wrongEs.length) return { wasm: null, spec: null, diagnostics, files };
   return {
     ...builtModule(utu, size), diagnostics, files,
@@ -868,6 +868,25 @@ function sourceWarnings(files) {
   return found.map(({ kind, message, primary }) => ({
     kind, message, severity: 'warning', file: primary.file, start: primary.start, end: primary.end, line: primary.row, column: primary.col,
   }));
+}
+
+/**
+ * A library's generic functions nothing used (`unchecked` in
+ * selfhost/check.utu): a warning at each one's name.
+ */
+function uncheckedWarnings(utu, files) {
+  const file = files.find(f => f.role === ROLE.entry);
+  const text = at => file.text.slice(at.start, at.end);
+  return Array.from({ length: utu.unchecked_count?.() ?? 0 }, (_, i) => {
+    const at = place(file, utu.unchecked_start(i), utu.unchecked_end(i));
+    const mod = text(place(file, utu.unchecked_mod_start(i), utu.unchecked_mod_end(i)));
+    const name = text(at).startsWith('&') ? mod + text(at).slice(1) : `${mod}.${text(at)}`;
+    return {
+      kind: 'unchecked-generic', code: 'unchecked-generic', severity: 'warning', file: file.key, ...at,
+      message: `${name} is never checked: it is generic, and nothing here uses it`,
+      notes: ['call it in a test block'],
+    };
+  });
 }
 
 /** A diagnostic's extra rows, by kind (`Extra` in selfhost/resolve.utu). */

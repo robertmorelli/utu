@@ -46,6 +46,7 @@ fn reset_closures() Void {
     boxes_marked.resize(node_kind.len())
     for (0 ..< node_kind.len()) |n| { cap_inside[n] = 0; boxes_marked[n] = 0 }
     box_types.clear()
+    reset_opt_js()
     closure_calls.clear()
     if closure_sigs.len() > 0 { closure_sigs.intern_reset(); closure_sigs.clear() }
     env_types.clear()
@@ -54,8 +55,8 @@ fn reset_closures() Void {
     closure_bodies.clear()
     decl_awaits.clear()
     param_to_host.clear()
-    closure_parts.resize(3)
-    for (0 ..< 3) |k| { closure_parts[k] = -1 }
+    closure_parts.resize(5)
+    for (0 ..< 5) |k| { closure_parts[k] = -1 }
 }
 
 //! = What closures capture, and which captures are boxes
@@ -620,13 +621,17 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     w_node(Op.Seq, repr(result), 0, 0, mbody)
     let f = new_func(FuncKind.Defined, func_type(wasm_params, vl_of_result(repr(result))))
     // Its type with the environment exact, for @lean_closures.
-    let me2 = vl_begin()
-    vl_add(env_vt)
-    for (0 ..< n) |k| { vl_add(repr(ptypes[k])) }
-    closure_bodies.push(f)
-    closure_bodies.push(func_type(vl_end(me2), vl_of_result(repr(result))))
-    closure_bodies.push(cast)
-    closure_bodies.push(env_local)
+    // (Not one JS calls through a wrapper, which calls it as it is.)
+    let opts = has_opt_scalar(types_list(ptypes, n), result)
+    if not opts {
+        let me2 = vl_begin()
+        vl_add(env_vt)
+        for (0 ..< n) |k| { vl_add(repr(ptypes[k])) }
+        closure_bodies.push(f)
+        closure_bodies.push(func_type(vl_end(me2), vl_of_result(repr(result))))
+        closure_bodies.push(cast)
+        closure_bodies.push(env_local)
+    }
     func_debug_name[f] = name_add("closure")
     func_body[f] = w_pop()
     elide_tail_return(func_body[f], repr(result))
@@ -650,6 +655,12 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     let t = ty(Ty.Closure, types_list(ptypes, n), result)
     let awaits = if awaits_in(last_child(node)) >= 0 { 1 << 30 } else { 0 }
     w_i32((if single { 2 } else { 0 }) + awaits + closure_bits(ty_a[t], result))
+    if opts {
+        let js = js_wrapper(f, Wrap.Closure, ty_a[t], result)
+        w_leaf(Op.RefFunc, vt_ref(func_type_of[js], false), js, 0)
+        w_node(Op.Call, vt_externref, closure_new_js(false), 0, m)
+        return t
+    }
     w_node(Op.Call, vt_externref, closure_new(), 0, m)
     return t
 }
@@ -734,6 +745,39 @@ fn closure_new() I32 {
     return f
 }
 
+/// @closure_new with the function JS calls (@js_wrapper) after the flags.
+/// `decayed`: of a `fun`, whose environment for JS is the record.
+fn closure_new_js(decayed: Bool) I32 {
+    let slot = if decayed { 4 } else { 3 }
+    if closure_parts[slot] >= 0 { return closure_parts[slot] }
+    closure_new()
+    let rec = closure_record()
+    let m = vl_begin()
+    vl_add(vt_funcref)
+    vl_add(vt_anyref)
+    vl_add(vt_i32)
+    vl_add(vt_funcref)
+    let f = helper(vl_end(m), vl_one(vt_externref), vl_one(vt_ref(rec, true)), "closure.new_js")
+    closure_parts[slot] = f
+    let ms = w_mark()
+    let mr = w_mark()
+    w_get(vt_funcref, 0)
+    w_get(vt_anyref, 1)
+    w_node(Op.StructNew, vt_ref(rec, false), rec, 0, mr)
+    w_node(Op.LocalSet, vt_none, 4, 0, mr)
+    let mc = w_mark()
+    w_get(vt_funcref, 3)
+    if decayed { w_get(vt_ref(rec, true), 4) } else { w_get(vt_anyref, 1) }
+    w_get(vt_i32, 2)
+    let mx = w_mark()
+    w_get(vt_ref(rec, true), 4)
+    w_node(Op.ExternConvertAny, vt_externref, 0, 0, mx)
+    w_node(Op.Call, vt_externref, closure_new_func, 0, mc)
+    w_node(Op.Seq, vt_externref, 0, 0, ms)
+    func_body[f] = w_pop()
+    return f
+}
+
 /// The struct a closure's record is: its funcref and its environment.
 fn closure_record() I32 {
     if closure_parts[1] >= 0 { return closure_parts[1] }
@@ -749,8 +793,8 @@ fn closure_call(t: I32) I32 {
     let m = vl_begin()
     vl_add(vt_externref)
     let params = ty_a[t]
-    for (0 ..< vl_len[params]) |i| { vl_add(repr(vl_item(params, i))) }
-    let ft = func_type(vl_end(m), vl_of_result(repr(ty_b[t])))
+    for (0 ..< vl_len[params]) |i| { vl_add(js_repr(vl_item(params, i))) }
+    let ft = func_type(vl_end(m), vl_of_result(js_repr(ty_b[t])))
     let i = 0
     while (i < closure_calls.len()) {
         if closure_calls[i] == ft { return closure_calls[i + 1] }
@@ -788,15 +832,20 @@ fn closure_rec() I32 {
 /// frame is between the call and the body, and the body can suspend.
 fn closure_invoker(t: I32) I32 {
     let js = closure_call(t)
-    let ft = func_type_of[js]
-    let i = 0
-    while (i < closure_invokers.len()) {
-        if closure_invokers[i] == ft { return closure_invokers[i + 1] }
-        i += 2
-    }
     let params = ty_a[t]
     let np = vl_len[params]
     let rvt = repr(ty_b[t])
+    let mv = vl_begin()
+    vl_add(vt_externref)
+    for (0 ..< np) |k| { vl_add(repr(vl_item(params, k))) }
+    let ft = func_type(vl_end(mv), vl_of_result(rvt))
+    // (Of one signature here, `?Bool` and `?E` differ in JS.)
+    let key = if has_opt_scalar(params, ty_b[t]) { -t - 1 } else { ft }
+    let i = 0
+    while (i < closure_invokers.len()) {
+        if closure_invokers[i] == key { return closure_invokers[i + 1] }
+        i += 2
+    }
     let me = vl_begin()
     vl_add(vt_anyref)
     for (0 ..< np) |k| { vl_add(repr(vl_item(params, k))) }
@@ -806,7 +855,7 @@ fn closure_invoker(t: I32) I32 {
     vl_add(rec_vt)
     vl_add(vt_funcref)
     let f = helper(ht_a[ft], ht_b[ft], vl_end(ml), "closure.call")
-    closure_invokers.push(ft)
+    closure_invokers.push(key)
     closure_invokers.push(f)
     let r = np + 1
     let m = w_mark()
@@ -833,8 +882,13 @@ fn closure_invoker(t: I32) I32 {
     w_node(Op.If, vt_none, 1, 0, mi)
     let mj = w_mark()
     w_get(vt_externref, 0)
-    for (0 ..< np) |k| { w_get(repr(vl_item(params, k)), k + 1) }
-    w_node(Op.Call, rvt, js, 0, mj)
+    for (0 ..< np) |k| {
+        let mp = w_mark()
+        w_get(repr(vl_item(params, k)), k + 1)
+        to_js(vl_item(params, k), mp)
+    }
+    w_node(Op.Call, js_repr(ty_b[t]), js, 0, mj)
+    from_js(ty_b[t], mj)
     w_node(Op.Seq, rvt, 0, 0, m)
     func_body[f] = w_pop()
     return f
@@ -873,6 +927,12 @@ fn invoker_arm(sig: I32, params: I32, rvt: I32, env: Bool) Void {
 fn decay_fun(fun_t: I32, m: I32) Void {
     w_leaf(Op.RefNull, vt_anyref, vt_anyref, 0)
     w_i32(closure_bits(ty_a[fun_t], ty_b[fun_t]))
+    if has_opt_scalar(ty_a[fun_t], ty_b[fun_t]) {
+        let js = js_wrapper(-1, Wrap.Fun, ty_a[fun_t], ty_b[fun_t])
+        w_leaf(Op.RefFunc, vt_ref(func_type_of[js], false), js, 0)
+        w_node(Op.Call, vt_externref, closure_new_js(true), 0, m)
+        return
+    }
     w_node(Op.Call, vt_externref, closure_new(), 0, m)
 }
 

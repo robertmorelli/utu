@@ -1,5 +1,5 @@
 // What: null beside numbers in an array literal
-// Expect: I32 cannot be nullable
+// Expect: ok (a scalar can be nullable; it once could not)
 main {
     console.log([1, null, 3].len());
 }

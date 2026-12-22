@@ -1,5 +1,5 @@
-// What: an optional chain `?.` used inside an if condition.
-// Expect: '?.' is only allowed in statements; use promote or orelse for a value.
+// What: an optional chain `?.` compared in an if condition.
+// Expect: No > for ?I32, with a note to unwrap it
 struct Node:
     | count: I32
     | next: ?Node

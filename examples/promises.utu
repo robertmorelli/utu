@@ -8,7 +8,7 @@
 //
 //   p.then(cl(v) { … })   works on any JS host
 //   await p               straight-line code; needs a JSPI-capable host
-//                         (Chrome 126+, Node 23+, Bun)
+//                         (Chrome 126+, Safari 27+, Node 23+, Bun)
 
 let delay: fun(I32, I32) Promise[I32] =
     @es/\ (v, ms) => new Promise(r => setTimeout(() => r(v), ms)) \/

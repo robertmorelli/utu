@@ -1,5 +1,5 @@
-// What: a ?Found printed (unwrapped with orelse) without its .value.
-// Expect: No method Found[I32].str, with a note to read .value.
+// What: what a terminal found, unwrapped with orelse and printed
+// Expect: ok (it once needed a .value)
 using console from std:console
 
 main {

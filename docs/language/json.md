@@ -40,9 +40,7 @@ fn store(save: Save) Str {
 `T` is a struct, an enum, or an `Array`. Its structs and enums are named bare and
 are the file's: in a mod, the mod's own, then the file's top-level ones (not
 a type parameter, nor another mod's). A variant another enum shares a name
-with is still this enum's. An `enum(U8)` cannot be null, so it is no `decode`
-root and no `?T`: read one with `error`, a `match` capture (`|c| Col => c`), or
-as a field.
+with is still this enum's.
 
 ## Types
 
@@ -51,7 +49,7 @@ as a field.
 | `I32`, `U32`, `I64` | integers, read exactly and range-checked (`I64` keeps precision past 2^53); `1.0` and `1e2` are not integers |
 | `F32`, `F64` | numbers |
 | `Bool`, `Str` | `true`/`false`, strings (all escapes read, including surrogate pairs) |
-| `?T` (reference types, not `enum(U8)`) | `null` or a missing field |
+| `?T` | `null` or a missing field |
 | `Array[T]` | arrays |
 | local structs | objects; unknown fields are skipped, field order is free |
 | enums with no fields, `enum(U8)` ones included | strings: `"Red"` |

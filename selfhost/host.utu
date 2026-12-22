@@ -138,7 +138,12 @@ fn is_es(node: I32) Bool => is_kind(node, Node.Dsl_expr) and word_of(first_child
 /// The imported function of an `@es` binding of type `t`, imported once
 /// for each type the binding has (a module's instances may give it several).
 fn es_import(decl: I32, dsl: I32, t: I32) I32 {
-    let ft = es_signature(t)
+    // With a scalar's `?` in it: the import as JS has it, and a wrapper.
+    let params = if ty_is(t, Ty.Fun) { ty_a[t] } else { vl_empty() }
+    let result = if ty_is(t, Ty.Fun) { ty_b[t] } else { t }
+    let opts = has_opt_scalar(params, result)
+    let own = es_signature(t)
+    let ft = if opts { js_signature(params, result, false) } else { own }
     let open = es_wrap(t)
     let wrap = intern_text(open)
     // Each time: a speculative check may have dropped the report.
@@ -146,7 +151,7 @@ fn es_import(decl: I32, dsl: I32, t: I32) I32 {
     let k = if decl_es[decl] >= 0 { decl_es_head[decl] } else { -1 }
     while (k >= 0) {
         let f = es_made_func[k]
-        if func_type_of[f] == ft and es_made_wrap[k] == wrap {
+        if func_type_of[f] == own and es_made_wrap[k] == wrap {
             decl_es[decl] = f
             return f
         }
@@ -171,7 +176,7 @@ fn es_import(decl: I32, dsl: I32, t: I32) I32 {
     for (0 ..< es_func.len()) |k| {
         if func_type_of[es_func[k]] == ft and bytes_equal(es_start[k], es_end[k], at, end) {
             if open.len() > 0 { src.resize(made) }
-            return remember_es(decl, es_func[k], wrap)
+            return remember_es(decl, if opts { js_wrapper(es_func[k], Wrap.Import, params, result) } else { es_func[k] }, wrap)
         }
     }
     let f = add_import_func(name_add("es"), name_add(`__es_${es_func.len().str()}`), ft)
@@ -180,7 +185,7 @@ fn es_import(decl: I32, dsl: I32, t: I32) I32 {
     es_func.push(f)
     es_start.push(at)
     es_end.push(end)
-    return remember_es(decl, f, wrap)
+    return remember_es(decl, if opts { js_wrapper(f, Wrap.Import, params, result) } else { f }, wrap)
 }
 
 fn remember_es(decl: I32, f: I32, wrap: I32) I32 {
@@ -369,6 +374,141 @@ fn es_space(at: I32, end_: I32) I32 {
 fn es_word(i: I32, end_: I32, w: Str) Bool {
     let n = w.len()
     return i + n <= end_ and bytes_text(i, i + n) == w and (i + n == end_ or not is_word_byte(src[i + n]))
+}
+
+//! = A scalar's `?` in JavaScript
+//!
+//! JS cannot read the box a `?I32` is, so it has a number or null (a boolean,
+//! a BigInt) in an externref: made and read by helpers here, called by the
+//! wrappers a function gets whose signature has one.
+
+/// By `?` type: its helper to an externref, and from one, or -1 each.
+vec opt_js: I32
+
+/// The wrappers made: what of, its kind, its type; and the wrapper.
+vec opt_wrappers: I32
+
+fn reset_opt_js() Void {
+    opt_js.clear()
+    opt_wrappers.clear()
+}
+
+fn has_opt_scalar(params: I32, result: I32) Bool {
+    for (0 ..< vl_len[params]) |k| { if is_opt_scalar(vl_item(params, k)) { return true } }
+    return is_opt_scalar(result)
+}
+
+/// What a value of type `t` is where it meets JS.
+fn js_repr(t: I32) I32 => if is_opt_scalar(t) { vt_externref } else { repr(t) }
+
+/// The signature JS has of a function: `env`, an environment first.
+fn js_signature(params: I32, result: I32, env: Bool) I32 {
+    let m = vl_begin()
+    if env { vl_add(vt_anyref) }
+    for (0 ..< vl_len[params]) |k| { vl_add(js_repr(vl_item(params, k))) }
+    return func_type(vl_end(m), vl_of_result(js_repr(result)))
+}
+
+/// The helper from `?T` t to JS (`way` 0), or from JS to it (1).
+fn opt_helper(t: I32, way: I32) I32 {
+    let i = 0
+    while (i < opt_js.len()) {
+        if opt_js[i] == t and opt_js[i + 1] == way { return opt_js[i + 2] }
+        i += 3
+    }
+    let ext = prelude(Prelude.Externref)
+    let inner = ty_a[t]
+    let from = if way == 0 { repr(t) } else { vt_externref }
+    let to = if way == 0 { vt_externref } else { repr(t) }
+    let f = helper(vl_one(from), vl_one(to), vl_empty(), if way == 0 { "opt.to_js" } else { "opt.from_js" })
+    opt_js.push(t)
+    opt_js.push(way)
+    opt_js.push(f)
+    let mi = w_mark()
+    w_get(from, 0)
+    // (JS's undefined is absent too, and no null of wasm's.)
+    if way == 0 { w_node(Op.RefIsNull, vt_i32, 0, 0, mi) }
+    else { foreign_call_emit(vl_one(ext), prelude(Prelude.Bool), "(v) => v == null ? 1 : 0", mi) }
+    let mt = w_mark()
+    w_leaf(Op.RefNull, to, heap_of(to), 0)
+    w_node(Op.Seq, to, 0, 0, mt)
+    let me = w_mark()
+    w_get(from, 0)
+    if way == 0 {
+        opt_unwrap(t, me)
+        foreign_call_emit(vl_one(inner), ext, `(v) => ${es_in("v", inner)}`, me)
+    } else {
+        foreign_call_emit(vl_one(ext), inner, `(v) => ${opt_js_value(inner)}`, me)
+        opt_wrap(t)
+    }
+    w_node(Op.Seq, to, 0, 0, me)
+    w_node(Op.If, to, 1, 0, mi)
+    func_body[f] = w_pop()
+    return f
+}
+
+/// `v`, present, as a scalar `t`: of its own kind, or a TypeError.
+fn opt_js_value(t: I32) Str {
+    if t == prelude(Prelude.Bool) { return "v ? 1 : 0" }
+    let kind = if repr(t) == vt_i64 { "bigint" } else { "number" }
+    let message = "`Wrong type from JavaScript: " + type_text(t) + " or null, not a ${typeof v}`"
+    return `typeof v === "${kind}" ? v : (() => { throw new TypeError(${message}); })()`
+}
+
+/// The value on the stack since `m`, of type `t`, as JS has it.
+fn to_js(t: I32, m: I32) Void {
+    if is_opt_scalar(t) { w_node(Op.Call, vt_externref, opt_helper(t, 0), 0, m) }
+}
+
+/// The value JS gave, on the stack since `m`, as a `t`.
+fn from_js(t: I32, m: I32) Void {
+    if is_opt_scalar(t) { w_node(Op.Call, repr(t), opt_helper(t, 1), 0, m) }
+}
+
+/// What @js_wrapper wraps.
+enum(U8) Wrap:
+    | Import      // a host function utu calls
+    | Export      // a function JS calls
+    | Closure     // a closure's body JS calls: its environment first
+    | Fun         // a `fun` JS calls: the record holding it first
+
+/// Function `f` (for `Fun`, any of the signature) with its `?` scalars
+/// converted, for the side that calls it.
+fn js_wrapper(f: I32, kind: Wrap, params: I32, result: I32) I32 {
+    let own = ty(Ty.Fun, params, result)
+    let i = 0
+    while (i < opt_wrappers.len()) {
+        if opt_wrappers[i] == f and opt_wrappers[i + 1] == kind.i32() and opt_wrappers[i + 2] == own { return opt_wrappers[i + 3] }
+        i += 4
+    }
+    let env = kind == Wrap.Closure or kind == Wrap.Fun
+    let sig = if kind == Wrap.Import { fun_heap(own) } else { js_signature(params, result, env) }
+    let w = helper(ht_a[sig], ht_b[sig], vl_empty(), if kind == Wrap.Import { "js.call" } else { "js.called" })
+    for ([f, kind.i32(), own, w]) |x| { opt_wrappers.push(x) }
+    let m = w_mark()
+    if kind == Wrap.Closure { w_get(vt_anyref, 0) }
+    let first = if env { 1 } else { 0 }
+    for (0 ..< vl_len[params]) |k| {
+        let t = vl_item(params, k)
+        let mp = w_mark()
+        w_get(if kind == Wrap.Import { repr(t) } else { js_repr(t) }, first + k)
+        if kind == Wrap.Import { to_js(t, mp) } else { from_js(t, mp) }
+    }
+    if kind == Wrap.Fun {
+        let rec = vt_ref(closure_record(), false)
+        let mf = w_mark()
+        w_get(vt_anyref, 0)
+        w_node(Op.RefCast, rec, rec, 0, mf)
+        w_node(Op.StructGet, vt_funcref, closure_record(), 0, mf)
+        let vt = vt_ref(fun_heap(own), false)
+        w_node(Op.RefCast, vt, vt, 0, mf)
+        w_node(Op.CallRef, repr(result), fun_heap(own), 0, m)
+    } else {
+        w_node(Op.Call, if kind == Wrap.Import { js_repr(result) } else { repr(result) }, f, 0, m)
+    }
+    if kind == Wrap.Import { from_js(result, m) } else { to_js(result, m) }
+    func_body[w] = w_pop()
+    return w
 }
 
 /// A fun type's signature; for another type, `()` → its value.

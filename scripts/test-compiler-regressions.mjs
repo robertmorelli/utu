@@ -2016,7 +2016,7 @@ lib { fn run() I32 { return Top[I32].top(1); } }
     ['fn sq(a: I32) I32 => @ir/\\ <ir-i32-mull><ir-ident name="a"/><ir-ident name="a"/></ir-i32-mull> \\/;\nlib { fn run() I32 { return sq(7); } }\n', 'No @ir element <ir-i32-mull>'],
     ['fn sq(a: I32) I32 => @ir/\\ <ir-i32-mul><ir-ident name="b"/><ir-ident name="a"/></ir-i32-mul> \\/;\nlib { fn run() I32 { return sq(7); } }\n', '@ir names no parameter b'],
     ['using JS from std:JS;\nlib { fn run() I32 { let f = cl(x) { return x; }; return 0; } }\n', 'x needs a type'],
-    ['lib { fn run() I32 { return (0.5 ..< 2.0) count; } }\n', 'Cannot pipe a range of F32'],
+    ['lib { fn run() I32 { return (0.5 ..< 2.0) count; } }\n', 'Cannot pipe a range of F64'],
     // Only Externref holds any host value: not Str.
     ['using JS from std:JS;\nlib { fn run() I32 { let s: Str = new JS.Map(); return s.len(); } }\n', 's is Str, got JS.Map<any, any>'],
     ['fn take(s: Str) I32 { return s.len(); }\nlib { fn run() I32 { return take(cl() Void {}); } }\n', 'take takes Str, got cl() Void'],
@@ -2081,10 +2081,8 @@ lib { fn run() I32 { return Top[I32].top(1); } }
     ['lib { fn run() I32 { return Array[Str].new_default(2).len(); } }\n', 'Str has no default: Array[Str].new(n, fill)'],
     ['lib { fn run() I32 { return Array[cl() I32].new_default(2).len(); } }\n', 'cl() I32 has no default: Array[cl() I32].new(n, fill)'],
     ['proto Sh:\n    | area() I32\nlib { fn run() I32 { return Array[Sh].new_default(2).len(); } }\n', 'Sh has no default: Array[Sh].new(n, fill)'],
-    // Scalars that cannot be null, also once a generic is instantiated.
-    ['type Id = distinct I32;\nlib { fn run() I32 { let x: ?Id = null; return 0; } }\n', 'Id cannot be nullable'],
-    ['enum(I32) L:\n    | A\n    | B\nlib { fn run() I32 { let x: ?L = null; return 0; } }\n', 'L cannot be nullable'],
-    ['mod Box[T] {\n    struct &:\n        | v: ?T\n    fn &.empty() & { return &{ v: null }; }\n}\nlib { fn run() I32 { let b = Box[I32].empty(); return 0; } }\n', 'I32 cannot be nullable'],
+    // What a terminal may find cannot be null itself: none and a null would be the same.
+    ['lib { fn run() I32 { let xs: Array[?I32] = [1, null]; let f = xs first_where(?I32) |x| { true }; return 0; } }\n', '?I32 cannot be nullable'],
     // A generic type listing a protocol (this crashed the compiler).
     ['proto Sh:\n    | name() I32\nmod Box[T] {\n    struct &[Sh]:\n        | v: T\n}\nfn Sh[Box[I32]].name |b| () I32 { return 1; }\nlib { fn run() I32 { return 0; } }\n', 'A generic type cannot list protocol Sh'],
     // A closure naming itself with no type to go by.
@@ -2115,16 +2113,17 @@ lib { fn run() I32 { return Top[I32].top(1); } }
     ['mod geo {\n    enum(U8) L:\n        | Lo\n}\nfn f(l: geo.L) I32 { return match l { geo.M.Lo => 1, ~> 0, }; }\nlib { fn run() I32 { return 0; } }\n', 'Unknown type M'],
     ['enum A:\n    | V { x: I32 }\n    | W {}\nfn f(a: A) I32 { return alt a { V |v| => v.x, A.V => 5, ~> 0, }; }\nlib { fn run() I32 { return 0; } }\n', 'Duplicate arm A.V: never runs'],
     ['mod m {\n    enum(U8) L:\n        | Lo\n}\nlib { fn run() I32 { return m.L.Hi.i32(); } }\n', 'L has no variant Hi'],
-    // `?.` guards a call or an assignment, not a return, an assert, a jump, or a value inside one.
-    ...['if c { return a.next?.v; }; -1;', 'assert a.next?.v == 1; 0;', 'let x = 0; x = if a.next?.v == 1 { 5; } else { 6; }; x;',
-      'let s = "i"; s = a.next?.s orelse "d"; 0;', 'loop match 0 { 0 => { continue a.next?.v; }, ~> { break; }, }; 0;'].map(body =>
+    // `a?.v` is a ?I32: not an I32 to return, compare, or continue with.
+    ...[['if c { return a.next?.v; }; -1;', 'f returns I32, got ?I32'], ['assert a.next?.v == 1; 0;', 'No == for ?I32'],
+      ['let x = 0; x = if a.next?.v == 1 { 5; } else { 6; }; x;', 'No == for ?I32'],
+      ['loop match 0 { 0 => { continue a.next?.v; }, ~> { break; }, }; 0;', 'Expected I32, got ?I32']].map(([body, message]) =>
       [`struct N:
     | next: ?N
     | v: I32
     | s: ?Str
 fn f(a: N, c: Bool) I32 => { ${body} }
 lib { fn run() I32 { return 0; } }
-`, '?. only in a statement']),
+`, message]),
     // A let of no value (it crashed the compiler).
     ['fn nothing() Void {}\nlib { fn run() I32 { let x = nothing(); x; return 0; } }\n', 'x would hold no value'],
     // A tuple result must be destructured when bound.
@@ -2133,8 +2132,8 @@ lib { fn run() I32 { return 0; } }
     ['enum(U8) A:\n    | X\n    | Y\nlib { fn run() I32 { return match A.X { 0 => 10, 1 => 20, }; } }\n', '0 cannot match A'],
     // Two opened modules with one name: neither is meant (this said "Unknown variable v").
     ['mod a { fn v() I32 { return 1; } }\nmod b { fn v() I32 { return 2; } }\nusing a;\nusing b;\nlib { fn run() I32 { return v(); } }\n', 'v is ambiguous: a.v or b.v'],
-    // A declaration named like a prelude module (the prelude's own `using Found` once found it).
-    ['struct Found:\n    | x: I32\nlib { fn run() I32 { let s = Found { x: 4 }; return s.x; } }\n', 'Found is a standard type'],
+    // A declaration named like a prelude module (the prelude's own `using Group` once found it).
+    ['struct Group:\n    | x: I32\nlib { fn run() I32 { let s = Group { x: 4 }; return s.x; } }\n', 'Group is a standard type'],
     // A generic module's function called with no instance (this built invalid Wasm).
     ['mod gb[T] { fn id(v: T) T { return v; } }\nlib { fn run() F64 { return gb.id(1.5); } }\n', 'gb takes 1 type arguments, given 0'],
     // Two types of one name, told apart.
@@ -2226,8 +2225,6 @@ lib { fn run() I32 { return f(Many.V1); } }
     ['mod cell[T] {\n    struct Cell:\n        | v: T\n}\nfn f(x: cell.Cell) I32 { return 0; }\nlib { fn run() I32 { return 0; } }\n', 'cell takes 1 type arguments, given 0'],
     // An alias's instance: its fields have its types (this built invalid Wasm).
     ['mod B[T] {\n    struct &:\n        | v: T\n}\nusing B[I32] |bi|;\nlib { fn run() I32 { let c: bi = &{ v: "hello" }; return c.v; } }\n', 'Field v is I32, got Str'],
-    // null beside a scalar in an array literal (this built invalid Wasm).
-    ['lib { fn run() I32 { return [1, null].len(); } }\n', 'I32 cannot be nullable'],
     ['lib { fn run() I32 { return [null].len(); } }\n', 'null needs a nullable type'],
     // An unfinished pipeline in chain(…).
     ['lib { fn run() I32 { let xs = [1, 2]; return xs chain(xs map |x| { x; }) sum; } }\n', 'Unfinished pipeline: map'],
@@ -2265,11 +2262,6 @@ lib { fn run() I32 { return f(Many.V1); } }
       '@json cannot use Pt: use a local struct or enum, Array, ?T, Str, Bool, I32, U32, I64, F32, or F64'],
     ['mod geo {\n    struct Pt:\n        | x: I32\n}\nfn f(p: geo.Pt) Str { return @json/\\ encode Pt p \\/; }\nlib { fn run() I32 { return 1; } }\n',
       '@json cannot use Pt: use a local struct or enum, Array, ?T, Str, Bool, I32, U32, I64, F32, or F64'],
-    // decode gives ?T, and an enum(U8) cannot be null.
-    ['enum(U8) Col:\n    | Red\n    | Green\nlib { fn run() I32 { let d = @json/\\ decode Col "1" \\/; return 0; } }\n',
-      '@json decode gives ?Col, and an enum(U8) cannot be null: decode a struct with a Col field, or use error or match'],
-    ['enum(U8) Col:\n    | Red\nstruct T:\n    | c: ?Col\nlib { fn run() Str { return @json/\\ error T "{}" \\/; } }\n',
-      '?Col is not supported: an enum(U8) cannot be null; use Col'],
     // $T: bound once; a value needs its types; a body that does not fit a call's types is a mistake at that call.
     ['fn f(a: $T, b: $T) I32 { return 0; }\nlib { fn run() I32 { return f(1, 2); } }\n', '$T twice: bind it once, then write T'],
     ['fn show(x: $T) Str { return "a"; }\nlib { fn run() I32 { let g = show; return 0; } }\n', 'show has a $ type: call it, or name its types (let g: fun(I32) Str = show)'],
@@ -2617,7 +2609,7 @@ lib { fn run() I32 { return 0; } }
   // Every build checks the tests (and benches), not only a test build.
   for (const target of ['normal', 'test', 'bench']) {
     const typed = await compileFile(utu, await write('lib { fn run() I32 { return 1; } }\ntest "bad" { let a: I32 = 1.5; assert a == 1; }\nbench "worse" { measure { let b: Str = 2; } }\n'), { target });
-    assert.deepEqual(typed.diagnostics.map(d => d.message), ['a is I32, got F32', 'b is Str, got I32'], target);
+    assert.deepEqual(typed.diagnostics.map(d => d.message), ['a is I32, got F64', 'b is Str, got I32'], target);
     checked++;
   }
   // An imported file's tests and benches (its mods' too) are checked, not run.
@@ -3167,7 +3159,7 @@ lib { fn run() F64 => {
     ['C.inTup(["a", "b"]).len().f64()', ['Expected F64, got Str']],
     ['C.inTup([1.0]).len().f64()', ['C.[F64, Str] takes 2 elements, given 1']],
     ['C.inTup([1.0, "a", "b"]).len().f64()', ['C.[F64, Str] takes 2 elements, given 3']],
-    ['C.inRest([3.0, 4.0])', ['Expected Str, got F32']],
+    ['C.inRest([3.0, 4.0])', ['Expected Str, got F64']],
     ['C.applyStrRest(C.nums())', ['Expected C.(...a: string[]) => number, got C.(...a: number[]) => number']],
     ['let s = "x"; C.litU(s).len().f64()', ['"x" | "y" takes its values, not any Str']],
     ['C.cbLit(cl() Str { return "p"; }).len().f64()', ['"p" | "q" takes its values, not any Str']],
@@ -3228,7 +3220,7 @@ lib { fn run() F64 => {
     ['new D.Bus().emit("nope", 1.0); 0.0', ['keyof D.Events has no value "nope"']],
     ['let s = "data"; new D.Bus().on(s, cl(v) Void { }); 0.0', ['keyof D.Events takes its values, not any Str']],
     ['let k = D.ks()[0]; k = "x"; D.keyName(k).len().f64()', ['D.Key takes its values, not any Str']],
-    ['let xs = [1.0]; let n = xs.len(); D.sum(xs)', ['Expected D.F64[], got Array[F32]']],
+    ['let xs = [1.0]; let n = xs.len(); D.sum(xs)', ['Expected D.F64[], got Array[F64]']],
     ['new D.Shape(); 0.0', ['D.Shape is abstract: make one of a class that extends it']],
     ['D.fnLike(cl(x) F64 { return x * 2.0; })', ['x needs a type']],
   ]) {
@@ -3489,6 +3481,75 @@ lib {
   assert.deepEqual((await selfhost(await write('using Web from std:Web\nmain { Web.document.title = "x" }\n'))).errors, ['No member Web.document']);
   checked++;
 
+  // `x.f.g` read again and again at -O fast, in a compiler that has built nothing before
+  // (@reuse_loads numbered `.g` in one walk only, and read past its tables).
+  {
+    const file = path.join(ROOT, 'baselines/corpus/b5318d342726caaaa6b667eb30b8438b682ec430.utu');
+    assert.ok((await compileFile(await loadNodeCompiler(), file, { optimize: 'speed', target: 'test' })).wasm);
+    checked++;
+  }
+  // A float literal is F64, but where a place (or the number beside it) is F32.
+  {
+    const source = `fn F32.size |x| () I32 => 4
+  fn F64.size |x| () I32 => 8
+  fn half(x: F32) F32 => 0.5 * x
+  fn larger(a: $T, b: T) T => if a > b { a } else { b }
+  lib { fn run() Str {
+      let x: F32 = 3.0
+      let plain = 0.5
+      let third = 1.0 / 3.0
+      let left = [0.0, x]
+      let nulls = [null, 1.5, -2.0, 1, x]
+      let ints = [1, 2.5]
+      let big: I64 = 7
+      let longs = [1, 2, big]
+      let either = if x > 1.0 { 0.25 } else { x }
+      return \`\${plain.size()} \${third.size()} \${third} \${left[1].size()} \${(nulls[4] orelse fatal).size()} \${ints[1].size()} \${longs[2]} \${either.size()} \${half(x)} \${larger(1.0, x)} \${[x, x] fold (0.0) |a, b| { a + b }}\`
+  } }
+  `;
+    const { wasm, spec, diagnostics } = await compileFile(utu, await write(source));
+    assert.deepEqual(diagnostics.map(d => d.message), []);
+    assert.equal((await instantiateNode(wasm, spec)).exports.run(), '8 8 0.3333333333333333 4 4 8 7 4 1.5 3 6');
+    checked++;
+  }
+// A library's generic functions nothing uses are never checked: a warning at each; none for a program.
+{
+  const library = `mod Box[T] {
+    struct &:
+        | v: T
+    fn new(v: T) & => & { v: v }
+    fn &.get |b| () T => b.v
+    fn &.bad |b| () Str => b.v.nope()
+}
+mod tools {
+    fn larger(a: $T, b: T) T => if a > b { a } else { b }
+    fn swap(a: $T) T => a.nope()
+    fn plain() I32 => 1
+}
+test "box" { assert Box[I32].new(3).get() == tools.larger(3, 2) }
+`;
+  const unchecked = [['warning', 'Box.bad is never checked: it is generic, and nothing here uses it', 6], ['warning', 'tools.swap is never checked: it is generic, and nothing here uses it', 10]];
+  for (const target of ['normal', 'test', 'bench']) {
+    for (const [source, expected] of [[library, unchecked], [`${library}main { }\n`, []]]) {
+      const { diagnostics, wasm } = await compileFile(utu, await write(source), { target });
+      assert.ok(wasm);
+      assert.deepEqual(diagnostics.map(d => [d.severity, d.message, d.line]), expected, target);
+      checked++;
+    }
+  }
+}
+// Builds of a program with `node:` declarations, in one compiler: they are written once (each build kept its own copy, until memory ran out).
+{
+  const compiler = await loadNodeCompiler();
+  const file = await write('using Path from "node:path"\nlib { fn run() Str { return Path.basename("a/b.txt") } }\n');
+  const sizes = [];
+  for (let i = 0; i < 6; i++) {
+    assert.ok((await compileFile(compiler, file, { root: ROOT })).wasm);
+    sizes.push(compiler.src.buffer.byteLength);
+  }
+  assert.equal(sizes.at(-1), sizes[1]);
+  checked++;
+}
   console.log(`compiler regressions: ${checked} builds as they should be`);
 } finally {
   await fs.rm(dir, { recursive: true, force: true });

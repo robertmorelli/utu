@@ -410,16 +410,19 @@ fn check_array_lit(node: I32, expect: I32, cx: Cx) I32 {
             if j >= 0 { elem = j }
             c = if j >= 0 and decl_is(ty_decl(elem), Decl.Variant) { next_sibling(c) } else { -1 }
         }
-        // `[1, 2.5]`, `[1, x]`: integer literals join the first other number.
-        c = if from >= 0 and elem == prelude(Prelude.I32) and is_number_literal(from) { next_sibling(from) } else { -1 }
+        // `[1, 2.5]`, `[1, x]`, `[0.0, x]`: literals join the first other
+        // number (a float's, another float).
+        let i32_t = prelude(Prelude.I32)
+        let f64_t = prelude(Prelude.F64)
+        c = if from >= 0 and (elem == i32_t or elem == f64_t) and is_number_literal(from) { next_sibling(from) } else { -1 }
         while (c >= 0) {
-            if is_null_literal(c) or (is_kind(c, Node.Literal) and is_kind(first_child(c), Node.Int_lit)) {
-                c = next_sibling(c)
-            } else {
+            let literal = is_number_literal(c)
+            if not is_null_literal(c) and not (literal and elem != i32_t) and not (is_kind(c, Node.Literal) and is_kind(first_child(c), Node.Int_lit)) {
                 let ct = type_only(c, -1, cx)
-                if is_numeric(ct) { elem = ct }
-                c = if ct == prelude(Prelude.I32) and is_number_literal(c) { next_sibling(c) } else { -1 }
+                if is_numeric(ct) and (elem == i32_t or (elem == f64_t and is_float(ct))) { elem = ct }
+                if not literal { c = -1 }
             }
+            if c >= 0 { c = next_sibling(c) }
         }
         if elem < 0 { elem = prelude(Prelude.I32) }
         if ty_is(elem, Ty.Error) {
@@ -430,10 +433,9 @@ fn check_array_lit(node: I32, expect: I32, cx: Cx) I32 {
             w_resize_stack(me)
             return error_value()
         }
-        if has_null and not vt_is_ref(repr(elem)) {
-            // `[null]`: nothing says what may be null; `[1, null]`: a scalar has no null.
-            if from < 0 { report(Diag.BareNull, null_at, -1) }
-            else { report(Diag.InvalidNullableType, null_at, intern_text(type_text(elem))) }
+        if has_null and from < 0 {
+            // `[null]`: nothing says what may be null.
+            report(Diag.BareNull, null_at, -1)
             return error_value()
         }
         if has_null { elem = nullable(elem) }

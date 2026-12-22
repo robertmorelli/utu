@@ -22,7 +22,7 @@ lib {
  fn box(a: F64,b: F64,c: F64,d: F64) I64 { return mask(tree().within(a,b,c,d)); }
  fn below(a: F64,b: F64,c: F64) I64 { return mask(tree().below(a,b,c)); }
  fn radius(x: F64,y: F64,r: F64) I64 { return mask(tree().radius(x,y,r)); }
- fn nearest(x: F64,y: F64) I32 { return (tree().nearest(x,y) orelse fatal).value; }
+ fn nearest(x: F64,y: F64) I32 { return tree().nearest(x,y) orelse fatal; }
  fn empty() I32 { let points: Array[Spatial.Point]=[]; let t=Spatial.new(points); return t.within(-1.0,1.0,-1.0,1.0).len(); }
 }
 `});
@@ -91,7 +91,7 @@ lib {
   assert c.calls==1;
   let reduced=all take(1) reduce(I32)|a,b|{c.calls+=1;a+b;};
   assert c.calls==1;
-  assert (reduced orelse fatal).value==3;
+  assert (reduced orelse fatal)==3;
   assert ([1,2] scan(0)|a,b|{a+b;} chain([10]) sum)==14;
   let distinct=[1,2,3,4] distinct_by(I32,I32)|v|{v%2;};
   assert distinct[0]==1 and distinct[1]==2;
@@ -107,7 +107,7 @@ lib {
   assert ([1,2,3] bisect |v,i|{i<2.u32().u64();})==2;
   let rows=[Item{value:4},Item{value:2},Item{value:2}];
   let max=(rows max_by(Item)|a,b|{a.value<b.value;}) orelse fatal;
-  assert max.value.value==4;
+  assert max.value==4;
   let strings=["red","blue","red"] group_by(Str,Str)|s|{s;};
   assert strings.len()==2 and strings[0].values.len()==2;
   assert shadows.score()==9;

@@ -541,6 +541,12 @@ fn check_promote(node: I32, expect: I32, cx: Cx) I32 {
         w_node(Op.LocalSet, vt_none, u, 0, mu)
         local = u
         bt = boxed
+    } else if is_opt_scalar(et) {
+        let mu = w_mark()
+        w_leaf(Op.LocalGet, repr(et), s, 0)
+        opt_unwrap(et, mu)
+        local = new_local(repr(inner))
+        w_node(Op.LocalSet, vt_none, local, 0, mu)
     }
     bind_local(d, bt, local)
     let t = -1
@@ -583,6 +589,10 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
     // build; else fatal's own `unreachable` where it is null (below), so the
     // trap is fatal's, not a null's.
     if is_kind(b, Node.Fatal_expr) and safe_checks == 0 {
+        if is_opt_scalar(at) {
+            opt_unwrap(at, m)
+            return t
+        }
         w_node(Op.RefAsNonNull, repr(t), 0, 0, m)
         if boxed >= 0 {
             foreign_unbox(t, boxed, false)
@@ -590,22 +600,23 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
         }
         return t
     }
-    if boxed >= 0 {
+    if boxed >= 0 or is_opt_scalar(at) {
+        let vt = if boxed >= 0 { boxed } else { t }
         let s = new_local(repr(at))
         w_node(Op.LocalSet, vt_none, s, 0, m)
         let mi = w_mark()
         w_leaf(Op.LocalGet, repr(at), s, 0)
         w_node(Op.RefIsNull, vt_i32, 0, 0, mi)
         let mt = w_mark()
-        coerce(check_expr(b, boxed, cx), boxed, b)
-        w_node(Op.Seq, repr(boxed), 0, 0, mt)
+        coerce(check_expr(b, vt, cx), vt, b)
+        w_node(Op.Seq, repr(vt), 0, 0, mt)
         let me = w_mark()
         w_leaf(Op.LocalGet, repr(at), s, 0)
-        foreign_unbox(t, boxed, false)
-        w_node(Op.Seq, repr(boxed), 0, 0, me)
-        w_node(Op.If, repr(boxed), new_label(), 0, mi)
-        w_node(Op.Seq, repr(boxed), 0, 0, m)
-        return boxed
+        if boxed >= 0 { foreign_unbox(t, boxed, false) } else { opt_unwrap(at, me) }
+        w_node(Op.Seq, repr(vt), 0, 0, me)
+        w_node(Op.If, repr(vt), new_label(), 0, mi)
+        w_node(Op.Seq, repr(vt), 0, 0, m)
+        return vt
     }
     // a, kept when not null (`br_on_non_null`), else b: no local, no `if`.
     coerce(check_expr(b, t, cx), t, b)
@@ -671,7 +682,7 @@ fn branch_join(from: I32, cx: Cx) I32 {
     }
     join_nodes.resize(from)
     if not shaped or t < 0 or not (has_null or differ) { return -1 }
-    if has_null { return if vt_is_ref(repr(t)) { nullable(t) } else { -1 } }
+    if has_null { return nullable(t) }
     return t
 }
 

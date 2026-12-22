@@ -1,10 +1,10 @@
-// What: a struct named like a prelude module (Found, which iterators return)
-// Expect: Found is a standard type: name it something else
-struct Found:
+// What: a struct named like a prelude module (Group, which group_by returns)
+// Expect: Group is a standard type: name it something else
+struct Group:
     | x: I32
 
 main {
-    let s = Found { x: 4 };
+    let s = Group { x: 4 };
     console.log(s.x);
 }
 using console from std:console

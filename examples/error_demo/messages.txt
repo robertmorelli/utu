@@ -388,43 +388,16 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/control/13_nullable_i32_param.utu
- ERROR  I32 cannot be nullable
-        invalid-nullable-type · examples/error_demo/control/13_nullable_i32_param.utu:3:16
-
- 1 │ // What: declares a parameter as ?I32, but scalars have no null.
- 2 │ // Expect: Scalar type 'I32' cannot be nullable
- 3 │ fn lookup(key: ?I32) I32 {
-   │                ━━━━
-   │                ╰─ here
- 4 │     return key orelse -1;
- 5 │ }
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/control/14_nullable_bool_field.utu
- ERROR  Bool cannot be nullable
-        invalid-nullable-type · examples/error_demo/control/14_nullable_bool_field.utu:5:14
-
- 3 │ struct Flag:
- 4 │     | name: Str
- 5 │     | value: ?Bool
-   │              ━━━━━
-   │              ╰─ here
- 6 │
- 7 │ main {
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/control/15_nullable_f64_return.utu
- ERROR  F64 cannot be nullable
-        invalid-nullable-type · examples/error_demo/control/15_nullable_f64_return.utu:3:28
-
- 1 │ // What: returns ?F64 to signal "no answer".
- 2 │ // Expect: Scalar type 'F64' cannot be nullable
- 3 │ fn average(xs: Array[F64]) ?F64 {
-   │                            ━━━━
-   │                            ╰─ here
- 4 │     if xs.len() == 0 { return null; };
- 5 │     let total: F64 = 0.0;
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/control/16_bare_null_let.utu
  ERROR  null needs a nullable type
@@ -1984,7 +1957,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/iterators/30_source_range_float.utu
- ERROR  Cannot pipe a range of F32
+ ERROR  Cannot pipe a range of F64
         iterator-source · examples/error_demo/iterators/30_source_range_float.utu:4:17
 
  2 │ // Expect: a range pipeline counts integers; F64 bounds are not allowed
@@ -2036,7 +2009,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/iterators/34_for_float_range.utu
- ERROR  for needs an array or range, not F32
+ ERROR  for needs an array or range, not F64
         invalid-for-source · examples/error_demo/iterators/34_for_float_range.utu:5:10
 
  3 │ main {
@@ -2894,12 +2867,12 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/names/101_standard_name_struct.utu
- ERROR  Found is a standard type
+ ERROR  Group is a standard type
         standard-name · examples/error_demo/names/101_standard_name_struct.utu:3:8
 
- 1 │ // What: a struct named like a prelude module (Found, which iterators return)
- 2 │ // Expect: Found is a standard type: name it something else
- 3 │ struct Found:
+ 1 │ // What: a struct named like a prelude module (Group, which group_by returns)
+ 2 │ // Expect: Group is a standard type: name it something else
+ 3 │ struct Group:
    │        ━━━━━
    │        ╰─ a prelude name
  4 │     | x: I32
@@ -6344,17 +6317,8 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/55_json_nullable_scalar_field.utu
- ERROR  I32 cannot be nullable
-        invalid-nullable-type · examples/error_demo/platform/55_json_nullable_scalar_field.utu:6:12
-
- 4 │ struct Pro
- 5 │     | name: Str
- 6 │     | age: ?I32
-   │            ━━━━
-   │            ╰─ here
- 7 │
- 8 │ fn load(text: Str) ?Profile {
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/platform/56_json_unsupported_field_type.utu
  ERROR  @json cannot use U8: use a local struct or enum, Array, ?T, Str, Bool, I32, U32, I64, F32, or F64
@@ -8366,18 +8330,18 @@ FAIL after tests: boom
 --- exit 1
 
 === utu check examples/error_demo/syntax/101_optional_in_assert.utu
- ERROR  ?. only in a statement
-        optional-outside-statement · examples/error_demo/syntax/101_optional_in_assert.utu:9:12
+ ERROR  No == for ?I32
+        unknown-operator · examples/error_demo/syntax/101_optional_in_assert.utu:9:12
 
  7 │ main {
  8 │     let head = Node { count: 1, next: null };
  9 │     assert head.next?.count == 1;
-   │            ━━━━━━━━━━━━━━━━
-   │            ╰─ here
+   │            ━━━━━━━━━━━━━━━━━━━━━
+   │            ╰─ ?I32
 10 │     console.log(0);
 11 │ }
 
-  note  for a value, use promote
+  note  It may be null: unwrap it first, (x orelse y) or promote
 --- exit 1
 
 === utu check examples/error_demo/syntax/1020_bare_variant_value.utu
@@ -8419,19 +8383,8 @@ FAIL after tests: boom
 --- exit 1
 
 === utu check examples/error_demo/syntax/103_optional_before_orelse.utu
- ERROR  ?. only in a statement
-        optional-outside-statement · examples/error_demo/syntax/103_optional_before_orelse.utu:10:14
-
- 8 │     let head = Node { name: "a", next: null };
- 9 │     let second = "none";
-10 │     second = head.next?.name orelse "default";
-   │              ━━━━━━━━━━━━━━━
-   │              ╰─ here
-11 │     console.log(second);
-12 │ }
-
-  note  for a value, use promote
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/syntax/10_smart_quotes.utu
  ERROR  Unexpected character '“'
@@ -9767,61 +9720,67 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/syntax/79_optional_in_let.utu
- ERROR  ?. only in a statement
-        optional-outside-statement · examples/error_demo/syntax/79_optional_in_let.utu:9:18
+ ERROR  ?Str may be null
+        nullable-access · std:console:12:35
 
- 7 │ main {
- 8 │     let head = Node { name: "a", next: null };
- 9 │     let second = head.next?.name;
-   │                  ━━━━━━━━━━━━━━━
-   │                  ╰─ here
+10 │
+11 │     /// A line on standard output (`console.log`): `x.str()`.
+12 │     fn log(x: $T) Void { host_log(x.str()) }
+   │                                   ━━━━━
+   │                                   ╰─ may be null
+13 │
+14 │     /// A line on standard error, as a warning (`console.warn`): `x.str()`.
+
+   ╭─ examples/error_demo/syntax/79_optional_in_let.utu
 10 │     console.log(second);
-11 │ }
+   │     ───────────────────
+   │     ╰─ as log[?Str] here
 
-  note  for a value, use promote
+  note  in log[?Str]
+  note  check it first: promote value { |v| => v.str(…), ~> … }
 --- exit 1
 
 === utu check examples/error_demo/syntax/80_optional_as_block_value.utu
- ERROR  ?. only in a statement
-        optional-outside-statement · examples/error_demo/syntax/80_optional_as_block_value.utu:8:12
+ ERROR  second_name returns Str, got ?Str
+        type-mismatch · examples/error_demo/syntax/80_optional_as_block_value.utu:8:12
 
  6 │
  7 │ fn second_name(head: Node) Str {
+   │                            ───
+   │                            ╰─ Str
  8 │     return head.next?.name;
    │            ━━━━━━━━━━━━━━━
-   │            ╰─ here
+   │            ╰─ ?Str
  9 │ }
-
-  note  for a value, use promote
 --- exit 1
 
 === utu check examples/error_demo/syntax/81_optional_in_condition.utu
- ERROR  ?. only in a statement
-        optional-outside-statement · examples/error_demo/syntax/81_optional_in_condition.utu:8:8
+ ERROR  No > for ?I32
+        unknown-operator · examples/error_demo/syntax/81_optional_in_condition.utu:8:8
 
  6 │
  7 │ fn has_big_next(head: Node) Bool {
  8 │     if head.next?.count > 10 { return true; };
-   │        ━━━━━━━━━━━━━━━━
-   │        ╰─ here
+   │        ━━━━━━━━━━━━━━━━━━━━━
+   │        ╰─ ?I32
  9 │     return false;
 10 │ }
 
-  note  for a value, use promote
+  note  It may be null: unwrap it first, (x orelse y) or promote
 --- exit 1
 
 === utu check examples/error_demo/syntax/82_optional_return.utu
- ERROR  ?. only in a statement
-        optional-outside-statement · examples/error_demo/syntax/82_optional_return.utu:8:12
+ ERROR  second_name returns Str, got ?Str
+        type-mismatch · examples/error_demo/syntax/82_optional_return.utu:8:12
 
  6 │
  7 │ fn second_name(head: Node) Str {
+   │                            ───
+   │                            ╰─ Str
  8 │     return head.next?.name;
    │            ━━━━━━━━━━━━━━━
-   │            ╰─ here
+   │            ╰─ ?Str
  9 │ }
-
-  note  for a value, use promote
 --- exit 1
 
 === utu check examples/error_demo/syntax/83_two_export_libs.utu
@@ -10164,7 +10123,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/07_field_assignment.utu
- ERROR  Field score is I32, got F32
+ ERROR  Field score is I32, got F64
         type-mismatch · examples/error_demo/types/07_field_assignment.utu:8:15
 
  4 │     | score: I32
@@ -10175,33 +10134,33 @@ ok
  7 │     let p = Player { score: 0 };
  8 │     p.score = 2.5;
    │               ━━━
-   │               ╰─ F32
+   │               ╰─ F64
  9 │     console.log(p.score);
 10 │ }
 --- exit 1
 
 === utu check examples/error_demo/types/08_array_elem_assign.utu
- ERROR  Elements are I32, got F32
+ ERROR  Elements are I32, got F64
         type-mismatch · examples/error_demo/types/08_array_elem_assign.utu:5:13
 
  3 │ main {
  4 │     let xs = Array[I32].new(3, 0);
  5 │     xs[0] = 1.5;
    │             ━━━
-   │             ╰─ F32
+   │             ╰─ F64
  6 │     console.log(xs[0]);
  7 │ }
 --- exit 1
 
 === utu check examples/error_demo/types/09_compound_assign.utu
- ERROR  No + for I32 and F32
+ ERROR  No + for I32 and F64
         operand-mismatch · examples/error_demo/types/09_compound_assign.utu:5:14
 
  3 │ main {
  4 │     let total = 0;
  5 │     total += 0.5;
    │     ─────    ━━━
-   │     │        ╰─ F32
+   │     │        ╰─ F64
    │     ╰─ I32
  6 │     console.log(total);
  7 │ }
@@ -10263,21 +10222,8 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/102_nullable_generic_scalar.utu
- ERROR  I32 cannot be nullable
-        invalid-nullable-type · examples/error_demo/types/102_nullable_generic_scalar.utu:5:14
-
- 3 │ mod Box[T] {
- 4 │     struct &:
- 5 │         | v: ?T
-   │              ━━
-   │              ╰─ here
- 6 │     fn &.empty() & { return &{ v: null }; }
- 7 │ }
-   ┆
-10 │     let b = Box[I32].empty();
-   │             ────────
-   │             ╰─ in Box[I32]
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/types/103_generic_lists_protocol.utu
  ERROR  A generic type cannot list protocol Sh
@@ -10411,17 +10357,8 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/110_nullable_distinct.utu
- ERROR  Id cannot be nullable
-        invalid-nullable-type · examples/error_demo/types/110_nullable_distinct.utu:6:12
-
- 4 │
- 5 │ main {
- 6 │     let x: ?Id = null;
-   │            ━━━
-   │            ╰─ here
- 7 │     console.log(0);
- 8 │ }
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/types/1123_unknown_type_inside_array_param.utu
  ERROR  Unknown type I32Z; did you mean I32?
@@ -10492,7 +10429,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/1200_proto_default_on_unimplementing_scalar.utu
- ERROR  tick takes P, got F32
+ ERROR  tick takes P, got F64
         type-mismatch · examples/error_demo/types/1200_proto_default_on_unimplementing_scalar.utu:7:27
 
  5 │ fn P[I32].step |s| () I32 { return s; }
@@ -10501,7 +10438,7 @@ ok
    │           ╰─ P
  7 │ main { console.log(P.tick(7.5)); }
    │                           ━━━
-   │                           ╰─ F32
+   │                           ╰─ F64
  8 │ using console from std:console
 --- exit 1
 
@@ -10975,25 +10912,25 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/1368_float_let_for_f64.utu
- ERROR  take takes F64, got F32
+ ERROR  take takes F32, got F64
         type-mismatch · examples/error_demo/types/1368_float_let_for_f64.utu:7:22
 
- 3 │ fn take(x: F64) F64 => x * 2.0
+ 3 │ fn take(x: F32) F32 => x * 2.0
    │         ──────
-   │         ╰─ F64
+   │         ╰─ F32
    ┆
  5 │ main {
  6 │     let best = -1.0
  7 │     console.log(take(best))
    │                      ━━━━
-   │                      ╰─ F32
+   │                      ╰─ F64
  8 │ }
  9 │ using console from std:console
 
-  note  an untyped float literal is F32
+  note  an untyped float literal is F64
 
-  fix   Write let best: F64
- 6 │     let best: F64 = -1.0
+  fix   Write let best: F32
+ 6 │     let best: F32 = -1.0
 --- exit 1
 
 === utu check examples/error_demo/types/1369_storage_type_converted.utu
@@ -11032,17 +10969,8 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/1371_nullable_scalar_field_with_json.utu
- ERROR  F64 cannot be nullable
-        invalid-nullable-type · examples/error_demo/types/1371_nullable_scalar_field_with_json.utu:7:15
-
- 5 │ struct Book:
- 6 │     | title: Str
- 7 │     | rating: ?F64
-   │               ━━━━
-   │               ╰─ here
- 8 │
- 9 │ main {
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/types/1372_result_orelse.utu
  ERROR  Expected nullable, got Result[I32, Str]
@@ -11072,41 +11000,12 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/1374_found_printed.utu
- ERROR  No method Found[I32].str
-        unknown-method · std:console:12:35
-
-10 │
-11 │     /// A line on standard output (`console.log`): `x.str()`.
-12 │     fn log(x: $T) Void { host_log(x.str()) }
-   │                                   ━━━━━━━
-   │                                   ╰─ no such method
-13 │
-14 │     /// A line on standard error, as a warning (`console.warn`): `x.str()`.
-
-   ╭─ examples/error_demo/types/1374_found_printed.utu
- 7 │     console.log(xs first_where(I32) |x| { x > 5 } orelse fatal)
-   │     ───────────────────────────────────────────────────────────
-   │     ╰─ as log[Found[I32]] here
-
-  note  in log[Found[I32]]
-  note  A Found holds what was found: read it with .value
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/types/1375_generic_nullable_scalar_in_log.utu
- ERROR  I32 cannot be nullable
-        invalid-nullable-type · examples/error_demo/types/1375_generic_nullable_scalar_in_log.utu:5:16
-
- 3 │ using console from std:console
- 4 │
- 5 │ fn wrap(x: $T) ?T => x
-   │                ━━
-   │                ╰─ here
- 6 │
- 7 │ main {
-
-  note  in wrap[I32]
-  note  in wrap[I32]
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/types/1376_int_enum_mem_variant_names.utu
  ERROR  mem authors: numbers only, each a variant's (the first variant is 0)
@@ -11832,21 +11731,8 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/492_generic_nullable_scalar.utu
- ERROR  I32 cannot be nullable
-        invalid-nullable-type · examples/error_demo/types/492_generic_nullable_scalar.utu:5:17
-
- 3 │ mod Box[T] {
- 4 │     struct &:
- 5 │         | item: ?T
-   │                 ━━
-   │                 ╰─ here
- 6 │     fn &.empty() & { return &{ item: null }; }
- 7 │ }
-   ┆
-10 │     let b = Box[I32].empty();
-   │             ────────
-   │             ╰─ in Box[I32]
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/types/49_unknown_method_struct.utu
  ERROR  No method Rect.perimeter
@@ -11879,17 +11765,8 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/types/502_array_null_beside_scalar.utu
- ERROR  I32 cannot be nullable
-        invalid-nullable-type · examples/error_demo/types/502_array_null_beside_scalar.utu:4:21
-
- 2 │ // Expect: I32 cannot be nullable
- 3 │ main {
- 4 │     console.log([1, null, 3].len());
-   │                     ━━━━
-   │                     ╰─ here
- 5 │ }
- 6 │ using console from std:console
---- exit 1
+ok
+--- exit 0
 
 === utu check examples/error_demo/types/503_generic_instance_mistake.utu
  ERROR  No + for Bool

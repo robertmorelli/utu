@@ -556,7 +556,10 @@ fn note_coercion(at: I32, actual: I32, expected: I32, kind: I32) I32 {
 fn coerce(actual: I32, expected: I32, at: I32) I32 {
     if expected < 0 or actual == expected { return actual }
     if ty_is(actual, Ty.Error) or ty_is(expected, Ty.Error) or ty_is(actual, Ty.Never) { return expected }
-    if ty_is(expected, Ty.Nullable) and ty_a[expected] == actual { return note_coercion(at, actual, expected, 1) }
+    if ty_is(expected, Ty.Nullable) and ty_a[expected] == actual {
+        if is_opt_scalar(expected) { opt_wrap(expected) }
+        return note_coercion(at, actual, expected, 1)
+    }
     if is_variant_of(actual, expected) { return note_coercion(at, actual, expected, 2) }
     if converts_to_proto(actual, expected) { return note_coercion(at, actual, expected, 3) }
     if ty_is(expected, Ty.Nullable) and converts_to_proto(actual, ty_a[expected]) { return note_coercion(at, actual, expected, 3) }
@@ -576,6 +579,17 @@ fn coerce(actual: I32, expected: I32, at: I32) I32 {
     if ty_is(expected, Ty.Void) {
         drop_value(actual)
         return expected
+    }
+    // A host's `?F64` (a JS number or null) and utu's.
+    if ty_is(expected, Ty.Nullable) and ty_is(actual, Ty.Nullable) {
+        if is_opt_scalar(expected) and boxed_primitive(ty_a[actual]) == ty_a[expected] {
+            from_js(expected, w_mark() - 1)
+            return note_coercion(at, actual, expected, 6)
+        }
+        if is_opt_scalar(actual) and boxed_primitive(ty_a[expected]) == ty_a[actual] {
+            to_js(actual, w_mark() - 1)
+            return note_coercion(at, actual, expected, 6)
+        }
     }
     if host_coerce(actual, expected) { return note_coercion(at, actual, expected, 6) }
     // A type made of an unknown one (`Array[I32Z]`) was said once.
@@ -612,17 +626,17 @@ fn record_hint(expected: I32, actual: I32) Void {
     diag_note("a host object is written as a record, &{ name: value, … }; a struct stays utu's")
 }
 
-/// `let x = 0.0` where an F64 is wanted of x: x is F32, and `let x: F64` fixes it.
+/// `let x = 0.0` where an F32 is wanted of x: x is F64, and `let x: F32` fixes it.
 fn float_let_hint(site: I32, expected: I32, actual: I32) Void {
-    if expected != prelude(Prelude.F64) or actual != prelude(Prelude.F32) or not is_kind(site, Node.Identifier) { return }
+    if expected != prelude(Prelude.F32) or actual != prelude(Prelude.F64) or not is_kind(site, Node.Identifier) { return }
     let d = node_decl[site]
     if d < 0 or not decl_is(d, Decl.Local) or not is_kind(decl_node[d], Node.Bind_expr) { return }
     let name = first_child(decl_node[d])
     let init = last_child(decl_node[d])
     if not is_kind(name, Node.Identifier) or next_sibling(name) != init or not is_number_literal(init) { return }
     let text = node_text(name)
-    diag_note("an untyped float literal is F32")
-    diag_fix(tok_end[node_first[name]], tok_end[node_first[name]], ": F64", `Write let ${text}: F64`)
+    diag_note("an untyped float literal is F64")
+    diag_fix(tok_end[node_first[name]], tok_end[node_first[name]], ": F32", `Write let ${text}: F32`)
 }
 
 //! = Consequences
@@ -748,7 +762,8 @@ fn check_expr(node: I32, expect: I32, cx: Cx) I32 {
     // The code made for it is its (a source map's spans), its parts' their own.
     let outer = cur_src
     cur_src = node
-    let t = check_node(node, expect, cx)
+    let opt = if has_optionals() { chain_optional(node) } else { -1 }
+    let t = if opt >= 0 { check_optional_value(node, opt, expect, cx) } else { check_node(node, expect, cx) }
     // Wasm's validator does not infer that every arm of a block exits.
     if ty_is(t, Ty.Never) and not cf_diverges(w_stack[w_mark() - 1]) {
         let m = w_mark() - 1
@@ -760,6 +775,10 @@ fn check_expr(node: I32, expect: I32, cx: Cx) I32 {
     return t
 }
 
+/// What a number is wanted as, where `expect` is: an F64 where a ?F64 is
+/// (`coerce` makes it one), else `expect`.
+fn scalar_wanted(expect: I32) I32 => if is_opt_scalar(expect) { ty_a[expect] } else { expect }
+
 /// @check_expr's work, by the node's kind.
 fn check_node(node: I32, expect: I32, cx: Cx) I32 {
     return match Node(node_kind[node]) {
@@ -768,8 +787,8 @@ fn check_node(node: I32, expect: I32, cx: Cx) I32 {
         Node.Template_string => check_template(node, cx),
         Node.Paren_expr => check_expr(first_child(node), expect, cx),
         Node.Splice => check_expr(first_child(node), expect, cx),
-        Node.Binary_expr => check_binary(node, expect, cx),
-        Node.Unary_expr => check_unary(node, expect, cx),
+        Node.Binary_expr => check_binary(node, scalar_wanted(expect), cx),
+        Node.Unary_expr => check_unary(node, scalar_wanted(expect), cx),
         Node.Call_expr => check_call(node, expect, cx),
         Node.Over_expr => check_over_expr(node, cx),
         Node.Block => check_block(node, expect, cx),
@@ -1077,7 +1096,7 @@ fn check_wutu_show_value(rt: I32, a: I32, m: I32, call_node: I32, cx: Cx) I32 {
         w_node(Op.Seq, vt_externref, 0, 0, mt)
         let me = w_mark()
         w_leaf(Op.LocalGet, repr(rt), s, 0)
-        w_node(Op.RefAsNonNull, repr(inner), 0, 0, me)
+        if is_opt_scalar(rt) { opt_unwrap(rt, me) } else { w_node(Op.RefAsNonNull, repr(inner), 0, 0, me) }
         check_wutu_show_value(inner, a, me, call_node, cx)
         w_node(Op.Seq, vt_externref, 0, 0, me)
         w_node(Op.If, vt_externref, new_label(), 0, mi)
@@ -1444,7 +1463,8 @@ fn int_value(node: I32) I64 {
 /// The type an integer literal takes: the one expected, when integers
 /// adopt it, else @literal_default. `at` is the literal as written: with
 /// its minus, when `negate`.
-fn int_literal(node: I32, at: I32, expect: I32, negate: Bool) I32 {
+fn int_literal(node: I32, at: I32, wanted: I32, negate: Bool) I32 {
+    let expect = scalar_wanted(wanted)
     let t0 = node_first[node]
     if src[tok_start[t0]] == 39 {
         let c = char_value(t0)
@@ -1597,13 +1617,9 @@ let parse_f32: fun(Str) F64 = @es/\ (s) => {
 
 /// The type a literal takes where no number is expected: an integer the
 /// first of I32, U32, I64, U64 it fits (the widest when none, which says so); a
-/// float F32 when it reads as F32 the same as F64, else F64.
+/// float F64.
 fn literal_default(node: I32, negate: Bool) I32 {
-    if is_kind(node, Node.Float_lit) {
-        let narrow = F32.from_bits(literal_bits(node, prelude(Prelude.F32), negate).i32())
-        let wide = F64.from_bits(literal_bits(node, prelude(Prelude.F64), negate))
-        return prelude(if narrow.f64() == wide { Prelude.F32 } else { Prelude.F64 })
-    }
+    if is_kind(node, Node.Float_lit) { return prelude(Prelude.F64) }
     if literal_fits(node, prelude(Prelude.I32), negate) { return prelude(Prelude.I32) }
     if literal_fits(node, prelude(Prelude.U32), negate) { return prelude(Prelude.U32) }
     if literal_fits(node, prelude(Prelude.I64), negate) { return prelude(Prelude.I64) }
@@ -1611,7 +1627,8 @@ fn literal_default(node: I32, negate: Bool) I32 {
     return prelude(Prelude.U64)
 }
 
-fn float_literal(node: I32, expect: I32, negate: Bool) I32 {
+fn float_literal(node: I32, wanted: I32, negate: Bool) I32 {
+    let expect = scalar_wanted(wanted)
     // (A host value is a JS number, a double.)
     let ft = if expect >= 0 and is_float(expect) { expect } else if is_foreign_or_nullable(expect) { prelude(Prelude.F64) } else { literal_default(node, negate) }
     if not literal_fits(node, ft, negate) { report2(Diag.FloatOutOfRange, node, -1, ft, if negate { 1 } else { 0 }) }
@@ -2291,11 +2308,13 @@ fn apply_operator(word: I32, t: I32, right: I32, at: I32, cx: Cx, m: I32) I32 {
         if any_mismatch_since(before) >= 0 { return error_since(m) }
         if scalar_compare(decl, word, m) { return prelude(Prelude.Bool) }
         report2(Diag.UnknownOperator, at, word, t, -1)
+        if ty_is(t, Ty.Nullable) { diag_note("It may be null: unwrap it first, (x orelse y) or promote") }
         return error_since(m)
     }
     if op < 0 {
         check_expr(right, t, cx)
         report2(Diag.UnknownOperator, at, word, t, -1)
+        if ty_is(t, Ty.Nullable) { diag_note("It may be null: unwrap it first, (x orelse y) or promote") }
         return error_since(m)
     }
     let fi = fn_instance(op, ty_inst(t))
@@ -4408,6 +4427,7 @@ fn reset_check(record_types: Bool) Void {
     lazy_call_sig.clear()
     lazy_call_path.clear()
     lazy_stub_of.clear()
+    unchecked.clear()
     fi_decl.clear()
     fi_inst.clear()
     fi_self.clear()
@@ -4642,9 +4662,54 @@ fn compile(target: Target) I32 {
     start_globals()
     drop_located_repeats()
     if diag_kind.len() > 0 { return -1 }
+    if target != Target.Comptime { find_unchecked() }
     if target == Target.Analysis { return 0 }
     if cache_fis.len() > 0 { build_caches() }
     return encode_module()
+}
+
+/// The generic functions of a library's mods nothing used, so whose bodies
+/// were never checked: a mistake in one is found in the program that uses it.
+vec unchecked: I32
+
+/// @unchecked, of an entry file with no `main` or `html` (a program's own
+/// are used, or are nobody's).
+fn find_unchecked() Void {
+    let entry = entry_file()
+    if entry < 0 or file_root[entry] < 0 { return }
+    let item = first_child(file_root[entry])
+    while (item >= 0) {
+        if is_kind(item, Node.Export_main_decl) or is_kind(item, Node.Export_html_decl) { return }
+        item = next_sibling(item)
+    }
+    item = first_child(file_root[entry])
+    while (item >= 0) {
+        if is_kind(item, Node.Module_decl) {
+            let generic = is_generic(node_decl[name_node(first_child(item))])
+            let c = first_child(item)
+            while (c >= 0) {
+                let d = if is_kind(c, Node.Fn_decl) { node_decl[last_child(first_child(c))] } else if is_kind(c, Node.Op_decl) { node_decl[next_sibling(first_child(c))] } else { -1 }
+                if d >= 0 and (generic or binder_count(d) > 0) and not is_generator(d) and intrinsic_body(fn_body(d)) < 0 and wat_of(fn_body(d)) < 0 { unchecked.push(d) }
+                c = next_sibling(c)
+            }
+        }
+        item = next_sibling(item)
+    }
+    if unchecked.len() == 0 { return }
+    // (Instance 0 is the function itself, its types unknown: nothing is checked.)
+    for (0 ..< fi_decl.len()) |f| {
+        if fi_inst[f] != 0 {
+            for (0 ..< unchecked.len()) |i| { if unchecked[i] == fi_decl[f] { unchecked[i] = -1 } }
+        }
+    }
+    let kept = 0
+    for (0 ..< unchecked.len()) |i| {
+        if unchecked[i] >= 0 {
+            unchecked[kept] = unchecked[i]
+            kept += 1
+        }
+    }
+    unchecked.resize(kept)
 }
 
 /// A test or bench: every build checks it; a test build exports the entry
@@ -4664,8 +4729,10 @@ fn test_or_bench(item: I32, target: Target) Void {
 /// Export a function of the program under its name.
 fn export_fn(decl: I32) Void {
     let fi = fn_instance(decl, 0)
-    func_field_name[function_of(fi)] = fn_debug_name(decl)
-    export_func.push(function_of(fi))
+    let f = function_of(fi)
+    if has_opt_scalar(fi_params[fi], fi_result[fi]) { f = js_wrapper(f, Wrap.Export, fi_params[fi], fi_result[fi]) }
+    func_field_name[f] = fn_debug_name(decl)
+    export_func.push(f)
     export_result.push(fi_result[fi])
     export_params.push(fi_params[fi])
     // JS has no fun to pass: a JS function is a cl (docs/typescript-abi.md).

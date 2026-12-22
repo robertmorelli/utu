@@ -1,5 +1,5 @@
 // What: a nullable distinct scalar type
-// Expect: Id cannot be nullable
+// Expect: ok (a scalar can be nullable; it once could not)
 type Id = distinct I32;
 
 main {

@@ -31,9 +31,9 @@ main {
     assert (box sum) == 30
     assert (tree.below(0.0, 3.0, 2.0) sum) == 60
     assert (tree.radius(0.0, 0.0, 1.0) sum) == 10
-    assert (tree.nearest(3.1, 1.1) orelse fatal).value == 30
+    assert (tree.nearest(3.1, 1.1) orelse fatal) == 30
     points[2].x = 99.0
-    assert (tree.nearest(3.1, 1.1) orelse fatal).value == 30
+    assert (tree.nearest(3.1, 1.1) orelse fatal) == 30
     console.log(1)
 }
 using console from std:console

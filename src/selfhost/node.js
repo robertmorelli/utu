@@ -208,6 +208,15 @@ export function nodeStdlib() {
     : PLATFORM_SOURCES;
 }
 
+// By root, @compileFile's host: a new one each build would read a package's
+// declarations anew, and the compiler keeps each it is given.
+const hosts = new Map();
+
+function hostAt(root) {
+  if (!hosts.has(root)) hosts.set(root, nodeHost({ root }));
+  return hosts.get(root);
+}
+
 /** A host for programs under `root` (where packages and the glue resolve). */
 export function nodeHost({ root = process.cwd(), stdlib = nodeStdlib() } = {}) {
   let packages;
@@ -259,7 +268,7 @@ export function utuFiles(dirs) {
 /** Build `entry` (see compile in compiler.js), with files from disk. */
 export async function compileFile(utu, entry, options = {}) {
   const file = path.resolve(entry);
-  return compile(utu, file, { ...nodeHost({ root: options.root ?? path.dirname(file) }), ...options });
+  return compile(utu, file, { ...hostAt(path.resolve(options.root ?? path.dirname(file))), ...options });
 }
 
 /** Instantiate a built module in Node, its glue a real ES module. */

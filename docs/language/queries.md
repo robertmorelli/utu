@@ -72,7 +72,7 @@ fn lookups() Void {
     let index = Spatial.new(points)
     let ids = index.below(0.0, 3.0, 2.0) // x interval, y ceiling
     let nearby = index.radius(0.0, 0.0, 2.5)
-    let closest = index.nearest(2.9, 1.0) // ?Found[I32]
+    let closest = index.nearest(2.9, 1.0) // ?I32
 }
 ```
 
@@ -87,7 +87,7 @@ allocation and O(n) final storage. Rebuild to change points.
 | `.below(minX, maxX, ceiling)` | IDs in inclusive x interval with y ≤ ceiling; the PST three-sided reporting query |
 | `.within(minX, maxX, minY, maxY)` | IDs in an inclusive rectangle |
 | `.radius(x, y, radius)` | IDs at Euclidean distance ≤ radius |
-| `.nearest(x, y)` | `?Found[I32]`; null for no points, ties choose the lowest ID |
+| `.nearest(x, y)` | `?I32`; null for no points, ties choose the lowest ID |
 
 All returned lists own their array storage, preserve duplicate points/IDs, and
 have unspecified traversal order. Sort explicitly if order matters. Coordinates,

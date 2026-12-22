@@ -199,10 +199,6 @@ fn json_expand_site(site: I32, prefix: Str) Str {
     if kind == Shape.Scalar or kind == Shape.Nullable {
         dsl_fail(`@json ${op} works on a struct, enum, or Array; wrap ${type} in a struct field`, type_start, type.len())
     }
-    // decode gives ?T, and an integer enum cannot be null.
-    if op == "decode" and kind == Shape.Enum and is_int_enum(declared_type(without_spaces(type))) {
-        dsl_fail(`@json decode gives ?${type}, and an enum(U8) cannot be null: decode a struct with a ${type} field, or use error or match`, type_start, type.len())
-    }
     if not splice_parses(site, expr_start, expr) {
         let what = if op == "encode" { "value" } else { "text" }
         dsl_fail(`Invalid ${what} expression`, expr_start, trim_end(expr).len())
@@ -257,9 +253,7 @@ fn shape_kind(written: Str) Shape {
     if is_json_scalar(type) { return Shape.Scalar }
     if type.len() > 0 and type.get(0) == 63 {
         let inner = shape_kind(type.slice(1, type.len()))
-        if inner == Shape.Scalar and type.slice(1, type.len()) != "Str" { json_fail(`${type} is not supported: only reference types (Str, structs, enums, arrays) can be null`) }
         if inner == Shape.Nullable { json_fail(`${type} is not supported`) }
-        if inner == Shape.Enum and is_int_enum(declared_type(type.slice(1, type.len()))) { json_fail(`${type} is not supported: an enum(U8) cannot be null; use ${type.slice(1, type.len())}`) }
         return Shape.Nullable
     }
     if text_at(type, 0, "Array[") and type.get(type.len() - 1) == 93 {
@@ -392,13 +386,8 @@ fn variant_fields(variant: I32) I32 => child_of_kind(variant, Node.Field_list)
 
 fn field_name(field: I32) Str => word_text(word_of(first_child(field)))
 
-/// A field's type as written; a `?F64` one (no type: reported at the field)
-/// reads as F64, so the field's mistake is the one reported.
-fn field_type_text(field: I32) Str {
-    let t = without_spaces(node_text(next_sibling(first_child(field))))
-    let inner = t.slice(1, t.len())
-    return if t.len() > 1 and t.get(0) == 63 and is_json_scalar(inner) and inner != "Str" { inner } else { t }
-}
+/// A field's type, as written.
+fn field_type_text(field: I32) Str => without_spaces(node_text(next_sibling(first_child(field))))
 
 /// The element type of `Array[T]`, or `T` of `?T`.
 fn inner_type(type: Str) Str {

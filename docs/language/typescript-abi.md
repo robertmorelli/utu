@@ -352,7 +352,11 @@ unsigned (`v >>> 0`), and a `U64` as an unsigned BigInt
 (`BigInt.asUintN(64, v)`); on the way in, wasm keeps a value's low bits, so
 `4294967295` and `-1` are the same `U32`. A tuple result is a JS array, each
 element converted so. An `@es` result of a nullable type
-treats `undefined` as `null`, and so does `await` of a `Promise[?T]`.
+treats `undefined` as `null`, and so does `await` of a `Promise[?T]`. A
+scalar's `?` (`?F64`, `?Bool`, `?U64`) is a number, boolean or BigInt in
+JavaScript, or `null`, at each of these edges and in a closure's arguments and
+result; a value of another kind is a `TypeError`. A declaration's
+`number | null` converts to a `?F64` where one is wanted.
 
 Structs, `Result`s, payload enums and arrays cross both edges, an `@es`
 binding's arguments and results and an `lib` function's, as opaque

@@ -58,10 +58,10 @@ lib {
     fn all_small(xs: Array[I32]) Bool { return xs all |x| { x < 99; }; }
     fn first_neg(xs: Array[I32]) I32 { return xs first_index |x| { x < -95; }; }
     fn last_neg(xs: Array[I32]) I32 { return xs last_index |x| { x < -95; }; }
-    fn min_or(xs: Array[I32]) I32 { return promote xs min_by(I32) |a, b| { a < b; } { |f| => f.value, ~> 999, }; }
-    fn max_or(xs: Array[I32]) I32 { return promote xs max_by(I32) |a, b| { a < b; } { |f| => f.value, ~> -999, }; }
-    fn reduce_or(xs: Array[I32]) I32 { return promote xs reduce(I32) |a, x| { a * 3 + x; } { |f| => f.value, ~> 7777, }; }
-    fn first_where_or(xs: Array[I32], a: I32) I32 { return promote xs skip(a) first_where(I32) |x| { x > 90; } { |f| => f.value, ~> 5555, }; }
+    fn min_or(xs: Array[I32]) I32 { return promote xs min_by(I32) |a, b| { a < b; } { |f| => f, ~> 999, }; }
+    fn max_or(xs: Array[I32]) I32 { return promote xs max_by(I32) |a, b| { a < b; } { |f| => f, ~> -999, }; }
+    fn reduce_or(xs: Array[I32]) I32 { return promote xs reduce(I32) |a, x| { a * 3 + x; } { |f| => f, ~> 7777, }; }
+    fn first_where_or(xs: Array[I32], a: I32) I32 { return promote xs skip(a) first_where(I32) |x| { x > 90; } { |f| => f, ~> 5555, }; }
     fn fold_index(xs: Array[I32]) I32 { return xs skip(3) fold(0) |acc, x, i| { acc + x * i.i32(); }; }
     fn product_small(xs: Array[I32]) I32 { return xs map |x| { x % 3 + 2; } take(12) product; }
     fn bisect_sorted(xs: Array[I32], target: I32) I32 { let s = xs sort(I32) |a, b| { a < b; }; return s bisect |v| { v < target; }; }

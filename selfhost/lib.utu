@@ -282,6 +282,17 @@ lib {
 
     fn diagnostic_count() I32 => diag_kind.len()
 
+    /// A library's generic functions nothing used (@unchecked): where its name is, and its mod's.
+    fn unchecked_count() I32 => unchecked.len()
+
+    fn unchecked_start(i: I32) I32 => tok_start[node_first[first_child(decl_node[unchecked[i]])]]
+
+    fn unchecked_end(i: I32) I32 => tok_end[node_last[first_child(decl_node[unchecked[i]])] - 1]
+
+    fn unchecked_mod_start(i: I32) I32 => tok_start[node_first[name_node(first_child(decl_node[module_of(unchecked[i])]))]]
+
+    fn unchecked_mod_end(i: I32) I32 => tok_end[node_last[name_node(first_child(decl_node[module_of(unchecked[i])]))] - 1]
+
     /// `@comptime`: how many mems the host evaluates (with a Comptime build,
     /// calling `__comptime_run_NAME` and reading memory `__comptime_NAME`).
     fn comptime_mems() I32 => comptime_mem.len()

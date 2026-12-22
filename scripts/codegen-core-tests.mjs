@@ -764,7 +764,7 @@ export function registerCodegenCoreTests({ test, assert, assertEq, assertNoError
     assertEq(instance.exports.text(), '{"quoted": true}\nsecond line');
   });
 
-  test('syntax: ?. statements run only when every link of the chain is present', async ({ ROOT }) => {
+  test('syntax: ?. is null, and the rest of its chain does not run, unless every link is present', async ({ ROOT }) => {
     const { instance } = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'optional_chains.utu', source: `
       struct P:
         | v: I32
@@ -785,10 +785,44 @@ export function registerCodegenCoreTests({ test, assert, assertEq, assertNoError
       }
     ` });
     assertEq(instance.exports.run(), 118);
-    for (const body of ['let x = p?.v;', 'return take(p?.v);', 'return p?.v;']) {
+    const values = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'optional_values.utu', source: `
+      struct P:
+        | v: I32
+        | name: Str
+        | next: ?P
+        | tag: ?Str
+      let ran: I32 = 0
+      fn count() I32 { ran += 1; return ran }
+      fn P.add |p| (k: I32) I32 => p.v + k
+      fn P.after |p| () ?P => p.next
+      fn P.up |p| () Void { p.v += 1 }
+      fn show(x: ?I32) Str => promote x { |v| => v.str(), ~> "-", }
+      fn name_of(p: P) ?Str { return p.next?.name }
+      lib {
+        fn run() Str {
+          let b = P { v: 2, name: "b", next: null, tag: "t" }
+          let a = P { v: 1, name: "a", next: b, tag: null }
+          let out = show(a.next?.v) + show(b.next?.v) + (a.next?.name orelse "none") + (b.next?.name orelse "none")
+          out += show(a.next?.next?.v) + (a.next?.tag orelse "x") + (name_of(a) orelse "?") + (name_of(b) orelse "?")
+          let skipped = b.next?.add(count())
+          let called = a.next?.add(count())
+          out += show(skipped) + show(called) + show(a.next?.name.len()) + show(a.tag?.len())
+          let x: ?I32 = 9
+          x = b.next?.v
+          out += show(x)
+          a.next?.after()?.up()
+          a.next?.up()
+          b.next?.v = count()
+          let n: ?I32 = 7
+          return out + b.v.str() + ran.str() + (n?.str() orelse "none") + (if a.next?.after() == null { "end" } else { "" })
+        }
+      }
+    ` });
+    assertEq(values.instance.exports.run(), '2-bnone-tb?-31--317end');
+    for (const body of ['let x: I32 = p?.v;', 'return take(p?.v);', 'return p?.v;']) {
       const doc = await (await makeCompiler({ ROOT, target: 'normal' })).compileFile(await (async () => {
         const fs = await import('node:fs/promises'); const path = await import('node:path');
-        const file = path.join(testTmp(ROOT), 'optional_rejected.utu');
+        const file = path.join(testTmp(ROOT), 'optional_not_unwrapped.utu');
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, `struct P:
   | v: I32
@@ -797,7 +831,7 @@ fn g(p: ?P) I32 { ${body} }
 lib { fn run() I32 { return 0; } }`);
         return file;
       })());
-      assert(doc.diagnostics.some(diagnostic => /only (?:allowed )?in a? statements?/.test(diagnostic.message)), body);
+      assert(doc.diagnostics.some(diagnostic => /\?I32/.test(diagnostic.message)), body);
     }
   });
 

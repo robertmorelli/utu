@@ -1,5 +1,5 @@
 // What: returns ?F64 to signal "no answer".
-// Expect: Scalar type 'F64' cannot be nullable
+// Expect: ok (a scalar can be nullable; it once could not)
 fn average(xs: Array[F64]) ?F64 {
     if xs.len() == 0 { return null; };
     let total: F64 = 0.0;

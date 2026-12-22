@@ -158,16 +158,16 @@ fn additions() Void {
 | `partition(T) \|value, index\| { predicate; }` | Terminal `Array[Array[T]]` of length two: matches at `[0]`, nonmatches at `[1]`; both preserve order |
 | `batched(T, n)` | Terminal `Array[Array[T]]`, non-overlapping batches including a final short batch |
 | `windows(T, n)` | Terminal `Array[Array[T]]`, overlapping full windows with stride one; empty when fewer than n values |
-| `min_by(T) \|a, b\| { a.key < b.key; }` | Terminal `?Found[T]`, minimum by strict less-than comparator; first equal item wins |
-| `max_by(T) \|a, b\| { a.key < b.key; }` | Terminal `?Found[T]`, maximum using the **same** less-than comparator; first equal item wins |
-| `first_where(T) \|value, index\| { predicate; }` | Terminal `?Found[T]`, short-circuits on the first match |
-| `reduce(T) \|acc, value, index\| { ... }` | Terminal `?Found[T]`, seed is first element; body runs n−1 times and first body index is 1 |
+| `min_by(T) \|a, b\| { a.key < b.key; }` | Terminal `?T`, minimum by strict less-than comparator; first equal item wins |
+| `max_by(T) \|a, b\| { a.key < b.key; }` | Terminal `?T`, maximum using the **same** less-than comparator; first equal item wins |
+| `first_where(T) \|value, index\| { predicate; }` | Terminal `?T`, short-circuits on the first match |
+| `reduce(T) \|acc, value, index\| { ... }` | Terminal `?T`, seed is first element; body runs n−1 times and first body index is 1 |
 
 The optional index is U64, except min/max comparators have exactly two bindings.
-`Found[T]` is a nullable wrapper with `.value`, so missing scalar values are
-representable without a sentinel. Unwrap using `promote` or `orelse`; do not
-compare a scalar to `null`. Empty reductions and missing matches return null.
-A present result allocates one wrapper, updated in place while reducing.
+Empty reductions and missing matches return null: unwrap with `promote` or
+`orelse`. `T` is not itself nullable (none found and a null found would be the
+same). A scalar is kept in a local while the pipeline runs, and made a `?T`
+once, at its end.
 
 `scan` fuses with following stages. The other additions above are consuming
 terminals. Parenthesize their result or assign it to a variable before another

@@ -1,5 +1,5 @@
 // What: a struct with a ?F64 field, encoded with @json.
-// Expect: F64 cannot be nullable, at the field (not an @json error at the encode).
+// Expect: ok (a scalar can be nullable; it once could not)
 using console from std:console
 
 struct Book:

@@ -1159,7 +1159,7 @@ lib {
       ['fn f(t: .{I32, I32}) I32 { return 1; }\nlib { fn run() I32 { return 1; } }', 'A tuple is only a function result'],
       ['struct S:\n    | t: .{I32, I32}\nlib { fn run() I32 { return 1; } }', 'A tuple is only a function result'],
       ['lib { fn run() I32 { let k: cl(I32) .{I32, I32} = cl(a) .{I32, I32} { return .{a, a}; }; return 1; } }', 'A closure cannot return a tuple'],
-      ['fn f() .{I32, I32} { return .{1, 2.5}; }\nlib { fn run() I32 { return 1; } }', 'Expected I32, got F32'],
+      ['fn f() .{I32, I32} { return .{1, 2.5}; }\nlib { fn run() I32 { return 1; } }', 'Expected I32, got F64'],
     ];
     for (const [source, message] of cases) {
       const errors = await errorsOf(compiler, ROOT, source);
@@ -1177,7 +1177,7 @@ lib {
       ['mem s: I32;\nlib { fn run() I32 { return s.intern(0, 1); } }', 'Only U8 and I8 mems intern'],
       ['mem s: U8;\nlib { fn run() I32 { let t = s; return 1; } }', 'mem s is not a value'],
       ['mem s: U8;\nlib { fn run() I32 { s[0, 1]; return 1; } }', 'mem s takes one index'],
-      ['mem s: U8;\nlib { fn run() I32 { s.push(1.5); return 1; } }', 'Expected I32, got F32'],
+      ['mem s: U8;\nlib { fn run() I32 { s.push(1.5); return 1; } }', 'Expected I32, got F64'],
       ['const mem s: U8 = [1];\nlib { fn run() I32 { s[0] = 2; return 1; } }', 'mem s is const'],
       ['const mem s: U8 = [1];\nlib { fn run() I32 { s.push(2); return 1; } }', 'mem s is const: no push'],
       ['mem s: U8 = [256];\nlib { fn run() I32 { return 1; } }', '256 does not fit U8'],
@@ -1399,8 +1399,8 @@ lib {
   test('iterators: scalar reduce accumulates in a local; empty input yields null', async ({ ROOT }) => {
     const { instance } = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'scalar_reduce.utu', source: `
       lib {
-          fn ints(n: I32) I32 { let xs = Array[I32].new(n, 3); return promote xs reduce(I32) |a, x, i| { a * 2 + x + i.i32(); } { |f| => f.value, ~> -1, }; }
-          fn floats(n: I32) F64 { let xs = Array[F64].new(n, 1.5); return promote xs reduce(F64) |a, x| { a + x; } { |f| => f.value, ~> -1.0, }; }
+          fn ints(n: I32) I32 { let xs = Array[I32].new(n, 3); return promote xs reduce(I32) |a, x, i| { a * 2 + x + i.i32(); } { |f| => f, ~> -1, }; }
+          fn floats(n: I32) F64 { let xs = Array[F64].new(n, 1.5); return promote xs reduce(F64) |a, x| { a + x; } { |f| => f, ~> -1.0, }; }
       }
     `});
     for (const n of [0, 1, 2, 9]) {

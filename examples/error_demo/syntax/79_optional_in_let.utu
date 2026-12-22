@@ -1,5 +1,5 @@
 // What: an optional chain `?.` used as the value of a let.
-// Expect: '?.' is only allowed in statements; use promote or orelse for a value.
+// Expect: ok (second is a ?Str)
 struct Node:
     | name: Str
     | next: ?Node

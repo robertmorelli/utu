@@ -1,5 +1,5 @@
 // What: a $T function returning ?T, called with an I32 inside console.log, whose argument is first checked as a guess.
-// Expect: I32 cannot be nullable (once compiled to a trap).
+// Expect: ok (a scalar can be nullable; it once could not)
 using console from std:console
 
 fn wrap(x: $T) ?T => x

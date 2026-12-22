@@ -77,10 +77,10 @@ fn title(route: Str) Str {
         link.href == route
     }
     return promote found {
-        |link| => if link.value.href == "/" {
+        |link| => if link.href == "/" {
             "utu"
         } else {
-            link.value.label + " | utu"
+            link.label + " | utu"
         },
         ~> "utu",
     }

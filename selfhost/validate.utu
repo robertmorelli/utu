@@ -383,7 +383,6 @@ fn validate_node(node: I32) Void {
         Node.Tuple_pattern => { duplicate_words(node, 3) },
         Node.Capture => { duplicate_words(node, 6) },
         Node.Alt_expr => { duplicate_alt_arms(node) },
-        Node.Nullable_type => { validate_nullable(node) },
         Node.Tuple_type => { validate_tuple_type(node) },
         Node.Field => { validate_field_type(node) },
         Node.Distinct_decl => { validate_distinct(node) },
@@ -621,16 +620,6 @@ fn param_named(params: I32, word: I32) I32 {
     }
     let sp = self_of(parent_of(params))
     return if sp >= 0 and word_of(first_child(sp)) == word { sp } else { -1 }
-}
-
-/// `?I32`: a scalar has no null.
-fn validate_nullable(node: I32) Void {
-    let inner = first_child(node)
-    if not is_kind(inner, Node.Ref_type) { return }
-    let name = first_child(inner)
-    if not is_kind(name, Node.Type_ident) { return }
-    let decl = node_decl[name]
-    if decl_is(decl, Decl.TypeDecl) and is_scalar_decl(decl) { report(Diag.InvalidNullableType, node, word_of(name)) }
 }
 
 fn is_scalar_decl(decl: I32) Bool {

@@ -1,5 +1,5 @@
 // What: a generic ?T instantiated with a scalar
-// Expect: I32 cannot be nullable (at ?T, from Box[I32])
+// Expect: ok (a scalar can be nullable; it once could not)
 mod Box[T] {
     struct &:
         | v: ?T
