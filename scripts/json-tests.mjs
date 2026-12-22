@@ -225,6 +225,60 @@ export function registerJsonTests({ test, assert, assertEq, assertNoErrors, make
     }
   });
 
+  test('json: encode omit_nulls leaves out null fields, at every depth', async ({ compiler, ROOT }) => {
+    const types = `
+enum Shape:
+    | Circle { r: ?F64, x: I32, tag: ?Str }
+    | Dot
+
+enum(U8) Level:
+    | Low
+    | High
+
+struct Leaf:
+    | a: ?I32
+    | b: ?Str
+
+struct Doc:
+    | first: ?I32
+    | second: ?Bool
+    | id: I32
+    | level: ?Level
+    | shape: ?Shape
+    | leaf: Leaf
+    | leaves: Array[?Leaf]
+    | next: ?Doc
+    | last: ?Array[?I32]
+`;
+    const { instance } = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'json_omit.utu', source: `${types}
+lib {
+    fn omit(text: Str) Str { return promote @json/\\ decode Doc text \\/ { |doc| => @json/\\ encode omit_nulls Doc doc \\/, ~> "invalid", }; }
+    fn keep(text: Str) Str { return promote @json/\\ decode Doc text \\/ { |doc| => @json/\\ encode Doc doc \\/, ~> "invalid", }; }
+}` });
+    const { omit, keep } = instance.exports;
+    const rand = random(23);
+    const maybe = make => (rand() < 0.5 ? null : make());
+    const leaf = () => ({ a: maybe(() => 0), b: maybe(() => '') });
+    const doc = depth => ({
+      first: maybe(() => 0), second: maybe(() => false), id: 7, level: maybe(() => 'High'),
+      shape: maybe(() => (rand() < 0.3 ? { kind: 'Dot' } : { kind: 'Circle', r: maybe(() => 0.5), x: 1, tag: maybe(() => 't') })),
+      leaf: leaf(), leaves: [leaf(), null, leaf()], next: depth > 0 ? maybe(() => doc(depth - 1)) : null, last: maybe(() => [1, null]),
+    });
+    const without = v => (Array.isArray(v) ? v.map(without) : v && typeof v === 'object'
+      ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, without(x)])) : v);
+    for (let i = 0; i < 300; i++) {
+      const value = doc(2);
+      const text = JSON.stringify(value);
+      assertEq(omit(text), JSON.stringify(without(value)), `document ${i}`);
+      assertEq(keep(text), text, `document ${i}: encode keeps nulls beside it`);
+      assertEq(keep(omit(text)), text, `document ${i}: decodes to the same value`);
+    }
+    for (const op of ['decode', 'error']) {
+      const errors = await errorsOf(compiler, ROOT, `${types}\nmain { let a = @json/\\ ${op} omit_nulls Doc "{}" \\/; }`);
+      assert(errors.some(e => e.message.includes(`Expected a type after ${op}`)), `${op} omit_nulls: got ${errors.map(e => e.message).join('; ') || 'no errors'}`);
+    }
+  });
+
   test('json: codecs inside a module stay in that module', async ({ ROOT }) => {
     const { instance } = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'json_module.utu', source: `
       mod store {

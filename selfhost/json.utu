@@ -2,7 +2,8 @@
 //!
 //! Typed JSON, as stage 0 writes it (`json.js at stage-1-final`), function by
 //! function: `@json/\ decode T text \/` (→ ?T), `@json/\ error T text \/` (→
-//! Str, "" when it matches), `@json/\ encode T value \/` (→ Str), and
+//! Str, "" when it matches), `@json/\ encode T value \/` (→ Str; `encode
+//! omit_nulls T value` leaves null fields out), and
 //! `@json/\ match text { pattern => value, …, ~> fallback }`.
 //!
 //! Each type gets a generated reader and writer that run in wasm, over the
@@ -55,6 +56,8 @@ let jc_type_at: I32 = 0
 let jc_type_len: I32 = 0
 /// Functions the current site generated, as words.
 vec jc_pending: I32
+/// Whether the site's writers leave null fields out (`encode omit_nulls T`).
+let jc_omit: Bool = false
 /// The site being expanded.
 let jc_site: I32 = -1
 
@@ -176,6 +179,9 @@ fn json_expand_site(site: I32, prefix: Str) Str {
         dsl_fail("@json expects `decode Type text`, `encode Type value`, `error Type text`, or `match text { … }`", first_non_space(raw), 1)
     }
     let type_start = skip_spaces(raw, after)
+    let omit_end = type_start + 10
+    jc_omit = op == "encode" and text_at(raw, type_start, "omit_nulls") and (omit_end >= raw.len() or is_space_code(raw.get(omit_end)))
+    if jc_omit { type_start = skip_spaces(raw, omit_end) }
     let j = type_start
     let depth = 0
     while (j < raw.len() and (depth > 0 or not is_space_code(raw.get(j)))) {
@@ -694,7 +700,7 @@ fn json_write(written: Str, value: Str, w: Str) Str {
     let type = without_spaces(written)
     let kind = shape_kind(type)
     if kind == Shape.Scalar { return scalar_write(type, value, w) }
-    let name = `__json_write_${mangle(type)}`
+    let name = `${if jc_omit { "__json_write_omit_" } else { "__json_write_" }}${mangle(type)}`
     if json_define(name) {
         let body = ""
         if kind == Shape.Nullable {
@@ -746,6 +752,7 @@ fn json_write(written: Str, value: Str, w: Str) Str {
 /// Fields as "name":value pairs; `opens` writes the `{` (else the object
 /// already has its kind).
 fn object_writer(holder: I32, value: Str, opens: Bool) Str {
+    if jc_omit { return omitting_writer(holder, value, opens) }
     let parts = ""
     let i = 0
     for (children_of_kind(holder, Node.Field)) |f| {
@@ -756,6 +763,36 @@ fn object_writer(holder: I32, value: Str, opens: Bool) Str {
     }
     if i == 0 { return if opens { "__json_raw(w, \"{}\");" } else { "__json_put(w, 125);" } }
     return `${parts}\n    __json_put(w, 125);`
+}
+
+/// @object_writer, with no field that is null. Until a field that is always
+/// there, `open` holds what goes before the next one: `{`, then `,`.
+fn omitting_writer(holder: I32, value: Str, opens: Bool) Str {
+    let parts = ""
+    let waiting = opens
+    for (children_of_kind(holder, Node.Field)) |f| {
+        let type = field_type_text(f)
+        let field = `${value}.${field_name(f)}`
+        let named = `__json_name(w, ${if waiting { "open" } else { "44" }}, ${name_ref(field_name(f))});`
+        if shape_kind(type) == Shape.Nullable {
+            let opened = if waiting { "open = 44;" } else { "" }
+            parts = `${parts}promote ${field} {
+        |y| => {
+            ${named}
+            ${opened}
+            ${json_write(inner_type(type), "y", "w")}
+        },
+        ~> {},
+    };
+    `
+        } else {
+            parts = `${parts}${named}\n    ${json_write(type, field, "w")}\n    `
+            waiting = false
+        }
+    }
+    let start = if opens { "let open = 123;\n    " } else { "" }
+    let none = if waiting { "if open == 123 { __json_put(w, 123); };\n    " } else { "" }
+    return `${start}${parts}${none}__json_put(w, 125);`
 }
 
 //! = match: structural patterns over JSON

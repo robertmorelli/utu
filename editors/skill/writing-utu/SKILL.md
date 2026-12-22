@@ -316,7 +316,7 @@ main {
 - Promises run at once when started: `let ps = xs map |x| { fetch(x) } collect(Promise[Str])`, then `for (ps) |p| out.push(await p)` waits for them together (no `Promise.all` needed; a native array is opaque to JS). A caught rejection `catch |e|` is an Externref: `${e}` or `e.str()` gives its text.
 - `await` takes a `Promise[T]` only: a utu `fn` that awaits inside is called plainly (`let n = total()`, not `await total()`; "Cannot await I32").
 - `Promise[T]` is a real JS promise: `await p` in any `fn` or closure (needs JSPI: Chrome 126+, Safari 27+, Node 23+, Bun); a closure the host calls that awaits is an async JS function. `.then(cl(v) { … })` everywhere. No `async` keyword.
-- Data crossing to JS as structure: `let text = @json/\ encode Array[Book] books \/`, `let back = @json/\ decode Array[Book] text \/ orelse fatal` (decode gives `?T`; docs/language/json.md). T is a struct, enum or array of them. A native `Array[T]` is opaque to JS.
+- Data crossing to JS as structure: `let text = @json/\ encode Array[Book] books \/`, `let back = @json/\ decode Array[Book] text \/ orelse fatal` (decode gives `?T`; `encode omit_nulls T v` leaves null fields out; docs/language/json.md). T is a struct, enum or array of them. A native `Array[T]` is opaque to JS.
 
 ## Low-level (compiler, std, hot loops)
 

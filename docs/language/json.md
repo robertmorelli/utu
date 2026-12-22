@@ -35,6 +35,7 @@ fn store(save: Save) Str {
 | `decode T text` | `?T`: the value, or `null` if the text does not match `T` |
 | `error T text` | `Str`: `""` if it matches, else the problem, e.g. `missing field "count" at line 3, column 9` |
 | `encode T value` | `Str`: compact JSON |
+| `encode omit_nulls T value` | the same, without the fields that are `null` |
 | `match text { … }` | the value of the matching arm (below) |
 
 `T` is a struct, an enum, or an `Array`. Its structs and enums are named bare and
@@ -58,7 +59,9 @@ with is still this enum's.
 Types may be recursive through `?T` or `Array[T]`. Non-optional fields must be
 present. Objects and arrays nest at most 512 deep, in skipped fields too.
 Encoding writes fields in declaration order, and `?T` fields that are `null`
-are written as `null`. F64 values print as JavaScript does (`1e+300`,
+are written as `null`; `encode omit_nulls` leaves them out, at every depth, for
+APIs that take a missing field but not a `null` one (a `null` in an array
+stays). F64 values print as JavaScript does (`1e+300`,
 `0.1`); non-finite numbers print as `null`. Strings escape `"`, `\`, `\n`, `\r`,
 and `\t` by letter, other control characters (`\b` and `\f` included) as
 `\u0008`, and lone surrogates as `\ud800`.
