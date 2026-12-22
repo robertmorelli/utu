@@ -24,8 +24,10 @@ const fresh = files => files.every(entry => { const s = stat(entry.path); return
  * graph in `ready/` as bytes, so a cached package is read, not parsed.
  */
 export function nodePackageResolver({ root = process.cwd(), cacheDir = defaultCacheDir(root), ready = false } = {}) {
-  let resolve;
+  // Held weakly: it keeps a whole TypeScript program, and is only for a graph not cached.
+  let resolver;
   const linked = (specifier, request) => {
+    let resolve = resolver?.deref();
     if (!resolve) {
       const ts = require('typescript');
       resolve = createPackageResolver({ ts, root: path.resolve(root), nodeTypeRoots: ownTypeRoots(), fs: {
@@ -34,6 +36,7 @@ export function nodePackageResolver({ root = process.cwd(), cacheDir = defaultCa
         directoryExists: dir => !!stat(dir)?.isDirectory(),
         realpath: file => fs.realpathSync.native(file),
       } });
+      resolver = new WeakRef(resolve);
     }
     return resolve(specifier, request);
   };

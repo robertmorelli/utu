@@ -5,6 +5,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { parseHTML } from 'linkedom/worker';
 import { compileFile, instantiateNode, loadNodeCompiler } from '../src/selfhost/node.js';
 import { MODES } from '../src/selfhost/compiler.js';
@@ -3549,6 +3551,15 @@ test "box" { assert Box[I32].new(3).get() == tools.larger(3, 2) }
   }
   assert.equal(sizes.at(-1), sizes[1]);
   checked++;
+}
+// The projects above, each linked to its packages, leave no TypeScript program behind (each kept its own: 2 GB here).
+{
+  v8.setFlagsFromString('--expose-gc');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  vm.runInNewContext('gc')();
+  const used = process.memoryUsage().heapUsed / 2 ** 20;
+  if (process.env.UTU_SHOW_HEAP) console.log(`heap: ${used.toFixed(0)} MB`);
+  assert.ok(used < 700, `${used.toFixed(0)} MB of heap still used`);
 }
   console.log(`compiler regressions: ${checked} builds as they should be`);
 } finally {
