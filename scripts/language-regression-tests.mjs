@@ -1009,7 +1009,7 @@ lib {
       lib {
           fn words() I32 {
               let names = Interner.new();
-              let counts = IntMap.new();
+              let counts = IntMap[I32].new();
               let start = 0;
               let seen = 0;
               for (0..<src.len() + 1) |i| {
@@ -1026,7 +1026,7 @@ lib {
               return seen * 1000 + names.len() * 100 + counts.get(0, 0) * 10 + same;
           }
           fn many() I32 {
-              let m = IntMap.new();
+              let m = IntMap[I32].new();
               for (0..<100000) |n| { m.set(n * 7919, n); };
               let bad = 0;
               for (0..<100000) |n| { if m.get(n * 7919, -1) != n { bad += 1; }; };

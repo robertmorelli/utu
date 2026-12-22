@@ -108,7 +108,7 @@ await test('readonly members and incorrect arguments produce diagnostics', async
     ['let c = Fixture.Counter(); c.id = "bad";', /readonly/],
     ['Fixture.optional("bad");', /Expected F64, got Str/],
     ['let c = Fixture.Counter(); c.label = 7.0;', /Expected Str, got F32/],
-    ['Fixture.optional();', /overload/],
+    ['Fixture.optional();', /No signature of optional takes 0 arguments/],
     ['Fixture.noSuchAPI();', /No member Fixture\.noSuchAPI/],
     ['Fixture.make(&{label: 4.0, count: 2.0});', /Expected Str, got F32/],
     ['Fixture.make(&{label: "missing count"});', /Missing property count/],

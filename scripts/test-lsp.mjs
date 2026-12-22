@@ -78,7 +78,7 @@ try {
   };
 
   const capabilities = (await ask('initialize', { capabilities: {} })).capabilities;
-  for (const c of ['definitionProvider', 'referencesProvider', 'hoverProvider', 'renameProvider', 'completionProvider', 'documentSymbolProvider', 'semanticTokensProvider', 'inlayHintProvider', 'callHierarchyProvider']) {
+  for (const c of ['definitionProvider', 'referencesProvider', 'hoverProvider', 'renameProvider', 'completionProvider', 'documentSymbolProvider', 'documentFormattingProvider', 'semanticTokensProvider', 'inlayHintProvider', 'callHierarchyProvider']) {
     assert.ok(capabilities[c], c);
   }
   await tell('textDocument/didOpen', { textDocument: { uri: main, languageId: 'utu', version: 1, text: MAIN } });
@@ -104,6 +104,20 @@ try {
   const runHierarchy = await ask('textDocument/prepareCallHierarchy', at(MAIN, 'run()'));
   const outgoing = await ask('callHierarchy/outgoingCalls', { item: runHierarchy[0] });
   assert.ok(outgoing.some(call => call.to.name === 'twice' && call.fromRanges.length), 'run calls twice');
+
+  // Formatting: as `utu format` lays it out, one edit of the lines that change; none when laid out, or when it does not parse.
+  const untidy = pathToFileURL(path.join(dir, 'untidy.utu')).href;
+  const options = { tabSize: 2, insertSpaces: true };
+  const formatted = async text => {
+    await server.handle({ jsonrpc: '2.0', method: 'textDocument/didOpen', params: { textDocument: { uri: untidy, languageId: 'utu', version: 1, text } } });
+    const edits = await ask('textDocument/formatting', { textDocument: { uri: untidy }, options });
+    await server.handle({ jsonrpc: '2.0', method: 'textDocument/didClose', params: { textDocument: { uri: untidy } } });
+    return edits;
+  };
+  assert.deepEqual(await formatted('fn one() I32 => 1\n\nfn two() I32 {\n  let n = 2;\n    return n\n}\n'),
+    [{ range: { start: { line: 3, character: 0 }, end: { line: 3, character: 12 } }, newText: '    let n = 2;' }]);
+  assert.deepEqual(await formatted('fn one() I32 => 1\n'), []);
+  assert.deepEqual(await formatted('fn one( {\n'), []);
 
   // Definitions: a function, and a method resolved by its receiver's type.
   const twiceDef = await ask('textDocument/definition', at(MAIN, 'twice(Point'));

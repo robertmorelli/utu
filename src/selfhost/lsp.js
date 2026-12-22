@@ -17,6 +17,7 @@
 
 import { compile } from './compiler.js';
 import { importPaths, isNewName, programIndex } from './query.js';
+import { formatUtu } from '../wutu/wutu-tooling.js';
 
 const SEMANTIC_TYPES = ['namespace', 'type', 'enum', 'enumMember', 'struct', 'property', 'function', 'method', 'variable', 'parameter', 'interface', 'typeParameter'];
 const SEMANTIC_MODIFIERS = ['declaration'];
@@ -233,6 +234,7 @@ export function createLanguageServer({ utu, hostFor, toKey, toUri, send, listFil
           callHierarchyProvider: true,
           renameProvider: { prepareProvider: true },
           documentSymbolProvider: true,
+          documentFormattingProvider: true,
           completionProvider: { triggerCharacters: ['.'] },
           semanticTokensProvider: { legend: { tokenTypes: SEMANTIC_TYPES, tokenModifiers: SEMANTIC_MODIFIERS }, full: true },
           codeActionProvider: { codeActionKinds: ['quickfix'] },
@@ -442,6 +444,23 @@ export function createLanguageServer({ utu, hostFor, toKey, toUri, send, listFil
         (parent ? parent.children : roots).push(symbol);
       }
       return roots;
+    },
+
+    // As `utu format` lays it out (its options are not the editor's): one edit
+    // of the lines that change, or none when it is left as is.
+    'textDocument/formatting': params => {
+      const text = docs.get(toKey(params.textDocument.uri))?.text;
+      if (text == null) return [];
+      // (The formatter parses in the compiler's tables, in place of the program held: the next question builds again.)
+      current = null;
+      const { text: formatted, refused } = formatUtu(utu, text);
+      if (refused || formatted === text) return [];
+      const was = text.split('\n'), now = formatted.split('\n');
+      let first = 0, last = 0;
+      while (first < was.length - 1 && first < now.length - 1 && was[first] === now[first]) first++;
+      while (last < was.length - 1 - first && last < now.length - 1 - first && was.at(-1 - last) === now.at(-1 - last)) last++;
+      const end = was.length - 1 - last;
+      return [{ range: { start: { line: first, character: 0 }, end: { line: end, character: was[end].length } }, newText: now.slice(first, now.length - last).join('\n') }];
     },
 
     'textDocument/completion': async params => {

@@ -169,7 +169,7 @@ mod compiler {
                     "The standard library is in the bundle, baked in at build time. Whether the stdlib is installed is not a question anyone can ask."
                 }
                 li {
-                    "Zero runtime dependencies. The Wasm backend is utu's own and the parser is embedded."
+                    "The Wasm backend is utu's own and the parser is embedded. Two dependencies remain: TypeScript reads .d.ts files, and esbuild bundles."
                 }
                 li {
                     "The compiler is the only source of analysis truth. Editors and tools import it and ask questions."

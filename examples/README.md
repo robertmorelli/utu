@@ -9,7 +9,7 @@ Run any standalone example with the CLI:
 ## Starting points
 
 - [working/](working/README.md) — minimal verified examples (`hello`, `arrays_and_for`, `structs`, `strings`, `closures`)
-- `hello.utu`, `closures.utu`, `protocols.utu`, `results.utu`, `promises.utu`, `streams.utu`, `templates.utu`, `stdlib.utu`, `wat.utu` — language and stdlib demos
+- `hello.utu`, `closures.utu`, `protocols.utu`, `results.utu`, `promises.utu`, `streams.utu`, `templates.utu`, `stdlib.utu`, `collections.utu`, `wat.utu` — language and stdlib demos
 - `json/`, `queries/`, `modules/`, `multi_file/` — typed JSON, range/spatial indexes, and multi-file modules
 
 ## Browser & Wutu apps

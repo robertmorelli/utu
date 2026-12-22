@@ -1,0 +1,7 @@
+// What: an if used as a value, one branch empty
+// Expect: the empty branch has no value
+main {
+    let xs = [1, 2]
+    let c = true
+    let ys = if c { xs } else {  }
+}

@@ -1,0 +1,142 @@
+//! Keys of any type that implements `Key` to values of any type:
+//! `using Map from std:Map`.
+//!
+//! ```
+//! let names = Map[I64, Str].new()
+//! names.set(7, "seven")
+//! names.get(7, "?")       // seven
+//! names.get(8, "?")       // ?: absent
+//! names.remove(7)         // true
+//! ```
+//!
+//! The integers, Bool and Str are keys; `std:Key` says how a type of your own
+//! is. Open addressing over a power-of-two table, at most half full, each
+//! key's hash kept. `std:StrMap` and `std:IntMap` are smaller for their keys.
+
+using Key from std:Key
+
+mod Map[K[Key], V] {
+    struct &:
+        | slots: Array[K]
+        | values: Array[V]
+        | full: Array[I32]
+        | hashes: Array[I32]
+        | count: I32
+
+    /// An empty map.
+    fn &.new() & {
+        return &{ slots: [], values: [], full: Array[I32].new(0, 0), hashes: Array[I32].new(0, 0), count: 0 }
+    }
+
+    /// How many keys it has.
+    fn &.len |self| () I32 { return self.count }
+
+    /// Whether it has `key`.
+    fn &.has |self| (key: K) Bool {
+        if self.count == 0 { return false }
+        return self.full[self.slot(key, mix(key.hash()))] != 0
+    }
+
+    /// The value of `key`, or `missing` when it has none.
+    fn &.get |self| (key: K, missing: V) V {
+        if self.count == 0 { return missing }
+        let i = self.slot(key, mix(key.hash()))
+        return if self.full[i] == 0 { missing } else { self.values[i] }
+    }
+
+    /// `key`'s value is now `value`.
+    fn &.set |self| (key: K, value: V) Void {
+        let h = mix(key.hash())
+        let i = if self.full.len() > 0 { self.slot(key, h) } else { -1 }
+        if i < 0 or self.full[i] == 0 {
+            // A new key: room for it first.
+            if (self.count + 1) * 2 > self.full.len() {
+                self.grow(key, value)
+                i = self.slot(key, h)
+            }
+            self.full[i] = 1
+            self.slots[i] = key
+            self.hashes[i] = h
+            self.count += 1
+        }
+        self.values[i] = value
+    }
+
+    /// Removes `key`; whether it had one. (The key and its value stay
+    /// referenced until another takes their slot.)
+    fn &.remove |self| (key: K) Bool {
+        if self.count == 0 { return false }
+        let mask = self.full.len() - 1
+        let i = self.slot(key, mix(key.hash()))
+        if self.full[i] == 0 { return false }
+        // Backward-shift deletion: later keys of the run move up, so no tombstones.
+        let j = i
+        while (true) {
+            j = (j + 1) & mask
+            if self.full[j] == 0 { break }
+            let home = self.hashes[j] & mask
+            // Move j's key to the hole at i unless its home lies in (i, j].
+            let stays = if i <= j { home > i and home <= j } else { home > i or home <= j }
+            if not stays {
+                self.slots[i] = self.slots[j]
+                self.hashes[i] = self.hashes[j]
+                self.values[i] = self.values[j]
+                i = j
+            }
+        }
+        self.full[i] = 0
+        self.count -= 1
+        return true
+    }
+
+    /// Its keys, in no particular order.
+    fn &.keys |self| () Array[K] {
+        if self.count == 0 { return [] }
+        let out = Array[K].new(self.count, self.slots[0])
+        let k = 0
+        for (0 ..< self.full.len()) |i| {
+            if self.full[i] != 0 {
+                out[k] = self.slots[i]
+                k += 1
+            }
+        }
+        return out
+    }
+
+    // The slot of `key` (hash `h`), or the empty one where it would go.
+    fn &.slot |self| (key: K, h: I32) I32 {
+        let mask = self.full.len() - 1
+        let i = h & mask
+        while (self.full[i] != 0 and not (self.hashes[i] == h and self.slots[i].same(key))) { i = (i + 1) & mask }
+        return i
+    }
+
+    // Twice the room (16 at first); `key` and `value` fill the new slots.
+    fn &.grow |self| (key: K, value: V) Void {
+        let slots = self.slots
+        let values = self.values
+        let full = self.full
+        let hashes = self.hashes
+        let n = if full.len() == 0 { 16 } else { full.len() * 2 }
+        self.slots = Array[K].new(n, key)
+        self.values = Array[V].new(n, value)
+        self.full = Array[I32].new(n, 0)
+        self.hashes = Array[I32].new(n, 0)
+        for (0 ..< full.len()) |i| {
+            if full[i] != 0 {
+                let j = hashes[i] & (n - 1)
+                while (self.full[j] != 0) { j = (j + 1) & (n - 1) }
+                self.full[j] = 1
+                self.slots[j] = slots[i]
+                self.hashes[j] = hashes[i]
+                self.values[j] = values[i]
+            }
+        }
+    }
+
+    // A hash's bits spread to the low ones, which choose the slot: strided keys do not pile up.
+    fn mix(h: I32) I32 {
+        let x = h * -1640531535
+        return x ^ (x >>> 15)
+    }
+}

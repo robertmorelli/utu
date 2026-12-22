@@ -268,15 +268,22 @@ export function instantiateNode(wasm, spec, { root = process.cwd(), profiler = n
 }
 
 /**
+ * Glue `source` for a file written outside the program's directory `root`:
+ * a relative import (`--module ./api.js` in an .abi.json) is from there, so
+ * it is written in full (as `spell` spells a path).
+ */
+export function glueFrom(source, root, spell = file => file) {
+  return source.replace(/(\bfrom\s*|\bimport\s*\(\s*)(["'])(\.\.?\/[^"']*)\2/g,
+    (_, lead, quote, specifier) => lead + JSON.stringify(spell(path.resolve(root, specifier))));
+}
+
+/**
  * The glue module's exports: written beside the nearest node_modules (as
  * stage 0's loader does) so its imports resolve as the project's would,
  * named by its hash so concurrent builds share it.
  */
 async function importGlue(written, root) {
-  // A relative import (`--module ./api.js` in an .abi.json) is from the
-  // program's directory, as `utu build` bundles it.
-  const source = written.replace(/(\bfrom\s*|\bimport\s*\(\s*)(["'])(\.\.?\/[^"']*)\2/g,
-    (_, lead, quote, specifier) => lead + JSON.stringify(pathToFileURL(path.resolve(root, specifier)).href));
+  const source = glueFrom(written, root, file => pathToFileURL(file).href);
   const modules = findNodeModules(root);
   const dir = modules ? path.join(modules, '.utu') : fs.mkdtempSync(path.join(os.tmpdir(), 'utu-glue-'));
   fs.mkdirSync(dir, { recursive: true });

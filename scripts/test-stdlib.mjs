@@ -37,4 +37,16 @@ try {
   console.log = log;
 }
 assert.deepEqual(printed, ['to stdout']);
+// examples/collections.utu: IntMap, Map, Set, and a key of one's own, at every level.
+for (const optimize of ['none', 'size', 'speed']) {
+  const maps = await compileFile(await loadNodeCompiler(), path.join(ROOT, 'examples', 'collections.utu'), { optimize });
+  assert.ok(maps.wasm, maps.diagnostics.map(d => d.message).join('\n'));
+  const run = (await instantiateNode(maps.wasm, maps.spec)).exports;
+  assert.equal(run.int_map(), '1 SEVEN ? true false');
+  // 0 to 999 but the multiples of 3: how many, their sum, and no wrong answer.
+  assert.equal(run.int_map_removals(), '666 332667 0');
+  assert.equal(run.map_removals(), '666 332667 0');
+  assert.equal(run.own_key(), 'rook empty 1');
+  assert.equal(run.set(), '3 true false true 2 0');
+}
 console.log(`stdlib: ${Object.keys(expected).length} uses of text, math, maps, random numbers, the console and clocks, with the self-hosted compiler`);

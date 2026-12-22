@@ -28,8 +28,7 @@ with `bun run build`. See [the declaration guide](../docs/language/typescript-ab
 To intern spans of a byte mem without copying them, use the mem's own
 `intern(start, stop)` (see the spec); `std:Interner` is for keys from anywhere.
 
-`std:IntMap` maps `I32` keys to `I32` values (`set`, `get(key, missing)`, `has`,
-`len`). `std:Interner` gives byte strings dense ids in first-seen order: call
+`std:Interner` gives byte strings dense ids in first-seen order: call
 `begin()`, `byte(b)` for each byte 0 to 255 (from a mem or an array; safe builds
 trap on others), then `finish()`; the same bytes always get the same id.
 `str(s)` interns a string as its UTF-8 bytes. `size`, `byte_at`, and `ascii`
@@ -52,8 +51,21 @@ host's own (JavaScript's string methods, `Math`).
   `ok`, `err`, `is_ok`, `is_err`, `value` and `error` (fatal on the other),
   `value_or`. `try r` passes an error on; `errdefer` runs on one. See
   [errors](../docs/language/errors.md).
+- `std:Buffer` — `Buffer[T]`, the growable list: `new`, `push`, `pop`, `len`,
+  `is_empty`, `b[i]` to read and write, `truncate`, `clear`, and `finish()`,
+  a copy as an `Array[T]` (whose length is fixed). A safe build traps on an
+  index past `len()`.
+- `std:List` — `List[T].append(xs, x)` and `List[T].remove_at(xs, i)` return a
+  new array, for state that is replaced, not changed.
 - `std:StrMap` — `StrMap[V]`, Str keys to any values: `set`, `get(key,
   missing)`, `has`, `remove`, `len`, `keys`. Open addressing, no tombstones.
+- `std:IntMap` — `IntMap[V]`, I32 keys to any values, without a host call:
+  `StrMap`'s methods.
+- `std:Map` — `Map[K, V]`, the same methods for keys of any type that
+  implements `Key`: the integers, Bool, Str, or a type of your own.
+- `std:Set` — `Set[K]`, distinct keys: `add` (whether it is new), `has`,
+  `remove`, `len`, `values`.
+- `std:Key` — `Key`, the protocol of a key: `a.hash()` and `a.same(b)`.
 - `std:Random` — `Random.new(seed)` (or `Random.from_host()`), xoshiro128**
   in utu: `bits`, `int(low, high)` (unbiased), `float`, `chance(p)`. The
   same seed gives the same numbers on every host.

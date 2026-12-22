@@ -850,7 +850,7 @@ async function buildExe(file, { utu, optimize, safe, out }) {
   // resolve as its own source's would, and bun bundles them in.
   const dir = await buildDirectory(path.dirname(file));
   const glue = glueSource(spec, wasm);
-  if (glue) await fs.writeFile(path.join(dir, 'glue.mjs'), glue);
+  if (glue) await fs.writeFile(path.join(dir, 'glue.mjs'), (await selfhost()).glueFrom(glue, path.dirname(file)));
   const loader = loaderSource(spec, wasm, {
     runtime: RUNTIME, glue: glue ? './glue.mjs' : null,
     wasm: `Uint8Array.from(atob(${JSON.stringify(Buffer.from(wasm).toString('base64'))}), c => c.charCodeAt(0))`,
@@ -1337,6 +1337,8 @@ if (deepens && process.argv[2] === 'lsp') inWorker();
 else {
   main().catch(error => {
     if (error instanceof TooDeep) return inWorker(error.mb);
+    // An optional package (package.json's peerDependencies) that is not installed.
+    if (error?.missing) fail(error.message, 'missing-package', error.missing === 'playwright' ? ['Or build with --no-prerender.'] : [], `npm install -D ${error.missing}${error.missing === 'playwright' ? ' && npx playwright install chromium' : ''}`);
     console.error(error?.stack || error?.message || String(error));
     process.exit(1);
   });

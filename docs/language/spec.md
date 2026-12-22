@@ -77,8 +77,6 @@ proto P1:
     | bar() Void
 ```
 
-> Protocol composition is planned for a future version.
-
 ---
 
 ## Integer enums

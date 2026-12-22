@@ -89,6 +89,7 @@ export async function buildCommand(app, { prerender: shouldPrerender, extra = []
   try {
     const report = await compileApp(app, candidate);
     if (shouldPrerender) await prerender(candidate, { title: app.titleGiven ?? null }).catch(async error => {
+      if (error.missing) throw error;
       // Where the page trapped, from the module's source map when the build has one.
       // (The map is one of the files written after prerendering.)
       const mapText = extra.find(([file]) => file.endsWith('app.wasm.map'))?.[1] ?? null;

@@ -1,0 +1,11 @@
+// What: @style under a condition
+// Expect: @style installs its sheet once: write it outside the if
+fn sheet() Str => "p { color: red }"
+
+html {
+    body {
+        if true {
+            p { @style sheet(); "x" }
+        }
+    }
+}

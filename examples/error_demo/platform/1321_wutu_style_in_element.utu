@@ -1,5 +1,5 @@
 // What: @style inside an element
-// Expect: @style goes first in the template
+// Expect: @style takes one expression
 using Browser from std:Browser;
 
 main {

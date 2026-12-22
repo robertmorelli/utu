@@ -225,7 +225,7 @@ main {
 - `gn g(…) T { yield … }` generators are expanded inline at the `for`; they are not values and start no pipeline (`g(n) sum` is an error): `for (g(n)) |x| total += x`.
 - `$T` makes a generic function, monomorphized per call.
 - `Array[T]` is fixed-length (no `.push`): `len get set slice(start, end) copy_from(at, src, start, n)`, `xs[i]`. A pipeline stage has no dot (`xs take(3)`); a method has one (`xs.slice(0, 3)`). Build with a pipeline + `collect`, a literal, `Array[T].new(n, fill)`, or `Buffer[T]` (`push pop len is_empty clear truncate`, `b[i]` to read and write, then `finish()`, a copy that leaves the buffer as it was; no `.get`). An array's element is assigned with `a[i] = v`. In Wutu state, `std:List` `append`/`remove_at` return copies.
-- `StrMap[V]`: `new`, `set`, `get(key, missing)`, `has`, `remove`, `len`, `keys`.
+- `StrMap[V]`: `new`, `set`, `get(key, missing)`, `has`, `remove`, `len`, `keys`. `IntMap[V]` (I32 keys) and `Map[K, V]` (integers, Bool, Str, or a type implementing `std:Key`) have the same; `Set[K]`: `add has remove len values`.
 - Strings: template strings `` `x=${x}` `` (calls `x.str()`), `sep.join(parts)`, `s.split(sep)`, `index_of(part, from)` (-1 when absent), `slice`, `trim`, `trim_start`, `trim_end`, `len()`, `get(i)` (the code unit, an I32: `s.get(i) == ' '`), `parse_i32(fallback)`, `parse_f64()`.
 - A statement drops its value (`p.then(…)`, `m.remove(k)`); `let _ = e` also works.
 - A pipeline's index (`each |x, i|`) is U64: compare with `i.i32()`. A range counter has its ends' type.
@@ -299,7 +299,7 @@ main {
 - Arithmetic is Wasm's: `+ - *` wrap; divide by zero and `I32.MIN / -1` trap; float→int conversions saturate. Not bugs.
 - Only reference types (structs, enums with data or plain enums, Str, Array, host refs) can be `?T`; an `enum(U8)` cannot: `?I32` is an error ("I32 cannot be nullable"), even as a generic `?T` with T = I32; check first (`if h.is_empty()`) or return a struct. Pipeline lookups (`first_where`, `min_by`) return `?Found[T]` with `.value`; a function of your own that may find a scalar returns `?Found[I32]` too (`return Found[I32].new(v)`, `return null`). `orelse` binds looser than `==`: `(m.get(k) orelse fatal).value == 1`; chains group from the left, so write `a orelse (b orelse "none")`. A `?Str` has no `==`: `(name orelse "") == "a"`.
 - `Void` (not `void`). Prelude aliases: `S B U I F` = `Str Bool U64 I64 F64`, `V` = Void, `C` = Component.
-- Std modules need a `using` (`Buffer StrMap IntMap List console time`: the compiler's note gives the line); `Array`, `Result`, `Str` and the number types are the prelude's.
+- Std modules need a `using` (`Buffer StrMap IntMap Map Set List console time`: the compiler's note gives the line); `Array`, `Result`, `Str` and the number types are the prelude's.
 - Strings have no `*`: repeat with a loop into a `Buffer[Str]` and `"".join(…)`.
 - Arrays have no `==`: compare `len()` and elements, or a pipeline's `all`.
 - Bits: `I32.clz(x)`, `I32.ctz(x)`, `I32.popcnt(x)` (and on U32, I64, U64) are functions, not methods.

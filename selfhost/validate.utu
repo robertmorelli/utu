@@ -123,7 +123,13 @@ fn validate_program() Void {
     for (0 ..< file_root.len()) |file| {
         if file_root[file] < 0 {
             report2(Diag.ParseError, -1, file, file_error[file], file_wanted[file])
-            parse_hint(file, file_error[file], file_wanted[file])
+            parse_hint(file, file_error[file], file_wanted[file], -1)
+            for (0 ..< more_error.len()) |k| {
+                if more_error_file[k] == file {
+                    report2(Diag.ParseError, -1, file, more_error[k], more_error_wanted[k])
+                    parse_hint(file, more_error[k], more_error_wanted[k], more_error_item[k])
+                }
+            }
         } else if is_own_file(file) {
             validate_within(file_root[file])
         }

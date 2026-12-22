@@ -301,6 +301,19 @@ let parse_error_at: I32 = 0
 /// And the word of what it wanted there ("';' or '}'"), or -1.
 let parse_error_wanted: I32 = -1
 
+/// The item last begun, and whether it is a module's: @parse_more goes on after it.
+let parse_item_at: I32 = 0
+let parse_item_in_module: Bool = false
+/// Where the item @parse_more just read ends, or -1: it failed, or is a `let`, which may be a statement.
+let parse_item_end: I32 = -1
+/// 1 when a file that does not parse is read on for its other errors.
+let parse_recovers: I32 = 0
+/// Those errors, after the first: the token, the word of what it wanted (or
+/// -1), and the first token of the item it is in.
+vec parse_more_at: I32
+vec parse_more_wanted: I32
+vec parse_more_item: I32
+
 /// In @parse_expected, a keyword is this plus its word id; a token kind is itself.
 let kw_wanted: I32 = 1000
 
@@ -660,6 +673,8 @@ fn source_file(p: Parser) I32 {
 
 /// Declarations shared by a source file and a module.
 fn item(p: Parser, in_module: Bool) Void {
+    parse_item_at = p.pos
+    parse_item_in_module = in_module
     if is(p, Tok.Hash) { directed_fn(p); return }
     let word = word_id(p)
     if not is_keyword_id(word) {
@@ -2728,6 +2743,9 @@ fn parser_tokens(first: I32, last: I32) Void {
 /// parse (and adds no nodes).
 fn parse(first: I32, last: I32) I32 {
     parse_error_wanted = -1
+    parse_more_at.clear()
+    parse_more_wanted.clear()
+    parse_more_item.clear()
     if tok_kind[last - 1] != Tok.End.i32() {
         parse_error_at = last - 1
         return -1
@@ -2749,10 +2767,121 @@ fn parse(first: I32, last: I32) I32 {
         parse_error_at = ptok[parse_furthest]
         if parse_expected.len() > 0 { parse_error_wanted = intern_text(wanted_text()) }
         restore(Parser { pos: 0, limit: -1 }, Save { pos: 0, nodes: before, pending: 0, depth: 0, limit: -1 })
+        if parse_recovers == 1 { parse_more() }
         -1
     }
     resize_parse_nodes(parse_nodes)
     return root
+}
+
+//! == Errors after the first
+//!
+//! A file that does not parse has no tree, but each item after the one that
+//! failed is tried, for its own error. An item is taken to begin only where a
+//! line does, with a word that begins one, no further in than the item before
+//! it: a token of the broken item is not read as a new one, so one mistake is
+//! not reported twice. Within an item, the first error is the only one.
+
+let most_parse_errors: I32 = 20
+
+fn parse_more() Void {
+    parse_item_end = -1
+    let from = after_failed_item()
+    let reported = parse_furthest
+    let failed = parse_item_at
+    let in_module = parse_item_in_module
+    let column = column_of(parse_item_at)
+    while (parse_more_at.len() + 1 < most_parse_errors) {
+        let i = from
+        while (not begins_item(i, column, failed)) {
+            if pkind[i] == Tok.End.i32() { return }
+            // The `}` that closes the module.
+            if in_module and pkind[i] == Tok.RBrace.i32() and begins_line(i) and column_of(i) < column {
+                in_module = false
+                column = column_of(i)
+                failed = i + 1
+            }
+            i += 1
+        }
+        if in_module and column_of(i) < column { in_module = false }
+        parse_furthest = i
+        parse_expected.clear()
+        let p = Parser { pos: i, limit: -1 }
+        let start = save(p)
+        let parsed = try {
+            item(p, in_module)
+            true
+        } catch { false }
+        let end_ = p.pos
+        restore(p, start)
+        if parsed {
+            // (The last item begun may be a member of this one, a module.)
+            column = column_of(i)
+            failed = end_
+            from = end_
+            parse_item_end = if tok_word[ptok[i]] == Kw.Let.i32() { -1 } else { end_ }
+        } else {
+            if parse_furthest > reported {
+                parse_more_at.push(ptok[parse_furthest])
+                parse_more_wanted.push(if parse_expected.len() > 0 { intern_text(wanted_text()) } else { -1 })
+                parse_more_item.push(ptok[parse_item_at])
+                reported = parse_furthest
+            }
+            parse_item_end = -1
+            from = after_failed_item()
+            column = column_of(parse_item_at)
+            in_module = parse_item_in_module
+            failed = parse_item_at
+        }
+    }
+}
+
+/// Where to look for the next item: from the start of the line the error is on
+/// (a brace left open fails within the item after it), past the failed one's first token.
+fn after_failed_item() I32 {
+    // `main`, `using`, … at the margin, read as a module's: the module was left open. It is tried as the file's.
+    if parse_item_in_module and column_of(parse_item_at) == 0 and tok_word[ptok[parse_item_at]] != Kw.Type.i32() and begins_item(parse_item_at, 0, parse_item_at) {
+        parse_item_in_module = false
+        return parse_item_at
+    }
+    let i = parse_furthest
+    while (i > parse_item_at + 1 and not line_break_before(i)) { i -= 1 }
+    return if i > parse_item_at { i } else { parse_item_at + 1 }
+}
+
+/// Whether position i begins an item: a line's first token, no further in than
+/// `column`, that begins one. (A `let` begins a statement too: only with every
+/// brace since position `failed` closed.)
+fn begins_item(i: I32, column: I32, failed: I32) Bool {
+    if not begins_line(i) or column_of(i) > column { return false }
+    if pkind[i] == Tok.Hash.i32() { return true }
+    if pkind[i] != Tok.Word.i32() { return false }
+    let word = tok_word[ptok[i]]
+    // (A misspelled one, right after an item that ended.)
+    if not is_keyword_id(word) { return i == parse_item_end }
+    let kw = Kw(word)
+    if kw == Kw.Let { return braces_closed(failed, i) }
+    return kw == Kw.Tag or kw == Kw.Rec or kw == Kw.Struct or kw == Kw.Enum or kw == Kw.Proto or kw == Kw.Fn or kw == Kw.Gn or kw == Kw.Wn
+        or kw == Kw.Test or kw == Kw.Bench or kw == Kw.Mod or kw == Kw.Using or kw == Kw.Mem or kw == Kw.Vec or kw == Kw.Const
+        or kw == Kw.Type or kw == Kw.Export or kw == Kw.Main or kw == Kw.Html or kw == Kw.Lib
+}
+
+fn begins_line(i: I32) Bool => i == 0 or line_break_before(i)
+
+fn braces_closed(from: I32, to: I32) Bool {
+    let depth = 0
+    for (from ..< to) |i| {
+        if pkind[i] == Tok.LBrace.i32() { depth += 1 } else if pkind[i] == Tok.RBrace.i32() { depth -= 1 }
+    }
+    return depth == 0
+}
+
+/// How far into its line position i's token is, in bytes.
+fn column_of(i: I32) I32 {
+    let start = tok_start[ptok[i]]
+    let b = start
+    while (b > 0 and src[b - 1] != 10 and src[b - 1] != end_byte) { b -= 1 }
+    return start - b
 }
 
 /// 1 when the tree should hold comments (see @attach_comments): only the

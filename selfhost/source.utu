@@ -50,6 +50,12 @@ vec file_root: I32
 vec file_error: I32
 /// And the word of what the parser wanted there, or -1.
 vec file_wanted: I32
+/// The parse errors after a file's first (@parse_more): the file, the token,
+/// the word of what the parser wanted there or -1, and its item's first token.
+vec more_error_file: I32
+vec more_error: I32
+vec more_error_wanted: I32
+vec more_error_item: I32
 
 // `using M from "…"`, in the order files are parsed.
 /// The file that imports.
@@ -137,6 +143,11 @@ fn reset_program() Void {
     file_root.resize(files)
     file_error.resize(files)
     file_wanted.resize(files)
+    // (No kept file has one: each parsed.)
+    more_error_file.clear()
+    more_error.clear()
+    more_error_wanted.clear()
+    more_error_item.clear()
     file_std.resize(files)
     let imports = kept[4]
     import_file.resize(imports)
@@ -226,6 +237,12 @@ fn parse_file(file: I32) I32 {
     if root >= 0 { list_imports(file, root) } else {
         file_error[file] = parse_error_at
         file_wanted[file] = parse_error_wanted
+        for (0 ..< parse_more_at.len()) |k| {
+            more_error_file.push(file)
+            more_error.push(parse_more_at[k])
+            more_error_wanted.push(parse_more_wanted[k])
+            more_error_item.push(parse_more_item[k])
+        }
     }
     return root
 }
@@ -254,7 +271,9 @@ fn list_imports(file: I32, root: I32) Void {
 /// every program, as the prelude is; a type the file imports too is the same),
 /// unless it declares one of those names itself.
 fn parse_program_file(file: I32) I32 {
+    parse_recovers = 1
     let root = parse_file(file)
+    parse_recovers = 0
     if root < 0 or file_std[file] != 0 { return root }
     if lexed_wutu and not imports_browser(root) { import_browser(file, root) }
     if names_simd(file) and not declares_simd_type(root) { import_generated(file, root, "using I8x16 from std:Simd\nusing U8x16 from std:Simd\nusing I16x8 from std:Simd\nusing U16x8 from std:Simd\nusing I32x4 from std:Simd\nusing U32x4 from std:Simd\nusing I64x2 from std:Simd\nusing F32x4 from std:Simd\nusing F64x2 from std:Simd\n\n") }

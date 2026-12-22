@@ -5100,7 +5100,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/1140_wutu_directive_repeated.utu
- ERROR  @reactive is repeated or out of order: a template begins with @reactive @island @style @document @scoped, in that order, @reactive and @island at most once
+ ERROR  @reactive is repeated or out of order: a template begins with @reactive or @island, at most once, then its CSS (@style, @document, @scoped)
         dsl-error · examples/error_demo/platform/1140_wutu_directive_repeated.utu:8:5
 
  6 │     let app = @wutu/\
@@ -5191,14 +5191,14 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/1321_wutu_style_in_element.utu
- ERROR  @style goes first in the template, before its root element
-        dsl-error · examples/error_demo/platform/1321_wutu_style_in_element.utu:7:11
+ ERROR  @style takes one expression, not an assignment: @style e
+        dsl-error · examples/error_demo/platform/1321_wutu_style_in_element.utu:7:18
 
  5 │ main {
  6 │     let app = @wutu/\
  7 │     div { @style = "p { color: red }"; "x" }
-   │           ━
-   │           ╰─ here
+   │                  ━
+   │                  ╰─ here
  8 │     \/;
  9 │     Browser.document.body.append(app);
 --- exit 1
@@ -5365,6 +5365,19 @@ ok
  8 │ }
 
   note  check it first: promote value { |v| => v.fillRect(…), ~> … }
+--- exit 1
+
+=== utu check examples/error_demo/platform/1377_wutu_style_in_if.utu
+ ERROR  @style installs its sheet once, whatever a condition or loop does: write it outside the if, for or match
+        dsl-error · examples/error_demo/platform/1377_wutu_style_in_if.utu:8:17
+
+ 6 │     body {
+ 7 │         if true {
+ 8 │             p { @style sheet(); "x" }
+   │                 ━
+   │                 ╰─ here
+ 9 │         }
+10 │     }
 --- exit 1
 
 === utu check examples/error_demo/platform/13_mem_embed_size_mismatch.utu
@@ -8661,6 +8674,82 @@ FAIL after tests: boom
  3 │ fn add(a: I32, b: I32) I32 {
 --- exit 1
 
+=== utu check examples/error_demo/syntax/1378_several_errors.utu
+ ERROR  Unexpected ';'
+        parse-error · examples/error_demo/syntax/1378_several_errors.utu:3:22
+
+ 1 │ // What: a syntax error in each of several declarations, one a brace left open
+ 2 │ // Expect: each declaration's first error
+ 3 │ fn a() I32 { let x = ; 1 }
+   │                      ━
+   │                      ╰─ unexpected
+ 4 │
+ 5 │ mod M {
+
+ ERROR  Unexpected '}'
+        parse-error · examples/error_demo/syntax/1378_several_errors.utu:8:5
+
+ 6 │     fn b(n: I32) I32 {
+ 7 │         return n +
+ 8 │     }
+   │     ━
+   │     ╰─ unexpected
+ 9 │     fn ok(n: I32) I32 => n
+10 │     fn c() I32 { return ) }
+
+ ERROR  Unexpected ')'
+        parse-error · examples/error_demo/syntax/1378_several_errors.utu:10:25
+
+ 8 │     }
+ 9 │     fn ok(n: I32) I32 => n
+10 │     fn c() I32 { return ) }
+   │                         ━
+   │                         ╰─ unexpected
+11 │ }
+
+ ERROR  Expected ';', got 'e'
+        parse-error · examples/error_demo/syntax/1378_several_errors.utu:18:4
+
+16 │ }
+17 │
+18 │ fn e() I32 => 2
+   │    ━
+   │    ╰─ ';'?
+19 │
+20 │ let bad I32 = 3
+
+ ERROR  Expected ':', got 'I32'
+        parse-error · examples/error_demo/syntax/1378_several_errors.utu:20:9
+
+18 │ fn e() I32 => 2
+19 │
+20 │ let bad I32 = 3
+   │         ━━━
+   │         ╰─ ':'?
+21 │
+22 │ struct P:
+
+ ERROR  Expected ':', got 'I32'
+        parse-error · examples/error_demo/syntax/1378_several_errors.utu:23:9
+
+21 │
+22 │ struct P:
+23 │     | x I32
+   │         ━━━
+   │         ╰─ ':'?
+24 │
+25 │ main {
+
+ ERROR  Expected ']', got '}'
+        parse-error · examples/error_demo/syntax/1378_several_errors.utu:27:1
+
+25 │ main {
+26 │     let q = [1, 2
+27 │ }
+   │ ━
+   │ ╰─ ']'?
+--- exit 1
+
 === utu check examples/error_demo/syntax/13_param_missing_type.utu
  ERROR  Expected ':', got ','
         parse-error · examples/error_demo/syntax/13_param_missing_type.utu:3:9
@@ -11030,6 +11119,19 @@ ok
    │                             ╰─ here
  8 │
  9 │ main {
+--- exit 1
+
+=== utu check examples/error_demo/types/1379_empty_branch_value.utu
+ ERROR  Branches differ: Array[I32] and Void
+        type-mismatch · examples/error_demo/types/1379_empty_branch_value.utu:6:31
+
+ 4 │     let xs = [1, 2]
+ 5 │     let c = true
+ 6 │     let ys = if c { xs } else {  }
+   │                   ──────      ━━━━
+   │                   │           ╰─ Void
+   │                   ╰─ Array[I32]
+ 7 │ }
 --- exit 1
 
 === utu check examples/error_demo/types/13_if_else_branches.utu

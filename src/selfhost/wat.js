@@ -3,7 +3,10 @@
 
 /** Print a compiled module as WAT. Optional source-map comments show each function's source. */
 export async function printWat(wasm, { map = null, files = [], source = false } = {}) {
-  const { print } = await import('@bytecodealliance/jco-transpile/wasm-tools');
+  const { print } = await import('@bytecodealliance/jco-transpile/wasm-tools').catch(error => {
+    if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    throw Object.assign(new Error('WebAssembly text needs @bytecodealliance/jco-transpile'), { missing: '@bytecodealliance/jco-transpile' });
+  });
   const text = await print(wasm);
   if (!source || !map?.functions?.length || !files.length) return text;
   const byKey = new Map(files.map(file => [file.key, file]));

@@ -32,7 +32,7 @@ export async function buildBrowserApp({ entry, outDir, stdlib, optimize = 'size'
  * they cache safely). Returns each path as written, mapped to its chunk's
  * app.js (relative to the page).
  */
-async function buildChunks({ lazy, files, outDir, stdlib, optimize, safe }) {
+async function buildChunks({ lazy, files, outDir, stdlib, optimize, safe, root }) {
   const chunks = {};
   await fs.rm(path.join(outDir, 'chunks'), { recursive: true, force: true });
   const byFile = new Map();
@@ -54,7 +54,7 @@ async function buildChunks({ lazy, files, outDir, stdlib, optimize, safe }) {
     });
     await fs.writeFile(wrapper, `using Browser from std:Browser;\nusing ${module} from ${JSON.stringify(file)};\n\nlib {\n${exported.join('\n')}\n}\n`);
     try {
-      await buildWithSelfhost({ entry: wrapper, outDir: temp, stdlib, optimize, safe, chunk: true });
+      await buildWithSelfhost({ entry: wrapper, outDir: temp, stdlib, optimize, safe, chunk: true, root });
       const digest = createHash('sha256').update(await fs.readFile(path.join(temp, 'app.wasm'))).update(await fs.readFile(path.join(temp, 'app.js'))).digest('hex').slice(0, 10);
       const name = `${path.basename(file, '.utu')}-${digest}`;
       const target = path.join(outDir, 'chunks', name);
@@ -68,10 +68,10 @@ async function buildChunks({ lazy, files, outDir, stdlib, optimize, safe }) {
   return chunks;
 }
 
-/** buildBrowserApp with the self-hosted compiler: its module, glue, and loader. */
-async function buildWithSelfhost({ entry, outDir, stdlib, optimize, safe = true, chunk = false, compiled, externalCss = false }) {
+/** buildBrowserApp with the self-hosted compiler: its module, glue, and loader. `root`: the program's directory (a chunk's is its page's). */
+async function buildWithSelfhost({ entry, outDir, stdlib, optimize, safe = true, chunk = false, compiled, externalCss = false, root = path.dirname(path.resolve(entry)) }) {
   const started = performance.now();
-  const { compileFile, loadNodeCompiler } = await import('../../src/selfhost/node.js');
+  const { compileFile, glueFrom, loadNodeCompiler } = await import('../../src/selfhost/node.js');
   const { glueSource, loaderSource } = await import('../../src/selfhost/loader.js');
   const { formatDiagnostics: format } = await import('../../src/selfhost/format.js');
   const utu = await loadNodeCompiler();
@@ -92,7 +92,7 @@ async function buildWithSelfhost({ entry, outDir, stdlib, optimize, safe = true,
   if (chunk) for (const bindings of Object.values(spec.es ?? {}))
     for (const [name, body] of Object.entries(bindings)) if (typeof body === 'string' && body.includes('function createWutuRuntime')) bindings[name] = '() => {}';
   await fs.mkdir(outDir, { recursive: true });
-  const chunks = !chunk && spec.lazy?.length ? await buildChunks({ lazy: spec.lazy, files: result.files, outDir, stdlib, optimize, safe }) : {};
+  const chunks = !chunk && spec.lazy?.length ? await buildChunks({ lazy: spec.lazy, files: result.files, outDir, stdlib, optimize, safe, root }) : {};
   await fs.writeFile(path.join(outDir, 'app.wasm'), wasm);
   // Named by its bytes, so it caches across builds that leave it as it is.
   const css = result.css?.length ? Buffer.from(result.css.join('')) : null;
@@ -100,7 +100,7 @@ async function buildWithSelfhost({ entry, outDir, stdlib, optimize, safe = true,
   if (css) await fs.writeFile(path.join(outDir, cssName), css);
   const glue = glueSource(spec, wasm);
   const gluePath = path.resolve(outDir, 'glue.mjs');
-  if (glue) await fs.writeFile(gluePath, glue);
+  if (glue) await fs.writeFile(gluePath, glueFrom(glue, root));
   const loader = loaderSource(spec, wasm, {
     runtime: path.join(ROOT, 'src/runtime/host-imports.js'), glue: glue ? gluePath : null, streaming: true,
     wasm: "fetch(new URL('./app.wasm', import.meta.url))",

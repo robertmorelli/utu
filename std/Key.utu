@@ -1,0 +1,39 @@
+//! What a key of `std:Map` and `std:Set` does: `using Key from std:Key`.
+//!
+//! `Key` is a protocol: `a.same(b)` says whether two are one key, and keys
+//! that are the same have the same `a.hash()`. The integers, Bool and Str
+//! implement it here (not the floats: NaN is not itself); a type of your own
+//! implements it:
+//!
+//! ```
+//! struct Cell[Key]:
+//!     | x: I32
+//!     | y: I32
+//! fn Key[Cell].hash |c| () I32 => c.x * 31 + c.y
+//! fn Key[Cell].same |a| (b: Cell) Bool => a.x == b.x and a.y == b.y
+//! ```
+
+mod Key {
+    /// `&` is the type implementing it. (The map mixes a hash's bits itself.)
+    proto &:
+        | hash() I32
+        | same(&) Bool
+
+    fn Key[I32].hash |a| () I32 => a
+    fn Key[I32].same |a| (b: I32) Bool => a == b
+    fn Key[U32].hash |a| () I32 => a.i32()
+    fn Key[U32].same |a| (b: U32) Bool => a == b
+    fn Key[I64].hash |a| () I32 => (a ^ (a >>> 32)).i32()
+    fn Key[I64].same |a| (b: I64) Bool => a == b
+    fn Key[U64].hash |a| () I32 => (a ^ (a >> 32)).i32()
+    fn Key[U64].same |a| (b: U64) Bool => a == b
+    fn Key[Bool].hash |a| () I32 => if a { 1 } else { 0 }
+    fn Key[Bool].same |a| (b: Bool) Bool => a == b
+
+    /// FNV-1a over its code units, one call to the host.
+    fn Key[Str].hash |a| () I32 {
+        let f: fun(Str) I32 = @es/\ (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h | 0; } \/
+        return f(a)
+    }
+    fn Key[Str].same |a| (b: Str) Bool => a == b
+}

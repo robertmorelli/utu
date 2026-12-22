@@ -17,11 +17,18 @@ stdlib `.utu` sources are baked into the compiler at build time
 (`scripts/build.mjs` → `platform-sources.generated.js`). There is no
 "did you install the stdlib" question because there cannot be one.
 
-## 3. Zero runtime dependencies
+## 3. Zero runtime dependencies (an aspiration)
 
-The compiler is itself a wasm module, built by utu (`dist/utu.wasm`). The published package
-has no `dependencies` field. `bun add utu` and you have the entire
-language.
+The compiler is itself a wasm module, built by utu (`dist/utu.wasm`), and
+needs nothing else. The published package (`utu-lang`) is not there yet. It
+declares two dependencies:
+
+- `typescript` reads `.d.ts` files (`tools/dts`).
+- `esbuild` bundles a build's JavaScript: its loader, and the npm packages it imports.
+
+No others are added (CI checks), and the goal is to need neither. Two more
+are optional, for one feature each: `playwright` prerenders a Wutu site, and
+`@bytecodealliance/jco-transpile` prints `utu wat`.
 
 ## 4. utu-lib is the only source of analysis truth
 
@@ -37,11 +44,13 @@ One entry point. One set of exports. If a caller only needs
 do not engineer for that, document it, or promise it. The mental
 model stays: import utu, get utu.
 
-## 6. Tools and editors live in their own repos
+## 6. Tools and editors live here, downstream of the compiler
 
-This repo contains the language. VSCode extensions, docs sites,
-playgrounds, conformance suites — they consume utu as a dependency
-from their own repos. They are not utu.
+The editor support, the docs site, the playground, and the conformance
+suites are in this repo, so one change and one test run cover them all
+(see 7). They are still consumers: they ask the compiler (see 4), and
+nothing in `selfhost/` or `std/` depends on them. A program written in
+utu, a site or a library, lives in its own repo.
 
 ## 7. One person should be able to ship it
 

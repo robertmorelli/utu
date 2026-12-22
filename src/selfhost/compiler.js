@@ -523,13 +523,16 @@ function residentOf(utu) {
 
 /**
  * Start a program, keeping what the compiler holds; or, when a program
- * wanted host declarations it does not hold (or the prelude is another),
+ * wanted host declarations it does not hold (or the prelude is another, or
+ * a tool's parse dropped it),
  * writing every one wanted so far and the prelude first, and sealing them.
  * Returns the prelude's files.
  */
 function startProgram(utu, stdlib) {
   const state = residentOf(utu);
-  if (!state.rebuild && state.prelude?.files.every(file => stdlib.get(file.key) === file.text)) {
+  // (Stage 0 has no `sealed`, nor the tools that drop it.)
+  const held = !state.rebuild && (!utu.sealed || utu.sealed());
+  if (held && state.prelude?.files.every(file => stdlib.get(file.key) === file.text)) {
     utu.reset_keep();
     return state.prelude;
   }

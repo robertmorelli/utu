@@ -1,0 +1,27 @@
+// What: a syntax error in each of several declarations, one a brace left open
+// Expect: each declaration's first error
+fn a() I32 { let x = ; 1 }
+
+mod M {
+    fn b(n: I32) I32 {
+        return n +
+    }
+    fn ok(n: I32) I32 => n
+    fn c() I32 { return ) }
+}
+
+fn d() I32 {
+    if true {
+        return 1
+}
+
+fn e() I32 => 2
+
+let bad I32 = 3
+
+struct P:
+    | x I32
+
+main {
+    let q = [1, 2
+}

@@ -382,7 +382,7 @@ fn std_module(t: Str) Str {
     if t == "Console" or t == "console" { return "console" }
     if t == "Time" or t == "time" { return "time" }
     if t == "wutu" { return t }
-    if t == "StrMap" or t == "IntMap" or t == "List" or t == "Buffer" or t == "Interner" or t == "Random"
+    if t == "StrMap" or t == "IntMap" or t == "Map" or t == "Set" or t == "Key" or t == "List" or t == "Buffer" or t == "Interner" or t == "Random"
         or t == "SegmentTree" or t == "PersistentSegmentTree" or t == "Spatial" or t == "NumberField" { return t }
     return ""
 }
@@ -703,8 +703,9 @@ fn parse_says(text: Str) Void {
 }
 
 /// What a ParseError at token t (in `file`, the parser wanting `wanted`)
-/// recognizes; see the section's comment.
-fn parse_hint(file: I32, t: I32, wanted: I32) Void {
+/// recognizes; see the section's comment. `item`: the first token of the item
+/// it is in, for an error after the file's first; else -1.
+fn parse_hint(file: I32, t: I32, wanted: I32, item: I32) Void {
     // `'\/'` in a DSL body: its `\/` ended the body (only a "…" string keeps one).
     if diag_fresh == 1 and t > 0 and tok_kind[t] == Tok.Error.i32() and src[tok_start[t]] == 39 and tok_kind[t - 1] == Tok.DslBody.i32() {
         diag_note("\\/ ends a DSL body, except inside \"…\": write \"\\/\" there, not '\\/'")
@@ -784,7 +785,7 @@ fn parse_hint(file: I32, t: I32, wanted: I32) Void {
         return
     }
     // The end of the file, or a declaration where a body goes on: a brace left open.
-    let open = unclosed_brace(file)
+    let open = if item < 0 { unclosed_brace(file_tok[file], file_tok_end[file]) } else { unclosed_brace(item, t) }
     if open >= 0 and (tok_is(t, Tok.End) or tok_says(t, "export") or tok_says(t, "fn") or tok_says(t, "using")) {
         if tok_is(t, Tok.End) {
             parse_says("Unclosed {")
@@ -800,11 +801,11 @@ fn tok_shown(t: I32) Str {
     return if text.len() > 16 { `${text.slice(0, 16)}…` } else { text }
 }
 
-/// The outermost `{` of `file` that no `}` closes, or -1.
-fn unclosed_brace(file: I32) I32 {
+/// The outermost `{` of tokens `[first, last)` that no `}` closes, or -1.
+fn unclosed_brace(first: I32, last: I32) I32 {
     let depth = 0
     let open = -1
-    for (file_tok[file] ..< file_tok_end[file]) |k| {
+    for (first ..< last) |k| {
         if tok_kind[k] == Tok.LBrace.i32() {
             if depth == 0 { open = k }
             depth += 1

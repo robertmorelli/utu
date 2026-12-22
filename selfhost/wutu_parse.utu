@@ -87,6 +87,8 @@ let wp_at: I32 = 0
 /// not a foreignObject's).
 let wp_svg_kids: I32 = 0
 let wp_svg_el: I32 = 0
+/// How many `if`, `for` and `match` branches the cursor is in.
+let wp_branches: I32 = 0
 
 /// A syntax error in the template, at `offset` in its text.
 fn wutu_fail(message: Str, offset: I32) Void => dsl_fail(message, offset, 1)
@@ -106,6 +108,7 @@ fn reset_template() Void {
     tw_let_to.clear()
     wp_svg_kids = 0
     wp_svg_el = 0
+    wp_branches = 0
 }
 
 fn new_tnode(kind: TemplateKind, start: I32) I32 {
@@ -850,8 +853,14 @@ fn wp_css_block(text: Str) Str {
 
 //! = Template structure
 
-/// `@style e`, at the cursor.
+/// Whether `@style` is at the cursor.
+fn wp_style_ahead(text: Str) Bool => wp_at_text(text, "@style") and not (wp_at + 6 < text.len() and is_name_code(text.get(wp_at + 6)))
+
+/// `@style e`, at the cursor: before the root element or in any element. The
+/// sheet is the document's wherever it is written, installed once as the
+/// template is first made, so not under a condition or in a loop.
 fn wp_style(text: Str) Void {
+    if wp_branches > 0 { wutu_fail("@style installs its sheet once, whatever a condition or loop does: write it outside the if, for or match", wp_at) }
     wp_at += 6
     wp_trivia(text)
     if wp_at_text(text, "$[") { wp_fail_interpolation(text) }
@@ -890,23 +899,22 @@ fn parse_template(text: Str) I32 {
         tw_reactive = 1
         wp_trivia(text)
     }
-    while (wp_at_text(text, "@style")) {
-        wp_style(text)
-        wp_trivia(text)
-    }
-    while (wp_at_text(text, "@document")) {
-        wp_at += 9
-        wp_trivia(text)
-        if wp_char(text) != 123 { wutu_fail("expected document CSS block", wp_at) }
-        tw_global.push(intern_text(wp_css_block(text)))
-        wp_trivia(text)
-    }
+    // Its CSS, in any order.
     let scoped_at = wp_at
-    while (wp_at_text(text, "@scoped")) {
-        wp_at += 7
-        wp_trivia(text)
-        if wp_char(text) != 123 { wutu_fail("expected scoped CSS block", wp_at) }
-        tw_scoped.push(intern_text(wp_css_block(text)))
+    while (true) {
+        if wp_style_ahead(text) { wp_style(text) }
+        else if wp_at_text(text, "@document") {
+            wp_at += 9
+            wp_trivia(text)
+            if wp_char(text) != 123 { wutu_fail("expected document CSS block", wp_at) }
+            tw_global.push(intern_text(wp_css_block(text)))
+        } else if wp_at_text(text, "@scoped") {
+            if tw_scoped.len() == 0 { scoped_at = wp_at }
+            wp_at += 7
+            wp_trivia(text)
+            if wp_char(text) != 123 { wutu_fail("expected scoped CSS block", wp_at) }
+            tw_scoped.push(intern_text(wp_css_block(text)))
+        } else { break }
         wp_trivia(text)
     }
     if wp_char(text) == 64 { at_directive(text, wp_at, false) }
@@ -983,13 +991,16 @@ fn parse_branch(text: Str, n: I32, otherwise: Bool) Void {
     let open = wp_at
     if wp_char(text) != 123 { wutu_fail("expected {", wp_at) }
     wp_at += 1
+    wp_branches += 1
     while (true) {
         wp_trivia(text)
         if wp_done(text) { wutu_fail("unterminated branch", open) }
         if wp_char(text) == 125 {
             wp_at += 1
+            wp_branches -= 1
             return
         }
+        if wp_style_ahead(text) { wp_style(text) }
         if wp_char(text) == 59 {
             wp_at += 1
             continue
@@ -1229,7 +1240,7 @@ fn parse_telement(text: Str) I32 {
             continue
         }
         if tag == "html" and wp_at_text(text, "@scoped") { wutu_fail("a page's CSS is @document: @scoped is a component's", wp_at) }
-        if tag == "html" and wp_at_text(text, "@style") {
+        if wp_style_ahead(text) {
             wp_style(text)
             continue
         }
@@ -1382,7 +1393,7 @@ fn parse_element_statement(text: Str, n: I32) Void {
         let q = p + 1
         while (q < text.len() and is_name_code(text.get(q))) { q += 1 }
         let name = text.slice(p + 1, q)
-        if in_words("reactive island style document", name) { wutu_fail(`@${name} goes first in the template, before its root element`, p) }
+        if in_words("reactive island document", name) { wutu_fail(`@${name} goes first in the template, before its root element`, p) }
         wutu_fail(`events are written on ${name} = handler (or on ${name} { … })`, p)
     }
     if c == 46 and assignment_head(text, p + 1, true) {
@@ -1416,7 +1427,7 @@ fn at_directive(text: Str, p: I32, inside: Bool) Void {
     if inside and name == "unmanaged" { wutu_fail("expected a line break or ; after @unmanaged", q) }
     if inside and in_words(head, `@${name}`) { wutu_fail(`@${name} goes first in the template, before its root element`, p) }
     if not inside and name == "unmanaged" { wutu_fail("@unmanaged goes inside the element it is for: div { @unmanaged }", p) }
-    if not inside and in_words(head, `@${name}`) { wutu_fail(`@${name} is repeated or out of order: a template begins with ${head}, in that order, @reactive and @island at most once`, p) }
+    if not inside and in_words(head, `@${name}`) { wutu_fail(`@${name} is repeated or out of order: a template begins with @reactive or @island, at most once, then its CSS (@style, @document, @scoped)`, p) }
     let known = if inside { "@unmanaged" } else { head }
     let near = closest_word(known, `@${name}`)
     let hint = if near.len() > 0 { `did you mean ${near}?` }

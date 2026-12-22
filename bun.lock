@@ -4,23 +4,33 @@
   "workspaces": {
     "": {
       "name": "utu",
+      "dependencies": {
+        "esbuild": "^0.27.4",
+        "typescript": "5.9.3",
+      },
       "devDependencies": {
         "@bytecodealliance/jco-transpile": "^0.23.0",
         "@floating-ui/dom": "1.8.0",
         "@types/node": "26.6.2",
         "@vscode/test-web": "^0.0.80",
         "@vscode/vsce": "^3.7.1",
-        "esbuild": "^0.27.4",
         "linkedom": "^0.18.12",
         "mitt": "3.0.1",
         "nanoid": "6.0.1",
         "playwright": "1.62.0",
         "tree-sitter-cli": "^0.26.7",
-        "typescript": "5.9.3",
         "vscode-oniguruma": "^2.0.1",
         "vscode-textmate": "^9.3.2",
         "web-tree-sitter": "^0.26.7",
       },
+      "peerDependencies": {
+        "@bytecodealliance/jco-transpile": "^0.23.0",
+        "playwright": ">=1.62.0",
+      },
+      "optionalPeers": [
+        "@bytecodealliance/jco-transpile",
+        "playwright",
+      ],
     },
   },
   "packages": {

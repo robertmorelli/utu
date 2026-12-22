@@ -98,9 +98,9 @@ a loop. An element has one id. An event name one edit (or swap) from a common
 DOM event (`on clik`, `on chnage`) is an error; another name is a custom
 event: two edits from one (`on unmount`), or one that adds to a DOM event's
 name (`on changed`, `on resized`). `@reactive`,
-`@island`, `@style`, `@document` and `@scoped` come before the root element; inside an
-element, `@unmanaged;` and CSS at-rules (`@media`, `@container`, …) are the
-only `@` forms, and any other is an error. Interpolated strings become text, never HTML.
+`@island`, `@document` and `@scoped` come before the root element (the last two
+and `@style` in any order); inside an element, `@style`, `@unmanaged;` and CSS
+at-rules (`@media`, `@container`, …) are the only `@` forms, and any other is an error. Interpolated strings become text, never HTML.
 Written strings take Utu's escapes: `"say \"hi\"";`, `"\u2192";`, `"\\";`.
 A number or Bool in a text hole shows as its `str()`: `| state.count`.
 
@@ -742,8 +742,10 @@ mod theme {
 }
 ```
 
-Install it with `@style theme.sheet();` first in the template, before its root
-(inside `html { … }`, or a `wn`'s body), not at the file's top level. Identical sheets
+Install it with `@style theme.sheet()`: before a template's root element, or in any
+element of it (`html`, `head`, `body`, …), not at the file's top level. It applies to the whole
+document wherever it is written, and is installed once, so it cannot go in an `if`,
+`for` or `match`. Identical sheets
 are installed once, including during hydration, and several `@style` lines
 install in source order. Static (non-reactive) projects support `@style` too. The compiler preserves the raw
 CSS payload: it has no property, selector, value, or at-rule allowlist. Browser

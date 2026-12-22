@@ -1,11 +1,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
-import {chromium} from 'playwright';
 
 // Build-only browser rendering. Nothing from Playwright is shipped to the client.
 // `title`: the --title given, kept when the page's own head has none.
 export async function prerender(outDir, { title = null } = {}) {
+  // (Optional: only prerendering needs it.)
+  const {chromium}=await import('playwright').catch(error=>{
+    if(error?.code!=='ERR_MODULE_NOT_FOUND')throw error;
+    throw Object.assign(Error('Prerendering needs playwright'),{missing:'playwright'});
+  });
   const root=path.resolve(outDir);
   const server=http.createServer(async(req,res)=>{
     try {

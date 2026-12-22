@@ -26,6 +26,8 @@ const commands = [
   ['node', './scripts/test-stdlib.mjs'],
   ['node', './scripts/test-simd.mjs'],
   ['node', './scripts/test-bytes.mjs'],
+  ['node', './scripts/dts-abi-tests.mjs'],
+  ['node', './scripts/dts-deep-tests.mjs'],
   ['node', './scripts/test-compiler-regressions.mjs'],
   ['node', './scripts/test-profile.mjs'],
   // Optimized early, as an editor's long session would have it.

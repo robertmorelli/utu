@@ -18,6 +18,7 @@ node cli/utu.mjs lsp
 | find references, highlights | every name that resolves to the declaration, in the program and in the files that import its file (open or not, directly or through another); a protocol's member, the functions implementing it (`fn P[T].m`), and the fields satisfying a getter or setter (`struct S[P]: \| w: I32` for `get w`) are one name |
 | rename | the same names; refused when the file would then make a mistake it did not (a keyword, a type's name, a name already there), or when a name would then mean another declaration (one renamed, captured by a closure's parameter or a local nearer it; another's, captured by the renamed one), in every program it edits; refused, not made in part, when a file that imports the name's file cannot be read, does not parse, or stops at an import that does not resolve; the standard library and `main` are not renamed |
 | outline | the file's types, functions, globals, fields, and variants, nested |
+| formatting | the whole file, as `utu format` lays it out (the editor's tab options do not apply); a file that does not parse is left as is |
 | semantic tokens | each name colored by what it names (function, parameter, field, …) |
 | completion | after `e.` (a name, a field, a call, an index), the fields of e's type and its methods; after `e?.`, those of what a nullable e holds; after `M.`, what module M holds; after `T.`, a type's variants, functions and methods; elsewhere, the function's locals, the file's declarations, the prelude's types, and the keywords |
 
@@ -30,6 +31,8 @@ a question about another file, or after an edit, builds again. The names come
 from the compiler's resolution tables (`node_decl`, `decl_node`), read in
 place through `src/selfhost/query.js`; types come from the last check
 (`decl_checked_type`).
+
+A file that does not parse shows each broken declaration's first error, up to 20.
 
 While a file does not parse (or an import does not resolve), hover,
 definition, references, highlights, the outline and semantic tokens answer

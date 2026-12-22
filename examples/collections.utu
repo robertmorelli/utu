@@ -1,0 +1,56 @@
+// Maps and sets: std:IntMap, std:Map, std:Set, and a key of one's own (std:Key).
+using IntMap from std:IntMap
+using Map from std:Map
+using Set from std:Set
+using Key from std:Key
+
+struct Cell[Key]:
+    | x: I32
+    | y: I32
+
+fn Key[Cell].hash |c| () I32 => c.x * 31 + c.y
+
+fn Key[Cell].same |a| (b: Cell) Bool => a.x == b.x and a.y == b.y
+
+lib {
+    fn int_map() Str {
+        let names = IntMap[Str].new()
+        names.set(7, "seven")
+        names.set(-1, "minus one")
+        names.set(7, "SEVEN")
+        let had = names.remove(-1)
+        return `${names.len()} ${names.get(7, "?")} ${names.get(-1, "?")} ${had} ${names.remove(5)}`
+    }
+
+    // 0 to 999 set, the multiples of 3 removed: how many are left, their sum by keys(), and wrong answers.
+    fn int_map_removals() Str {
+        let m = IntMap[I32].new()
+        for (0 ..< 1000) |i| m.set(i * 64, i)
+        for (0 ..< 1000) |i| { if i % 3 == 0 { m.remove(i * 64) } }
+        let bad = 0
+        for (0 ..< 1000) |i| { if m.get(i * 64, -1) != (if i % 3 == 0 { -1 } else { i }) { bad += 1 } }
+        return `${m.len()} ${m.keys() map |k| { k / 64 } sum} ${bad}`
+    }
+
+    fn map_removals() Str {
+        let m = Map[I64, I32].new()
+        for (0 ..< 1000) |i| m.set(i.i64() * 4294967296, i)
+        for (0 ..< 1000) |i| { if i % 3 == 0 { m.remove(i.i64() * 4294967296) } }
+        let bad = 0
+        for (0 ..< 1000) |i| { if m.get(i.i64() * 4294967296, -1) != (if i % 3 == 0 { -1 } else { i }) { bad += 1 } }
+        return `${m.len()} ${m.keys() map |k| { m.get(k, 0) } sum} ${bad}`
+    }
+
+    fn own_key() Str {
+        let board = Map[Cell, Str].new()
+        board.set(Cell { x: 1, y: 2 }, "rook")
+        return `${board.get(Cell { x: 1, y: 2 }, "empty")} ${board.get(Cell { x: 2, y: 1 }, "empty")} ${board.keys().len()}`
+    }
+
+    fn set() Str {
+        let seen = Set[Str].new()
+        let fresh = "a b a c b".split(" ") filter |w| { seen.add(w) } count
+        let had = seen.remove("a")
+        return `${fresh} ${had} ${seen.has("a")} ${seen.has("b")} ${seen.values().len()} ${Set[Bool].new().values().len()}`
+    }
+}

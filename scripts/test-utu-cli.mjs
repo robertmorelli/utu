@@ -384,6 +384,14 @@ using console from std:console
   assert.equal(r.status, 0, r.stderr);
   assert.equal(await printed(() => import(pathToFileURL(path.join(dir, 'abi.mjs')).href).then(m => m.exports.main())), '42');
 
+  // A site and an executable too, wherever their output goes (the glue is written there).
+  await write('abi-page.utu', 'using Api from "./bindings/Api.abi.json"\nhtml { body { p { | Api.twice(21.0) } } }\n');
+  r = utu('build', 'abi-page.utu', '-o', 'site/deep', '--no-prerender');
+  assert.equal(r.status, 0, r.stderr);
+  r = utu('build-exe', 'abi.utu', '-o', 'abi-exe');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(spawnSync(path.join(dir, 'abi-exe'), { encoding: 'utf8' }).stdout.trim(), '42');
+
   // A module and the least JavaScript that loads it.
   r = utu('build', 'good.utu', '-o', 'out');
   assert.equal(r.status, 0, r.stderr);

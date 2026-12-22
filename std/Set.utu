@@ -1,0 +1,41 @@
+//! Distinct values of any type that implements `Key`: `using Set from std:Set`.
+//!
+//! ```
+//! let seen = Set[Str].new()
+//! seen.add("a")           // true: it is new
+//! seen.add("a")           // false
+//! seen.has("a")           // true
+//! ```
+//!
+//! The integers, Bool and Str are keys; `std:Key` says how a type of your own
+//! is. It is a `std:Map` whose values say nothing.
+
+using Key from std:Key
+using Map from std:Map
+
+mod Set[K[Key]] {
+    struct &:
+        | map: Map[K, Bool]
+
+    /// An empty set.
+    fn &.new() & { return &{ map: Map[K, Bool].new() } }
+
+    /// How many values it has.
+    fn &.len |self| () I32 { return self.map.len() }
+
+    /// Whether it has `value`.
+    fn &.has |self| (value: K) Bool { return self.map.has(value) }
+
+    /// Adds `value`; whether it is new.
+    fn &.add |self| (value: K) Bool {
+        let before = self.map.len()
+        self.map.set(value, true)
+        return self.map.len() > before
+    }
+
+    /// Removes `value`; whether it had it.
+    fn &.remove |self| (value: K) Bool { return self.map.remove(value) }
+
+    /// Its values, in no particular order.
+    fn &.values |self| () Array[K] { return self.map.keys() }
+}

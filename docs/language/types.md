@@ -58,31 +58,25 @@ parameterized module instance — records both `type-name` and `type-repr`
 in the registry. There is no special case for scalars, no separate path
 for host references, no dual mechanism. One registry, two axes.
 
-## What this enables (without committing to it yet)
+## Host types
 
-A future `.d.ts` ingester can emit many distinct utu type-names that
-share an `Externref` representation:
+The `.d.ts` linker (`tools/dts`, see [TypeScript ABI](typescript-abi.md))
+relies on this split. It gives each declared type its own type-name over one
+`Externref` representation:
 
-- `Document`, `Element`, `Node`, `Response`, … — distinct nominal
-  types, all `Externref` underneath.
+- `Browser.Document`, `Browser.Element`, `Browser.Node`, `Browser.Response`,
+  … are distinct nominal types, all `Externref` underneath.
 - The typechecker prevents accidental cross-assignment between them.
-- Codegen treats them uniformly as `Externref` parameters / fields.
-
-The ingester is downstream and not yet committed. The split is
-upstream and worth landing on its own merits — it cleans up the
-existing scalar plumbing and prepares the ground for any future
-nominal-over-shared-repr work.
+- Codegen treats them uniformly as `Externref` parameters and fields.
 
 ## Where this is enforced
 
-- **Registry** (`link-type-decls.js` and adjacent passes) — records both
-  axes for every type declaration.
-- **Typechecker** (resolve-bindings, infer-types, resolve-methods,
-  validate-analysis, type-rules) — compares by `type-name`.
-- **Codegen** (codegen/types.js, codegen/heap-types.js, intrinsics, expr,
-  fn) — resolves through the registry to `type-repr`. The only legitimate
-  place that hardcodes name-to-repr knowledge is the five-family wasm
-  scalar namespace table in codegen/types.js, which is unavoidable.
+- **Types** (`selfhost/types.utu`) records what each type is and its
+  representation.
+- **The checker** (`selfhost/check.utu`, `selfhost/resolve.utu`) compares by
+  type-name.
+- **Code generation** (`selfhost/gen.utu`, `selfhost/wasm.utu`) takes the
+  representation.
 
-If a change violates the invariant — typechecker peeking at `type-repr`
-or codegen branching on `type-name` — it does not land.
+If a change violates the invariant — the checker peeking at `type-repr`
+or code generation branching on `type-name` — it does not land.

@@ -57,6 +57,9 @@ lib {
         kept_reactive = -1
     }
 
+    /// Whether what was sealed is still held: a tool that parses text of its own (the formatter, grep) drops it.
+    fn sealed() Bool => kept[0] > 0
+
     /// A view of a document, its JSON at `at`, serving no import yet.
     fn abi_resident_view(doc: I32, at: I32) I32 => abi_add_view(-1, doc, at)
 

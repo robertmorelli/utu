@@ -189,7 +189,7 @@ mod stdlib {
         return \\using IntMap from std:IntMap
         \\
         \\main {
-        \\    let squares = IntMap.new()
+        \\    let squares = IntMap[I32].new()
         \\    for (0 ..< 100) |i| { squares.set(i * 7, i * i) }
         \\    console.log(`${squares.len()} ${squares.get(21, -1)} ${squares.get(22, -1)} ${squares.has(693)}`)
         \\}
@@ -558,9 +558,32 @@ mod stdlib {
     }
     fn intmap_rows() Array[Str] {
         return [
-        "IntMap.new()::an empty map from I32 to I32",
+        "IntMap[V].new()::an empty map from I32 to V",
         "m.set(key, value)  m.get(key, missing)::insert or replace; read with a default",
-        "m.has(key)  m.len()::membership; size"
+        "m.has(key)  m.len()  m.remove(key)::membership; size; whether there was one to remove",
+        "m.keys()::its keys, in no particular order"
+        ]
+    }
+    fn map_sample() Str {
+        return \\using Map from std:Map
+        \\using Set from std:Set
+        \\
+        \\main {
+        \\    let names = Map[I64, Str].new()
+        \\    names.set(7, "seven")
+        \\    let seen = Set[Str].new()
+        \\    let fresh = seen.add("a")
+        \\    console.log(`${names.get(7, "?")} ${names.get(8, "?")} ${fresh} ${seen.add("a")}`)
+        \\}
+        \\// seven ? true false
+        \\using console from std:console
+    }
+    fn map_rows() Array[Str] {
+        return [
+        "Map[K, V].new()  Set[K].new()::an empty map, or set, of any K that implements Key",
+        "m.set  m.get  m.has  m.remove  m.len  m.keys::as StrMap's",
+        "s.add(x)  s.has(x)  s.remove(x)  s.len()  s.values()::add and remove say whether they changed it",
+        "a.hash()  a.same(b)::the protocol Key (std:Key): integers, Bool and Str have it; implement it for your own type"
         ]
     }
     fn interner_rows() Array[Str] {
@@ -653,7 +676,7 @@ mod stdlib {
         "Bool M32 M64 M128 V128 I31 Externref::booleans, masks, SIMD, references (prelude)",
         "Str::host strings and text methods (prelude)",
         "Array[T] Found[T] Group[K, T]::arrays and iterator results (prelude)",
-        "Buffer List StrMap IntMap Interner::growing arrays, persistent edits, hash maps, interning (using)",
+        "Buffer List StrMap IntMap Map Set Interner::growing arrays, persistent edits, hash maps, interning (using)",
         "Ord Order[T[Ord]]::an order, and max, sort, search for any type with one (using)",
         "SegmentTree PersistentSegmentTree Spatial::range and 2D indexes (using)",
         "Promise[T] Stream[T]::JavaScript promises and async iterables (prelude)",
@@ -799,9 +822,12 @@ mod stdlib {
             |> module("StrMap[V]", "Str keys to any values. Open addressing, no tombstones.", "using StrMap from std:StrMap;")
             |> code.block(strmap_sample())
             |> api(strmap_rows())
-            |> module("IntMap", "I32 keys to I32 values, without a host call.", "using IntMap from std:IntMap;")
+            |> module("IntMap[V]", "I32 keys to any values, without a host call.", "using IntMap from std:IntMap;")
             |> code.block(intmap_sample())
             |> api(intmap_rows())
+            |> module("Map[K, V]  Set[K]", "Keys of any type that implements Key: the integers, Bool, Str, or your own.", "using Map from std:Map;")
+            |> code.block(map_sample())
+            |> api(map_rows())
             |> module("Interner", "Byte strings to dense ids. A key is a string (its UTF-8 bytes), or bytes fed one at a time from an array or a mem.", "using Interner from std:Interner;")
             |> code.block(interner_sample())
             |> api(interner_rows())

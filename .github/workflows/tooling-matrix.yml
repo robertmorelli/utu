@@ -36,8 +36,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Reject runtime dependencies
-        run: node -e 'const d=require("./package.json").dependencies||{}; if(Object.keys(d).length){console.error("Runtime deps not allowed:",d); process.exit(1)}'
+      - name: Reject undeclared runtime dependencies
+        run: node -e 'const d=Object.keys(require("./package.json").dependencies||{}).filter(n=>!["esbuild","typescript"].includes(n)); if(d.length){console.error("Runtime deps not allowed (docs/compiler/principles.md, 3):",d); process.exit(1)}'
 
       - name: Install test browsers
         run: bunx playwright install --with-deps chromium webkit
@@ -78,8 +78,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Reject runtime dependencies
-        run: node -e 'const d=require("./package.json").dependencies||{}; if(Object.keys(d).length){console.error("Runtime deps not allowed:",d); process.exit(1)}'
+      - name: Reject undeclared runtime dependencies
+        run: node -e 'const d=Object.keys(require("./package.json").dependencies||{}).filter(n=>!["esbuild","typescript"].includes(n)); if(d.length){console.error("Runtime deps not allowed (docs/compiler/principles.md, 3):",d); process.exit(1)}'
 
       - name: Install test browsers
         run: bunx playwright install chromium webkit
