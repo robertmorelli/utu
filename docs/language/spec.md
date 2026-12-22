@@ -818,6 +818,7 @@ let _ = expr      // evaluated, its value dropped; `_` may repeat and is never r
 
 // assert / fatal
 assert cond            // in `utu test`, a failed `assert a == b` prints both sides: Failed assert: 3 == 4
+                       // and of `assert a and b`, the half that failed
 fatal
 
 // break: leave the innermost loop; `break name` leaves the block `name: { … }`

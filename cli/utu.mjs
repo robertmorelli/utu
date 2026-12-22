@@ -634,9 +634,14 @@ function comparedIn(exports) {
     seen = count.value;
     if (failed !== 1 || !(error instanceof WebAssembly.RuntimeError) || !/unreachable/i.test(error.message)) return null;
     const op = exports['assert:op'].value;
+    // Of an `and`, the half that failed, on one line.
+    let half = exports['assert:half'].value?.replace(/\s+/g, ' ') ?? null;
+    if (half?.length > 80) half = `${half.slice(0, 80)}…`;
+    if (!op) return `\`${half}\` is false`;
     let left = exports['assert:left'].value, right = exports['assert:right'].value;
     if (op > 8) [left, right] = quotedSides(left, right);
-    return `${left} ${COMPARISONS[(op - 1) % 8]} ${right}`;
+    const sides = `${left} ${COMPARISONS[(op - 1) % 8]} ${right}`;
+    return half && half !== sides ? `${sides}, in \`${half}\`` : sides;
   };
 }
 

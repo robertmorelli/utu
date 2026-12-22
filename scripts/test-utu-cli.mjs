@@ -357,7 +357,7 @@ test "ok" { assert two() == 2 }
     ['u32', ': 4000000000 < 5'], ['i64', ': 9007199254740993 != 9007199254740993'], ['u64', ': 18446744073709551615 == 1'],
     ['bool', ': true == false'], ['str', ': "a\\"b" == "ab"'],
     ['long', `: …"${'x'.repeat(30)}left" == …"${'x'.repeat(30)}right"`],
-    ['enum', ': North == East'], ['distinct', ': 3 == 4'], ['struct', ''], ['bare', ''], ['and', ''], ['null', ''],
+    ['enum', ': North == East'], ['distinct', ': 3 == 4'], ['struct', ''], ['bare', ''], ['and', ': 2 == 3, in `two() == 3`'], ['null', ''],
     ['fatal', null], ['bounds', null], ['closure', ': 8 == 7'], ['once', ': 2 == 1'],
   ];
   for (const mode of ['debug', 'small', 'fast']) {
@@ -367,6 +367,40 @@ test "ok" { assert two() == 2 }
       assert.ok(lines[i].startsWith(`FAIL ${name}: ${what}  at sides.utu:`), `${mode}: ${lines[i]}`);
     }
     assert.match(lines[sides.length], /^pass ok /);
+  }
+  // Of `assert a and b`, the half that failed.
+  await write('halves.utu', `fn two() I32 => 2
+fn yes(b: Bool) Bool => b
+test "first" { assert two() == 3 and two() == 2 }
+test "second" { assert two() == 2 and two() == 3 }
+test "call" { assert two() == 2 and yes(false) }
+test "three" { assert two() == 2 and (yes(true) and "a" == "b") and yes(false) }
+test "or half" { assert yes(true) and (two() == 1 or two() == 3) }
+test "not" { assert yes(true) and not yes(true) }
+test "null" { let s: ?Str = null
+    assert two() == 2 and s != null }
+test "lines" { assert two() == 2
+        and two() ==
+          4 }
+test "literal" { let n = 2
+    assert n > 0 and 1 == 2 }
+test "or" { assert two() == 1 or two() == 3 }
+test "plain" { assert yes(false) }
+test "inner" { let f = cl(x: I32) Bool { assert x == 1 and x == 1
+        return false }
+    assert f(1) and two() == 2 }
+test "ok" { assert two() == 2 and yes(true) and two() != 3 }
+`);
+  for (const mode of ['debug', 'small', 'fast']) {
+    const said = utu('test', 'halves.utu', '-O', mode).stdout.split('\n').map(line => line.replace(/ {2}(at|in) .*| \([0-9.]+ ms\)/g, ''));
+    assert.deepEqual(said.slice(0, 13), [
+      'FAIL first: Failed assert: 2 == 3, in `two() == 3`', 'FAIL second: Failed assert: 2 == 3, in `two() == 3`',
+      'FAIL call: Failed assert: `yes(false)` is false', 'FAIL three: Failed assert: "a" == "b"',
+      'FAIL or half: Failed assert: `two() == 1 or two() == 3` is false', 'FAIL not: Failed assert: `not yes(true)` is false',
+      'FAIL null: Failed assert: `s != null` is false', 'FAIL lines: Failed assert: 2 == 4, in `two() == 4`',
+      'FAIL literal: Failed assert: 1 == 2', 'FAIL or: Failed assert', 'FAIL plain: Failed assert',
+      'FAIL inner: Failed assert: `f(1)` is false', 'pass ok',
+    ], mode);
   }
   // Two that fail at once: whose the values are is not known, so neither has any.
   await write('both.utu', `let tick: fun() Promise[I32] = @es/\\ () => Promise.resolve(1) \\/

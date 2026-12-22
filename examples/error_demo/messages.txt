@@ -8771,7 +8771,7 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/syntax/18_struct_with_braces.utu
- ERROR  Expected ':', got '{'
+ ERROR  Each field goes on its own line, with a bar: | x: F64
         parse-error · examples/error_demo/syntax/18_struct_with_braces.utu:3:14
 
  1 │ // What: a struct declared with C/Rust-style braces instead of `|` field lines.

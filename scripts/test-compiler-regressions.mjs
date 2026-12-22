@@ -3552,6 +3552,30 @@ test "box" { assert Box[I32].new(3).get() == tools.larger(3, 2) }
   assert.equal(sizes.at(-1), sizes[1]);
   checked++;
 }
+// A field, variant or member with no `|` before it: how it is written. The declaration after one is none of its own.
+for (const [source, message] of [
+  ['struct A: year: I32 |\n', 'Each field goes on its own line, with a bar: | year: I32'],
+  ['struct A:\n    | day: I32\n    year: ?Array[I32] // when\n', 'Each field goes on its own line, with a bar: | year: ?Array[I32]'],
+  ['struct A { year: I32, month: I32 }\n', 'Each field goes on its own line, with a bar: | year: I32'],
+  ['struct A = { year: I32 }\n', 'Each field goes on its own line, with a bar: | year: I32'],
+  ['struct A(year: I32)\n', 'Each field goes on its own line, with a bar: | year: I32'],
+  ['struct A {}\n', 'Each field goes on its own line, with a bar: | x: I32'],
+  ['struct A:\n    | year: I32, month: I32\n', 'Each field goes on its own line, with a bar: | month: I32'],
+  ['mod m {\n    struct &: v: I32\n}\n', 'Each field goes on its own line, with a bar: | v: I32'],
+  ['enum E: A | B\n', 'Each variant goes on its own line, with a bar: | A'],
+  ['enum E { A, B }\n', 'Each variant goes on its own line, with a bar: | A'],
+  ['enum(U8) E:\n    | A { }\n    B\n', 'Each variant goes on its own line, with a bar: | B'],
+  ['proto P: name(I32, Str) Str\n', 'Each member goes on its own line, with a bar: | name(I32, Str) Str'],
+  ['enum(U8) E:\n    | A = MAX\n', "Unexpected 'MAX'"],
+  ['enum E { red }\n', 'Each variant goes on its own line, with a bar: | red'],
+  ['struct A:\n    | year: I32\nlimit: I32\n', "Unexpected 'limit'"],
+  ['enum E:\n    | A\n\nfoo\n', "Unexpected 'foo'"],
+  ['struct A:\n    | year: I32\nfn f() Void { let x = , 1 }\n', "Unexpected ','"],
+]) {
+  const { diagnostics } = await compileFile(utu, await write(`${source}main { }\n`));
+  assert.equal(diagnostics[0]?.message, message, source);
+  checked++;
+}
 // The projects above, each linked to its packages, leave no TypeScript program behind (each kept its own: 2 GB here).
 {
   v8.setFlagsFromString('--expose-gc');
