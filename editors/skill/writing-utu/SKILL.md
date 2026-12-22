@@ -172,7 +172,7 @@ main {
 }
 ```
 
-- `x orelse fatal` when absence is a bug; `orelse default` otherwise; `promote` to branch.
+- `x orelse fatal` when absence is a bug; `orelse default` otherwise; `promote` to branch. With nothing to do for null, leave the `~>` arm out: `promote cb { |f| => f(x), }`, never `~> {}`.
 - `a?.b` is a `?B`: null when `a` is, and the rest of the chain (`a?.b.c`, `a?.m(f())`) does not run: `user.address?.city orelse "unknown"`. `a?.b = v` assigns only when `a` is present.
 - Expected failures return `Result[T, E]` (in the prelude, no `using`): `Result[I32, Str].ok(n)` / `.err(msg)`, read with `is_ok() is_err() value() error() value_or(d)` (not `orelse`: a Result is never null), propagate with `try` (docs/language/errors.md). There is no Void value: a step that only fails returns `Result[Bool, E]` (`.ok(true)`) or `?E` (null when it worked). Bugs `fatal`/`assert`: both bare (`~> fatal`, `assert x > 0`), with no message.
 
@@ -191,10 +191,10 @@ fn largest(a: $T, b: T) T => if a > b { a } else { b }
 
 main {
     let xs = [3, 1, 4, 1, 5, 9]
-    let big = xs filter |x| { x > 2 } map |x| { x * 10 } collect(I32)
+    let big = xs filter |x| { x > 2 } map |x| { x * 10 } collect
     console.log(big)
     console.log(xs fold (0) |acc, x| { acc + x })
-    console.log(xs sort(I32) |a, b| { a < b })
+    console.log(xs sort |a, b| { a < b })
     for (evens(7)) |e| console.log(e)
     console.log(largest(2.5, 1.0))
 
@@ -218,9 +218,9 @@ main {
 }
 ```
 
-- Pipelines (`map filter take skip zip flat_map scan` → `fold sum count any all each collect(T) sort(T) group_by first_where …`, docs/language/iterators.md) compile to one loop, no closures, no intermediate arrays. Prefer them to index loops that push.
+- Pipelines (`map filter take skip zip flat_map scan` → `fold sum count any all each collect sort group_by first_where …`, docs/language/iterators.md) compile to one loop, no closures, no intermediate arrays. Prefer them to index loops that push.
 - `count` and `len()` give an I32, `sum` the element's type. Every number type converts to itself too (`x.f64()` on an F64), so a generic body can write `x.f64()` for any T. `zip(other)` takes an array, not a range; a stage's index is its second capture: `xs map |x, i| { … }`.
-- `collect(T)` / `sort(T)` name the element type. A pipeline must end in a terminal; parenthesize before piping again.
+- `collect`, `sort`, `partition`, `min_by`, `max_by`, `first_where` and `reduce` need no element type: write one, `collect(Named)`, only to keep the values as another type (an array of a protocol) when nothing expects it. `group_by(T, K)` and `distinct_by(T, K)` always take theirs. A pipeline must end in a terminal; parenthesize before piping again.
 - A range starts a pipeline: `(0 ..< n) fold (0) |acc, i| { acc + xs[i] }`; a scalar does not ("Cannot pipe I32").
 - Loops: `for (xs) |x|`, `for (0 ..< n) |i|` (exclusive), `0 ... n` (inclusive), `for (xs, 0 ..< n) |x, i|`, `while (cond) { … }` (parentheses required). A `for` loops over an array, range or generator, not a pipeline: `xs take(4) each |h| { … }`. Loop captures are read-only.
 - `gn g(…) T { yield … }` generators are expanded inline at the `for`; they are not values and start no pipeline (`g(n) sum` is an error): `for (g(n)) |x| total += x`.
@@ -231,7 +231,7 @@ main {
 - A statement drops its value (`p.then(…)`, `m.remove(k)`); `let _ = e` also works.
 - A pipeline's index (`each |x, i|`) is U64: compare with `i.i32()`. A range counter has its ends' type.
 - Searching: `for (xs) |x| { if … { return x } }` then `return null`, not a `found` variable set in a loop. Conditional list parts: build each, then `chain`.
-- `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing. `min_by`/`max_by` name the type and take a less-than: `items min_by(Item) |a, b| { a.price < b.price } orelse fatal`.
+- `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing. `min_by`/`max_by` take a less-than: `items min_by |a, b| { a.price < b.price } orelse fatal`.
 - Return `?T`, not `""` or `-1`, when "nothing" is a real answer. A state with a few values is an enum, never a `Str`; behaviour goes on it as methods (`fn Page.path |p| () Str`). An enum that crosses JSON or the DOM spells its variants as the wire does, so `@json` and `E.name(v)` need no code.
 - A struct field or array element can't be a `fun` ("cannot be stored; use cl"): pass the `fun` as a parameter where it is used, or store a `cl` (`let fs: Array[cl(I32) I32] = [double, inc]`: a named fn decays to it).
 - A braced closure returns with `return` (`cl(i) I32 { return i * i }`); without it, it gives Void.
@@ -304,7 +304,7 @@ main {
 - Strings have no `*`: repeat with a loop into a `Buffer[Str]` and `"".join(…)`.
 - Arrays have no `==`: compare `len()` and elements, or a pipeline's `all`.
 - Bits: `I32.clz(x)`, `I32.ctz(x)`, `I32.popcnt(x)` (and on U32, I64, U64) are functions, not methods.
-- Globals: `let limit: I32 = 9` at the top level says its type (`let x = 9` and `const x` are errors there); a global array or struct is shared state.
+- Globals: `let limit: I32 = 9` at the top level says its type (`let x = 9` and `const x` are errors there), unless its value starts with the type: `let seen = StrMap[Bool].new()`, `let state = State { … }`. A global array or struct is shared state.
 - These keywords cannot name a value or parameter: `new if match loop alt promote try for while break continue defer errdefer yield return let cl fatal prune await assert not true false null`. Write `before`/`after`, not `old`/`new`.
 - Names: values and functions start lowercase (`let cols = 32`, not `let W`), types and mods with a capital.
 - Logic: `and or not xor`, not `&& || !`. `else if`, not `elif`. `let`, not `const`, in a function.
@@ -313,7 +313,7 @@ main {
 
 - `@es/\ js \/` binds JS: `let host_log: fun(Str) Void = @es/\ (s) => console.log(s) \/` (std/console.utu). A body ends at the first `\/` that closes no nested `@name/\`: a regex's `/\s+/` is fine, but a `\/` in one (`/a\/b/`) ends the body; write `[/]`.
 - Typed browser/JS APIs: `using Browser from std:Browser`, `using JS from std:JS` (docs/language/typescript-abi.md). A file with Wutu (`wn`, `html { }`, `@wutu`) has `Browser` without the `using`.
-- Promises run at once when started: `let ps = xs map |x| { fetch(x) } collect(Promise[Str])`, then `for (ps) |p| out.push(await p)` waits for them together (no `Promise.all` needed; a native array is opaque to JS). A caught rejection `catch |e|` is an Externref: `${e}` or `e.str()` gives its text.
+- Promises run at once when started: `let ps = xs map |x| { fetch(x) } collect`, then `for (ps) |p| out.push(await p)` waits for them together (no `Promise.all` needed; a native array is opaque to JS). A caught rejection `catch |e|` is an Externref: `${e}` or `e.str()` gives its text.
 - `await` takes a `Promise[T]` only: a utu `fn` that awaits inside is called plainly (`let n = total()`, not `await total()`; "Cannot await I32").
 - `Promise[T]` is a real JS promise: `await p` in any `fn` or closure (needs JSPI: Chrome 126+, Safari 27+, Node 23+, Bun); a closure the host calls that awaits is an async JS function. `.then(cl(v) { … })` everywhere. No `async` keyword. A named `fn` that awaits can't be given to the host: pass `cl() Void { go() }`.
 - Use `await` by default, not nested `.then`s; `.then` is for work the next lines don't wait for. One `await` makes the whole module fail to load on a host without JSPI (Safari 26 and older): a site that must run there uses `.then` throughout.
@@ -420,7 +420,7 @@ bun cli/utu.mjs display:host-calls FILE   # each host call: where, its JS glue, 
 | `a?.b == 1` | `(a?.b orelse 0) == 1` | No == for ?I32 |
 | `let x = 1;` | `let x = 1` | accepted, but not idiomatic: no `;` at line ends |
 | `-1` or a flag for "no number" | return `?I32`, read with `orelse`/`promote` | (unidiomatic) |
-| index loop that pushes | `xs filter … map … collect(T)` | (unidiomatic, slower) |
+| index loop that pushes | `xs filter … map … collect` | (unidiomatic, slower) |
 | `n.popcnt()` on I32 | `I32.popcnt(n)` | I32.popcnt is a function, not a method: I32.popcnt(value) |
 | `@ir/\ <ir-i64-add/> \/` | `<ir-i64-add><ir-ident name="a"/><ir-ident name="b"/></ir-i64-add>` | @ir <ir-i64-add> is written wrong here |
 | `x.extract(i)` with a variable `i` | a constant lane, or `store_v128` + a mem read | A lane is a constant, 0 to 3 |

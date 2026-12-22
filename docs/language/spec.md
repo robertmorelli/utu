@@ -380,7 +380,7 @@ Awaiting in the loop that starts the work does one at a time. To do it all at
 once, start every promise first:
 
 ```
-let started = paths map |p| { fetch_text(p) } collect(Promise[Str])
+let started = paths map |p| { fetch_text(p) } collect
 for (started) |p| out.push(await p)
 ```
 
@@ -747,6 +747,9 @@ promote expr {
         ~> ...,
 }
 
+// With nothing to do for null, no ~> arm (its value is then Void).
+promote timer { |t| => t.stop(), }
+
 // a?.b: null when a is null, else a's b, as a ?T. The rest of the chain
 // (its calls and their arguments) runs only when a is present.
 let city = user.address?.city orelse "unknown"
@@ -1034,6 +1037,11 @@ An index or stored value is evaluated before the array is read, so
 ```
 // global constant
 let pi: F64 = 3.14159
+
+// A global says its type, unless its value starts with it: `T { … }`, or a
+// function of T that gives a T. (A variant's literal gives its enum.)
+let seen = StrMap[Bool].new()
+let state = State { query: "", open: false }
 
 // computed global: any expression. A wasm start function sets the computed
 // globals in the order written, each after the globals its initializer reads

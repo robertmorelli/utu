@@ -100,7 +100,7 @@ mod tour {
     fn global_state_sample() Str {
         return \\struct Tally:
         \\    | hits: I32
-        \\let tally: Tally = Tally { hits: 0 }   // set once; its fields still change
+        \\let tally = Tally { hits: 0 }          // set once; its fields still change
         \\
         \\fn hit() Void { tally.hits += 1 }     // `tally = …` would be an error
         \\
@@ -1258,7 +1258,15 @@ mod tour {
                 code {
                     "let g = 5;"
                 }
-                ") and is set once, so assigning to it is an error. For state that changes, keep a struct in a global and set its fields, or use a "
+                ") unless its value starts with the type, as "
+                code {
+                    "Tally { hits: 0 }"
+                }
+                " and "
+                code {
+                    "StrMap[Bool].new()"
+                }
+                " do. It is set once, so assigning to it is an error. For state that changes, keep a struct in a global and set its fields, or use a "
                 code {
                     "mem"
                 }

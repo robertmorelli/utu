@@ -75,8 +75,10 @@ exports.buildExpressionRules = function buildExpressionRules() {
         seq(field('op', choice('fold', 'scan')), '(', field('param', $._expr), ')', $.capture, $.block),
         seq(field('op', choice('skip', 'take', 'chain', 'repeat')), '(', field('param', $._expr), ')'),
         seq(field('op', 'zip'), '(', field('param', $._expr), ')', $.capture, $.block),
-        seq(field('op', choice('sort', 'min_by', 'max_by', 'first_where', 'reduce', 'partition')),  '(', field('element', $._type), ')', $.capture, $.block),
-        seq(field('op', 'collect'), '(', field('element', $._type), ')'),
+        seq(field('op', choice('sort', 'min_by', 'max_by', 'first_where', 'reduce', 'partition')), optional(seq('(', field('element', $._type), ')')), $.capture, $.block),
+        // (`collect(` begins its type, not a call of the pipeline.)
+        prec(15, seq(field('op', 'collect'), '(', field('element', $._type), ')')),
+        field('op', 'collect'),
         seq(field('op', choice('group_by', 'distinct_by')), '(', field('element', $._type), ',', field('key', $._type), ')', $.capture, $.block),
         seq(field('op', choice('batched', 'windows')), '(', field('element', $._type), ',', field('param', $._expr), ')'),
         seq(field('op', 'bisect'), $.capture, $.block),

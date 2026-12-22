@@ -1697,7 +1697,7 @@ mod iterators {
                     }
                 }
                 p {
-                    "A new array of the values. The element type is written out."
+                    "A new array of the values. The element type may be left out: collect alone keeps the values as they are."
                 }
                 |> code.block(collect_sample())
                 h3 {

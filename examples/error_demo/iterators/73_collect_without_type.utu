@@ -1,7 +1,7 @@
-// What: collect written without its element type
-// Expect: collect needs the element type: collect(I32)
+// What: collect after a stage whose values are Void
+// Expect: collect has nothing to keep: its values are Void
 main {
-    let xs = [1, 2, 3] map |n| { n + 1; } collect;
+    let xs = [1, 2, 3] map |n| { console.log(n); } collect;
     console.log(xs.len());
 }
 using console from std:console

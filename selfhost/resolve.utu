@@ -215,6 +215,7 @@ enum(U8) Diag:
     | MemberClash
     | VariantNotValue
     | VoidLet
+    | GlobalType
     | GeneratorMethod
     | AmbiguousName
     | StandardName
@@ -1780,8 +1781,8 @@ fn walk_item(item: I32, w: Walk) Void {
         walk_bounds(item, w)
     } else if kind == Node.Global_decl.i32() {
         let t = next_sibling(first_child(item))
-        walk_type(t, w)
-        walk_expr(next_sibling(t), w)
+        if t != last_child(item) { walk_type(t, w) }
+        walk_expr(last_child(item), w)
     } else if kind == Node.Mem_decl.i32() {
         let t = next_sibling(first_child(item))
         walk_elem_type(t, w)

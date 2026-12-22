@@ -2499,14 +2499,14 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/iterators/73_collect_without_type.utu
- ERROR  Expected '(', got ';'
-        parse-error · examples/error_demo/iterators/73_collect_without_type.utu:4:50
+ ERROR  collect has nothing to keep: its values are Void
+        iterator-source · examples/error_demo/iterators/73_collect_without_type.utu:4:14
 
- 2 │ // Expect: collect needs the element type: collect(I32)
+ 2 │ // Expect: collect has nothing to keep: its values are Void
  3 │ main {
- 4 │     let xs = [1, 2, 3] map |n| { n + 1; } collect;
-   │                                                  ━
-   │                                                  ╰─ '('?
+ 4 │     let xs = [1, 2, 3] map |n| { console.log(n); } collect;
+   │              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │              ╰─ here
  5 │     console.log(xs.len());
  6 │ }
 --- exit 1

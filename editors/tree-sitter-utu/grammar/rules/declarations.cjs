@@ -115,7 +115,11 @@ exports.buildDeclarationRules = function buildDeclarationRules() {
     type_list: ($) => seq($._type, repeat(seq(',', $._type))),
 
     // Global constant
-    global_decl: ($) => seq('let', $.identifier, ':', $._type, '=', $._expr),
+    // (No type when the value names it: `let seen = StrMap[Bool].new()`.)
+    global_decl: ($) => seq('let', $.identifier, choice(
+      seq(':', $._type, '=', $._expr),
+      seq('=', choice($.struct_init, $.promoted_module_call_expr, $.call_expr)),
+    )),
     // `mem name: U8;` declares a resizable array of scalars that is its own
     // linear memory. `export mem` also exports that memory to the host.
     // `type NodeId = distinct I32;` is a new type with I32's representation:

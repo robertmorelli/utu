@@ -282,6 +282,19 @@ lib {
 }
 `);
   const want = 2999 * 10000 + 2 * 1000 + -1 + 2 + 4 * 100 + 3 * 10 + 39 * 39 + (2 * 100 + 2 * 10 + 8);
+  // A global with no type, whose value does not say it; a terminal with nothing to keep.
+  for (const [code, message] of [
+    ['let x = 9\n', 'A global says its type: let x: T = …'],
+    ['fn mk() I32 => 1\nlet x = mk()\n', 'A global says its type: let x: T = …'],
+    ['enum(U8) K:\n    | a\nlet x = K.count()\n', 'A global says its type: let x: I32 = …'],
+    ['mod M[T] {\n    struct &:\n        | v: T\n    fn no() Void {}\n}\nlet x = M[I32].no()\n', 'x would hold no value'],
+    ['fn f() Void { let x = [1] map |v| { let _ = v } collect }\n', 'collect has nothing to keep: its values are Void'],
+  ]) {
+    const file = path.join(path.dirname(large), 'untyped.utu');
+    await fs.writeFile(file, code + 'main { }\n');
+    const built = await compileFile(utu, file, {});
+    assert.deepEqual(built.diagnostics?.map(d => d.message), [message], code);
+  }
   for (const mode of ['debug', 'small', 'fast', 'smallUnsafe', 'fastUnsafe']) {
     const built = await compileFile(utu, large, { mode });
     assert.ok(built.wasm, `${mode}: ${built.diagnostics?.map(d => d.message).join('\n')}`);
@@ -1012,6 +1025,16 @@ lib { fn run() I32 { return f(${closureDepth}); } }
       + 'fn walk(a: ?N) I32 { let t = 0; let cur = a; while (true) { let c = cur orelse { break; }; t += c.v; cur = c.next; }; return t; }\n'
       + 'lib { fn run() I32 {\n    let a = N { v: 1, next: N { v: 2, next: null } };\n    let b = get(a) orelse a;\n    let z = get(b) orelse N { v: 40, next: null };\n    let w = (get(z) orelse b).v;\n'
       + '    return walk(a) * 100000 + b.v * 1000 + z.v + w * 10 + hits[0] * 10000;\n} }\n', 332060],
+    // A global whose value starts with its type leaves it out: a struct, a variant (its enum's), `M[A].f`, an alias, `m.T.f`, in a mod.
+    ['struct A:\n    | n: I32\nenum Sh:\n    | Ci { r: I32 }\n    | Do\nmod Box[T] {\n    struct &:\n        | v: T\n    fn new(v: T) & => & { v: v }\n}\nmod m {\n    struct Sp:\n        | n: I32\n    fn Sp.at(n: I32) Sp => Sp { n: n }\n    let here = Sp { n: 5 }\n}\nusing Box[I32] |Ib|\n'
+      + 'let a = A { n: 1 }\nlet s = Ci { r: 20 }\nlet b = Box[A].new(a)\nlet i = Ib.new(300)\nlet p = m.Sp.at(4000)\nlet q = m.Sp { n: 50000 }\n'
+      + 'lib { fn run() I32 { let r = alt s { Ci |c| => c.r, ~> 0, }; s = Do; a.n += 1; return b.v.n + r + i.v + p.n + q.n + m.here.n * 100000 + alt s { Do => 1000000, ~> 0, }; } }\n', 1554322],
+    // A terminal without its element type: the values' own (a variant's enum), or the one expected.
+    ['proto P:\n    | f() I32\nstruct A[P]:\n    | k: I32\nfn P[A].f |a| () I32 => a.k\nenum Sh:\n    | Ci { r: I32 }\n    | Do\n'
+      + 'fn ps(xs: Array[I32]) Array[P] => xs map |x| { A { k: x } } collect\nfn ns(xs: Array[I32]) Array[?I32] => xs map |x| { x } collect\n'
+      + 'lib { fn run() I32 {\n    let xs = [3, 1, 2]\n    let s = xs sort |a, b| { a < b }\n    let c = xs map |x| { Ci { r: x } } collect\n    c[0] = Do\n    let t = (xs map |x| { x * 2 } collect) sum\n'
+      + '    let h = xs partition |x| { x > 1 }\n    return s[0] + c.len() * 10 + t * 100 + h[0].len() * 10000 + ps(xs)[0].f() * 100000 + (ns(xs)[2] orelse 0) * 1000000\n'
+      + '        + (xs min_by |a, b| { a > b } orelse 0) * 10000000 + (xs first_where |x| { x < 3 } orelse 0) * 100000000 + (xs reduce |a, b| { a + b } orelse 0) * 0\n} }\n', 132321231],
     // `a orelse b` with b nullable too is a `?T`: numbers, a Bool, an I64 and references; b runs only when a is null.
     ['struct N:\n    | v: ?I32\n    | s: ?Str\n    | next: ?N\nvec hits: I32 = [0];\nfn get(v: ?I32) ?I32 { hits[0] += 1; return v; }\n'
       + 'fn f(a: ?F64, b: ?F64) ?F64 => a orelse b\nfn g(a: ?Bool, b: ?Bool) ?Bool => a orelse b\nfn l(a: ?I64, b: ?I64) ?I64 => a orelse b\n'

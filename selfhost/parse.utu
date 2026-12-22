@@ -1219,11 +1219,33 @@ fn global_decl(p: Parser) I32 {
     let first = p.pos
     advance(p)
     identifier(p)
-    expect(p, Tok.Colon)
-    type_(p)
+    let eq = p.pos
+    let untyped = is(p, Tok.Eq)
+    if not untyped {
+        expect(p, Tok.Colon)
+        type_(p)
+    }
     expect(p, Tok.Eq)
-    expression(p)
+    let value = expression(p)
+    // `let count = 0`: reported at the `=`, where the type goes.
+    if untyped and not names_its_type(value) {
+        p.pos = eq
+        parse_furthest = -1
+        expect(p, Tok.Colon)
+    }
     return node(p, Node.Global_decl, at, first)
+}
+
+/// Whether a global's value says its type, so the global need not:
+/// `T { … }`, or a function of a type, `T.f(…)`, `M[A].f(…)`, `m.T.f(…)`.
+fn names_its_type(value: I32) Bool {
+    if is_kind(value, Node.Struct_init) { return true }
+    if is_kind(value, Node.Promoted_module_call_expr) { return is_kind(next_sibling(next_sibling(first_child(value))), Node.Identifier) }
+    if not is_kind(value, Node.Call_expr) { return false }
+    let callee = first_child(value)
+    if is_kind(callee, Node.Type_member_expr) { return true }
+    let base = if is_kind(callee, Node.Field_expr) { first_child(callee) } else { -1 }
+    return is_kind(base, Node.Field_expr) and is_kind(first_child(base), Node.Identifier) and is_kind(last_child(base), Node.Type_ident)
 }
 
 fn mem_decl(p: Parser) I32 {
@@ -1838,9 +1860,12 @@ fn iterator(p: Parser, left: I32, form: I32) I32 {
         expression(p)
         expect(p, Tok.RParen)
     } else if form == 3 or form == 4 {
-        expect(p, Tok.LParen)
-        type_(p)
-        expect(p, Tok.RParen)
+        // (The type is the values' own when it is left out.)
+        if is(p, Tok.LParen) {
+            advance(p)
+            type_(p)
+            expect(p, Tok.RParen)
+        }
     } else if form == 5 {
         expect(p, Tok.LParen)
         type_(p)

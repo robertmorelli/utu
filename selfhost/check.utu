@@ -1766,10 +1766,54 @@ fn global_type(decl: I32) I32 => global_type_in(decl, 0)
 /// A global's type, seen from instance `inst` (an `@es` binding of a
 /// generic module has a type in each).
 fn global_type_in(decl: I32, inst: I32) I32 {
-    let t = type_of(next_sibling(first_child(decl_node[decl])), inst)
-    if is_es(last_child(decl_node[decl])) { t = es_binding_type(t) }
+    let written = next_sibling(first_child(decl_node[decl]))
+    let init = last_child(decl_node[decl])
+    let t = if written == init { type_named_by(init, inst) } else { type_of(written, inst) }
+    if is_es(init) { t = es_binding_type(t) }
     decl_ty[decl] = t
     return t
+}
+
+/// The type a global's value names (see @names_its_type), for a global that
+/// leaves its own out: T of `T { … }` (a variant's enum) and of `T.f(…)`.
+/// Read from the name alone, so it needs no other global's type.
+fn type_named_by(init: I32, inst: I32) I32 {
+    let cx = Cx { inst: inst, fi: -1, result: -1 }
+    if is_kind(init, Node.Struct_init) {
+        let t = type_path(first_child(init), inst)
+        let d = if ty_is(t, Ty.Named) { ty_decl(t) } else { -1 }
+        return if decl_is(d, Decl.Variant) { named(decl_owner[d], ty_inst(t)) } else { t }
+    }
+    if is_kind(init, Node.Promoted_module_call_expr) {
+        let module = module_named(node_decl[name_node(first_child(init))])
+        if not decl_is(module, Decl.Module) or decl_a[module] < 0 { return ty_error() }
+        let args = type_args(next_sibling(first_child(init)), inst)
+        // (Reported where the call is checked.)
+        if vl_len[args] != module_arity(module) { return ty_error() }
+        return named(decl_a[module], instance(module, args))
+    }
+    let base = first_child(first_child(init))
+    if is_kind(base, Node.Type_ident) {
+        let d = node_decl[base]
+        if d < 0 { return ty_error() }
+        if not decl_is(d, Decl.Module) { return type_path(base, inst) }
+        if decl_a[d] < 0 { return ty_error() }
+        let at = if node_alias[base] >= 0 { alias_instance(node_alias[base]) } else { instance_for(d, inst) }
+        return if at == 0 and is_generic(d) { ty_error() } else { named(decl_a[d], at) }
+    }
+    let t = static_type_path(base, cx)
+    return if t >= 0 { t } else if is_kind(base, Node.Field_expr) { ty_error() } else { type_path(base, inst) }
+}
+
+/// Global `decl`'s value, of type `actual`, made its type t. A value that
+/// names one type and is of another (`let n = Color.count()`) does not say the global's.
+fn global_value(decl: I32, actual: I32, t: I32) Void {
+    let init = last_child(decl_node[decl])
+    if next_sibling(first_child(decl_node[decl])) == init and actual != t and not ty_is(actual, Ty.Error) and not is_variant_of(actual, t) {
+        report2(if ty_is(actual, Ty.Void) { Diag.VoidLet } else { Diag.GlobalType }, first_child(decl_node[decl]), decl_name[decl], actual, -1)
+        return
+    }
+    coerce(actual, t, init)
 }
 
 /// An `@es` binding's type, each `fun(…)` parameter read as `cl(…)`:
@@ -1881,7 +1925,7 @@ fn make_global(gi: I32) I32 {
         return computed_global(gi, t, init)
     }
     want(init, t, Why.Annotation, next_sibling(first_child(node)), decl_name[decl])
-    coerce(actual, t, init)
+    global_value(decl, actual, t)
     unwant()
     let g = add_global(repr(t), false, w_pop())
     gi_global[gi] = g
@@ -1951,7 +1995,7 @@ fn computed_global(gi: I32, t: I32, init: I32) I32 {
         diag_note("Globals are set as the module starts, before anything can suspend; await in a function")
     }
     want(init, t, Why.Annotation, next_sibling(first_child(decl_node[decl])), decl_name[decl])
-    coerce(check_expr(init, t, cx), t, init)
+    global_value(decl, check_expr(init, t, cx), t)
     unwant()
     w_node(Op.Seq, vt, 0, 0, m)
     func_body[f] = w_pop()

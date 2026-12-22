@@ -16,7 +16,7 @@ main {
 
 A stage on a line of its own goes on the pipeline when it begins with its
 capture or its arguments and capture (`map |x|`, `fold (0) |a, x|`, `collect(T)`);
-a bare terminal (`sum`, `count`) stays on the line it ends. Auxiliary values go in parentheses:
+a bare terminal (`sum`, `count`, `collect`) stays on the line it ends. Auxiliary values go in parentheses:
 `fold (initial)`, `take (count)`, `zip (other)`. This separates parameters from
 capture bars and ordinary bitwise-or expressions without grammar conflicts.
 A pipeline binds looser than every operator (arithmetic, comparisons, `and`,
@@ -58,11 +58,16 @@ stream, not positions in the original array. Fold captures are `|acc, value|` or
 | `all \|value\| { predicate; }` | Short-circuit Bool; true on empty input |
 | `first_index \|value\| { predicate; }` | First matching stage index as I32, or -1 |
 | `last_index \|value\| { predicate; }` | Last matching stage index as I32, or -1 |
-| `collect(Type)` | A new `Array[Type]` |
-| `sort(Type) \|left, right\| { left < right; }` | New stably sorted array; comparator returns Bool |
+| `collect` or `collect(Type)` | A new array of the values |
+| `sort` or `sort(Type) \|left, right\| { left < right; }` | New stably sorted array; comparator returns Bool |
 
-Collection types are explicit so changed element types and empty collections
-remain unambiguous. References, structs, and numeric elements all work:
+The element type of `collect`, `sort`, `partition`, `min_by`, `max_by`,
+`first_where` and `reduce` may be left out: it is then the one the result is
+expected to hold (`let xs: Array[Shape] = … collect`), else the values' own.
+Write it to keep the values as another type with nothing to expect it, such as
+an array of a protocol: `cats collect(Named)`. `group_by`, `distinct_by`,
+`batched` and `windows` always take theirs. References, structs, and
+numeric elements all work:
 
 ```utu
 struct Row:

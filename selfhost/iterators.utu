@@ -63,6 +63,7 @@ struct Pipe:
     | skip_loop: Bool
     | bounded: Bool
     | elem: I32          // the source's element type
+    | expect: I32        // the type expected of the result, or -1
 
 fn reset_iterators() Void {
     pure_words.clear()
@@ -481,7 +482,7 @@ fn check_iterator(node: I32, expect: I32, cx: Cx) I32 {
     } else if end_op == Kw.Bisect.i32() {
         t = check_bisect(node, input, n, cx)
     } else {
-        t = check_pipeline(input, first_stage, n, cx)
+        t = check_pipeline(input, first_stage, n, expect, cx)
     }
     // A mistaken pipeline (reported) has no value to check further.
     if not ty_is(t, Ty.Error) and pipeline_mistake_since(before) { t = error_since(m0) }
@@ -495,13 +496,13 @@ fn check_iterator(node: I32, expect: I32, cx: Cx) I32 {
 
 /// The loop of a pipeline over `input` (an array or a range), its stages
 /// pushed on the `st_*` vecs from `first_stage`. Its result's type.
-fn check_pipeline(input: I32, first_stage: I32, n: I32, cx: Cx) I32 {
+fn check_pipeline(input: I32, first_stage: I32, n: I32, expect: I32, cx: Cx) I32 {
     let m = w_mark()
     let p = Pipe {
         first_stage: first_stage, count: n, first: 0, range: is_kind(input, Node.Range_expr), source: -1,
         lo: -1, lo_zero: false, hi: -1, stop: -1, stop_at: -1, result: -1, result_type: ty_void(),
         finish: -1, setup_start: iter_setup.len(), cleanup_start: iter_cleanup.len(), replay: false,
-        skip_loop: false, bounded: false, elem: prelude(Prelude.I32),
+        skip_loop: false, bounded: false, elem: prelude(Prelude.I32), expect: expect,
     }
     let i32_t = prelude(Prelude.I32)
     // The source: a range's bounds, or the array and its length.
@@ -1461,7 +1462,7 @@ fn terminal_code(p: Pipe, k: I32, op: I32, value: I32, vt: I32, cx: Cx) Void {
         return
     }
     if op == Kw.Collect.i32() {
-        let et = type_of(stage_type(node, 0), cx.inst)
+        let et = kept_type(p, node, op, vt, cx)
         let b = buffer(p, slot, et, stage_type(node, 0))
         buffer_add(p, b, et, value, vt, node)
         p.finish = buffer_done(b)
@@ -1530,6 +1531,13 @@ struct PipelineBuffer:
     | once: Bool
     | bounded: Bool   // its first allocation is hi - lo values
 
+/// Whether a type has a zero: a nullable one, a number, or `Bool`.
+fn has_zero(t: I32) Bool {
+    if ty_is(t, Ty.Nullable) { return true }
+    for ([Prelude.I32, Prelude.U32, Prelude.I64, Prelude.U64, Prelude.F32, Prelude.F64, Prelude.Bool]) |pr| { if t == prelude(pr) { return true } }
+    return false
+}
+
 /// Whether a written type names one with a zero (`I32` … `Bool`, or `?T`).
 fn written_defaultable(type_node: I32) Bool => is_kind(type_node, Node.Nullable_type) or written_scalar(type_node, true)
 
@@ -1549,10 +1557,34 @@ fn written_word(type_node: I32) I32 {
     return if is_kind(name, Node.Type_ident) { word_of(name) } else { -1 }
 }
 
-fn buffer(p: Pipe, slot: I32, et: I32, type_node: I32) PipelineBuffer => buffer_at(p, slot, 0, et, if p.bounded { type_node } else { -1 }, p.bounded)
+/// The type a terminal keeps its values as: the one written, `collect(T)`;
+/// else the one its result is expected to hold; else the values' own
+/// (a variant's enum).
+fn kept_type(p: Pipe, node: I32, op: I32, vt: I32, cx: Cx) I32 {
+    let type_node = stage_type(node, 0)
+    if type_node >= 0 { return type_of(type_node, cx.inst) }
+    let e = p.expect
+    if e >= 0 and ty_is(e, Ty.Nullable) { e = ty_a[e] }
+    // (partition gives two arrays, in one.)
+    if op == Kw.Partition.i32() { e = held_type(e) }
+    if op == Kw.Collect.i32() or op == Kw.Sort.i32() or op == Kw.Partition.i32() { e = held_type(e) }
+    if e >= 0 and not is_foreign(e) { return e }
+    if ty_is(vt, Ty.Void) or ty_is(vt, Ty.Null) or ty_is(vt, Ty.Never) {
+        if not p.replay { report2(Diag.IteratorSource, node, op, vt, 9) }
+        return ty_error()
+    }
+    let d = if ty_is(vt, Ty.Named) { ty_decl(vt) } else { -1 }
+    return if decl_is(d, Decl.Variant) { named(decl_owner[d], ty_inst(vt)) } else { vt }
+}
+
+/// What an array type holds, or -1 when `t` is none.
+fn held_type(t: I32) I32 => if t >= 0 and is_array_type(t) { inst_arg(ty_inst(t), 0) } else { -1 }
+
+fn buffer(p: Pipe, slot: I32, et: I32, type_node: I32) PipelineBuffer => buffer_at(p, slot, 0, et, type_node, p.bounded)
 
 /// A buffer in the stage's locals from `base` (three of them); `bounded`
-/// when it may be allocated once at `hi - lo` (with a written type that has a zero).
+/// when it may be allocated once at `hi - lo` (with a type that has a zero:
+/// the one written, or `et` when none is).
 fn buffer_at(p: Pipe, slot: I32, base: I32, et: I32, type_node: I32, bounded: Bool) PipelineBuffer {
     let at = array_of(et)
     let vt = repr(at)
@@ -1560,7 +1592,7 @@ fn buffer_at(p: Pipe, slot: I32, base: I32, et: I32, type_node: I32, bounded: Bo
     if p.replay { return b }
     let heap = vt_heap(vt)
     let m = w_mark()
-    if bounded and type_node >= 0 and written_defaultable(type_node) {
+    if bounded and (if type_node >= 0 { written_defaultable(type_node) } else { has_zero(et) }) {
         b.once = true
         // capacity = hi - lo; array = new_default(capacity); length = 0
         let mc = w_mark()
@@ -1799,7 +1831,7 @@ fn check_sort(p: Pipe, k: I32, value: I32, vt: I32, cx: Cx) Void {
     let node = stage_node(p, k)
     let slot = p.first_stage + k
     let type_node = stage_type(node, 0)
-    let et = type_of(type_node, cx.inst)
+    let et = kept_type(p, node, Kw.Sort.i32(), vt, cx)
     let capture = stage_capture(node)
     if child_count(capture) != 2 {
         report2(Diag.IteratorCaptures, node, stage_op(p, k), 2, 1)
@@ -2236,7 +2268,7 @@ fn check_partition(p: Pipe, k: I32, value: I32, vt: I32, cx: Cx) Void {
     let node = stage_node(p, k)
     let slot = p.first_stage + k
     let type_node = stage_type(node, 0)
-    let et = type_of(type_node, cx.inst)
+    let et = kept_type(p, node, Kw.Partition.i32(), vt, cx)
     let yes = buffer_at(p, slot, 0, et, type_node, p.bounded)
     let no = buffer_at(p, slot, 3, et, type_node, p.bounded)
     let mi = w_mark()
@@ -2289,9 +2321,9 @@ fn check_found(p: Pipe, k: I32, op: I32, value: I32, vt: I32, cx: Cx) Void {
     let node = stage_node(p, k)
     let slot = p.first_stage + k
     let type_node = stage_type(node, 0)
-    let et = type_of(type_node, cx.inst)
+    let et = kept_type(p, node, op, vt, cx)
     // (A null found and none found would be the same.)
-    if ty_is(et, Ty.Nullable) and not p.replay { report(Diag.InvalidNullableType, type_node, intern_text(type_text(et))) }
+    if ty_is(et, Ty.Nullable) and not p.replay { report(Diag.InvalidNullableType, if type_node >= 0 { type_node } else { node }, intern_text(type_text(et))) }
     let rt = nullable(et)
     let scalar = is_opt_scalar(rt)
     let result = stage_local(slot, 0, repr(rt))

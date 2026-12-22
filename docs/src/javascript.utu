@@ -94,7 +94,7 @@ mod javascript {
         \\    })
         \\    // null and undefined both mean absence
         \\    let search: ?Browser.HTMLInputElement = doc.querySelector("#search")
-        \\    promote search { |s| => s.focus(), ~> {}, }
+        \\    promote search { |s| => s.focus(), }
         \\    let name = Browser.localStorage.getItem("name") orelse "stranger"
         \\    doc.title = "Hello, " + name
         \\}

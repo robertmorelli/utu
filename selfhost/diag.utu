@@ -632,6 +632,8 @@ fn diag_text(i: I32) Str {
             else if in_main(node) { "main returns Void" }
             else { "A test returns nothing" },
         Diag.VoidLet => "{w} would hold no value",
+        // `let n = T.count()`: its value's type is not the T it names.
+        Diag.GlobalType => if a >= 0 { `A global says its type: let {w}: ${type_text(a)} = …` } else { "A global says its type: let {w}: T = …" },
         Diag.ComptimeTrap => {
             x = comptime_trap_text(a)
             "@comptime {w} trapped: {x}"
@@ -859,6 +861,7 @@ fn diag_text(i: I32) Str {
             6 => "bisect takes a range of I32, not {ta}",
             7 => "A pipeline binds looser than {w}: its source is all of this",
             8 => "{w} takes an array, not a range: a stage's |x, i| has the index",
+            9 => "{w} has nothing to keep: its values are {ta}",
             ~> if a >= 0 { "Cannot pipe {ta}" } else { "Cannot pipe this" },
         },
         Diag.IteratorTerminalInside => "Nothing can follow {w}",
