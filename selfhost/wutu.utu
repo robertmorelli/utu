@@ -144,16 +144,14 @@ fn expand_wutu(site: I32) Void {
     let svg = is_svg_tag(tag) and not is_html_tag(tag)
     let fragment = template_nodes[root].kind == TemplateKind.Fragment
     if fragment { wd_op(ops, "[\"r\"]") }
-    let code = if fragment { wd_fragment(template_nodes[root].first_child, false, ops) } else { wd_element(root, svg, ops) }
+    let lets = wd_root_lets(root, if fragment { template_nodes[root].first_child } else { root })
+    let code = if fragment { wd_fragment(template_nodes[root].first_child, false, ops) } else { wd_element(root, svg, ops) + wd_late_lets(root) }
     let events = ""
     for (0 ..< wx_events.len()) |k| { events = events + word_text(wx_events[k]) }
     for (0 ..< wx_event_ops.len()) |k| { wd_op(ops, word_text(wx_event_ops[k])) }
     code = `${wutu_helper("begin")}(${js_string(`[${ops.text}]`)});\n${code}`
     events = `${events}${wutu_typed_fn("done", if fragment { "fragment" } else { tag }, svg)}()`
-    let prelude = ""
-    for (0 ..< tw_let_head.len()) |k| {
-        prelude = prelude + "let " + word_text(tw_let_head[k]) + " = " + wutu_island(word_text(tw_let_value[k]), tw_let_from[k], tw_let_to[k], root) + "\n"
-    }
+    let prelude = lets
     // Shared sheets install in source order, so later ones win the cascade.
     for (0 ..< tw_style_value.len()) |k| {
         prelude = `${prelude}wutu.style(${wutu_island(word_text(tw_style_value[k]), tw_style_from[k], tw_style_to[k], root)});\n`
@@ -398,17 +396,65 @@ fn bound_tname(name: I32, offset: I32) I32 {
     return found
 }
 
-/// The lets in node n's braces (or its else's): they run before what is beside them.
+/// The lets in node n's braces (or its else's). They run before what is
+/// beside them, but one that reads an element there (its value, or a let it
+/// uses, names it) runs after it: @wd_late_lets.
 fn wd_lets(n: I32, otherwise: Bool) Str {
     let code = ""
     for (0 ..< tb_node.len()) |k| {
         if tb_node[k] == n and (tb_else[k] == 1) == otherwise {
             let value = wutu_island(word_text(tb_value[k]), tb_value_from[k], tb_value_to[k], n)
-            code = `${code}let ${word_text(tb_local[k])}${word_text(tb_type[k])} = ${value};\n`
+            let line = `let ${word_text(tb_local[k])}${word_text(tb_type[k])} = ${value};\n`
+            tb_after[k] = let_after(if otherwise { template_nodes[n].otherwise } else { template_nodes[n].first_child })
+            if tb_after[k] < 0 { code = code + line } else { tb_code[k] = intern_text(line) }
             wu_alias_local.push(tb_local[k])
             wu_alias_name.push(tb_name[k])
         }
     }
+    return code
+}
+
+/// The lets beside the template's own nodes (from `first`), by the names
+/// written: they run first, but one that reads an element runs after it, as @wd_lets's do.
+fn wd_root_lets(root: I32, first: I32) Str {
+    let code = ""
+    let rows = tb_name.len()
+    for (0 ..< tw_let_head.len()) |k| {
+        let source = word_text(tw_let_value[k])
+        let line = `let ${word_text(tw_let_head[k])} = ${wutu_island(source, tw_let_from[k], tw_let_to[k], root)}\n`
+        for (rows ..< tb_name.len()) |b| { if has_word(source, word_text(tb_type[b])) { island_lets.push(b) } }
+        let after = let_after(first)
+        if after < 0 { code = code + line } else {
+            // (A row of no name: only what it runs after, and its code; its type column has its name.)
+            bind_tname("", -1, false)
+            let b = tb_name.len() - 1
+            let head = word_text(tw_let_head[k])
+            let e = 0
+            while (e < head.len() and is_word_code(head.get(e))) { e += 1 }
+            tb_type[b] = intern_text(head.slice(0, e))
+            tb_after[b] = after
+            tb_code[b] = intern_text(line)
+        }
+    }
+    return code
+}
+
+/// The last of the children from `first` that the island just read needs, or -1.
+fn let_after(first: I32) I32 {
+    let after = -1
+    let c = first
+    while (c >= 0) {
+        for (0 ..< island_nodes.len()) |i| { if tn_within(island_nodes[i], c) { after = c } }
+        for (0 ..< island_lets.len()) |i| { if tb_after[island_lets[i]] == c { after = c } }
+        c = template_nodes[c].next
+    }
+    return after
+}
+
+/// The lets that run once child c is made.
+fn wd_late_lets(c: I32) Str {
+    let code = ""
+    for (0 ..< tb_after.len()) |k| { if tb_after[k] == c { code = code + word_text(tb_code[k]) } }
     return code
 }
 
@@ -443,6 +489,8 @@ fn island_fails(source: Str, from: I32) Void {
 /// A Utu island: in place (`__splice_N`), its alias names renamed; a value
 /// without a range (a string literal) is written as it is.
 fn wutu_island(source: Str, from: I32, to: I32, owner: I32) Str {
+    island_nodes.clear()
+    island_lets.clear()
     if from < 0 { return source }
     let site = wu_site
     let start = dsl_byte(site, from)
@@ -457,7 +505,10 @@ fn wutu_island(source: Str, from: I32, to: I32, owner: I32) Str {
     let copies = ""
     if tb_name.len() > 0 and holds_dsl(e) {
         for (0 ..< tb_name.len()) |b| {
-            if tb_node[b] >= 0 and bound_tname(tb_name[b], from) == b and has_word(source, word_text(tb_name[b])) { copies = `${copies}let ${word_text(tb_name[b])} = ${word_text(tb_local[b])}; ` }
+            if tb_node[b] >= 0 and bound_tname(tb_name[b], from) == b and has_word(source, word_text(tb_name[b])) {
+                copies = `${copies}let ${word_text(tb_name[b])} = ${word_text(tb_local[b])}; `
+                island_lets.push(b)
+            }
         }
     }
     island_copies = copies.len() > 0
@@ -465,6 +516,9 @@ fn wutu_island(source: Str, from: I32, to: I32, owner: I32) Str {
     return if copies.len() > 0 { `{ ${copies}${placeholder}; }` } else { placeholder }
 }
 
+/// The elements and lets the island last read names.
+vec island_nodes: I32
+vec island_lets: I32
 /// Whether the island being read has its lets by the names written.
 let island_copies: Bool = false
 
@@ -487,6 +541,8 @@ fn rename_aliases(node: I32, root: I32, k: I32, owner: I32) Void {
             let offset = dsl_units(wu_site, at)
             let bound = bound_tname(name, offset)
             let alias = if bound >= 0 { -1 } else { resolve_alias(name, owner, offset) }
+            if alias >= 0 { island_nodes.push(alias) }
+            if bound >= 0 { island_lets.push(bound) }
             let local = if alias >= 0 { intern_text(node_uid(alias)) } else if bound >= 0 and not island_copies { tb_local[bound] } else { -1 }
             if local >= 0 {
                 splice_rename_k.push(k)
@@ -1044,7 +1100,7 @@ fn wd_element(n: I32, outer_svg: Bool, o: WOps) Str {
     let child_svg = svg and tag != "foreignObject"
     let c = template_nodes[n].first_child
     while (c >= 0) {
-        code = code + wd_child(c, child_svg, o)
+        code = code + wd_child(c, child_svg, o) + wd_late_lets(c)
         c = template_nodes[c].next
     }
     wd_op(o, "[\"c\"]")
@@ -1146,7 +1202,7 @@ fn wd_fragment(first: I32, svg: Bool, o: WOps) Str {
     let code = ""
     let c = first
     while (c >= 0) {
-        code = code + wd_child(c, svg, o)
+        code = code + wd_child(c, svg, o) + wd_late_lets(c)
         c = template_nodes[c].next
     }
     for (mark ..< wx_events.len()) |k| {

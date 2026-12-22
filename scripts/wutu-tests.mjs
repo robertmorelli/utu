@@ -344,6 +344,70 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu lets: one that reads an element beside it runs once that element is made', async ({ ROOT }) => {
+    await withDom(async document => {
+      const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_late_lets.utu', source: `
+        struct State:
+            | n: I32
+            | said: Str
+        let state = State { n: 1, said: "" }
+        wn page() {
+          @reactive
+          main {
+            let read = cl() Str { return field.id + state.n.str() }
+            p { let own = "p"; span as deep { id = "deep"; | own } }
+            input as field { id = "field" }
+            let id = field.id + deep.id
+            let both = id + "/" + read()
+            i { title = both; | id }
+            button { on click { state.said = read() + both; state.n += 1 } }
+            for [1, 2] |k| key k.str() {
+              b as mark { id = "m" + k.str() }
+              let m = mark.id
+              u { | m }
+            }
+            if state.n > 0 { s as inner { id = "in" }; let q = inner.id; em { | q } }
+          }
+        }
+        wn parts() {
+          input as x { id = "x" }
+          let head: Str = x.id
+          let whole = head + "?"
+          q { | whole }
+        }
+        wn one() {
+          let id = inside.id
+          let show = cl() Str { return id }
+          div { kbd as inside { id = "k" }; button { on click { state.said = show() } } }
+        }
+        lib {
+          fn render() Externref => page()
+          fn render_parts() Externref => parts()
+          fn render_one() Externref => one()
+          fn said() Str => state.said
+        }
+      `});
+      const root = instance.exports.render(); document.body.append(root);
+      const texts = tag => [...root.querySelectorAll(tag)].map(node => node.textContent).join(',');
+      assertEq(texts('i'), 'fielddeep');
+      assertEq(root.querySelector('i').title, 'fielddeep/field1');
+      assertEq(texts('u'), 'm1,m2');
+      assertEq(texts('em'), 'in');
+      root.querySelector('button').click();
+      assertEq(instance.exports.said(), 'field1fielddeep/field1');
+      globalThis.__utuWutu.refresh();
+      assertEq(root.querySelector('i').title, 'fielddeep/field2');
+      const parts = document.createElement('div'); parts.append(instance.exports.render_parts()); document.body.append(parts);
+      assertEq(parts.querySelector('q').textContent, 'x?');
+      const one = instance.exports.render_one(); document.body.append(one);
+      one.querySelector('button').click();
+      assertEq(instance.exports.said(), 'k');
+    });
+    // Above its element, or in an attribute of the one around it, it has no value yet.
+    const [said] = await selfhostDiagnostics({ ROOT, source: 'wn page() {\nmain {\nlet v = f.id\np { | v }\ninput as f { }\n}\n}\nlib { fn run() Externref => page() }\n' });
+    assertEq(said.message, 'Unknown variable v');
+  });
+
   test('wutu lets: not seen outside their braces or before their line; an island says what does not parse', async ({ ROOT }) => {
     const said = async body => (await selfhostDiagnostics({ ROOT, source: `wn page(year: ?I32) {\n${body}\n}\nlib { fn run() Externref => page(null) }\n` })).map(d => d.message).join('; ');
     for (const [body, message] of [

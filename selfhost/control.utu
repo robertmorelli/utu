@@ -608,7 +608,7 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
         w_leaf(Op.LocalGet, repr(at), s, 0)
         w_node(Op.RefIsNull, vt_i32, 0, 0, mi)
         let mt = w_mark()
-        let bt = check_expr(b, vt, cx)
+        let bt = check_expr(b, if may_be_null(b, cx) { nullable(vt) } else { vt }, cx)
         // (b may be null too: so may the whole.)
         let rt = if ty_is(bt, Ty.Nullable) { nullable(vt) } else { vt }
         coerce(bt, rt, b)
@@ -625,11 +625,43 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
         return rt
     }
     // a, kept when not null (`br_on_non_null`), else b: no local, no `if`.
-    let bt = check_expr(b, t, cx)
+    let bt = check_expr(b, if may_be_null(b, cx) { at } else { t }, cx)
     let rt = if ty_is(bt, Ty.Nullable) { at } else { t }
     coerce(bt, rt, b)
     w_node(Op.NullElse, repr(rt), 0, 0, m)
     return rt
+}
+
+/// Whether `b`, of `a orelse b`, chooses between values of which one may be
+/// null (`if c { x } else { null }`), so all of them are checked as a `?T`.
+fn may_be_null(b: I32, cx: Cx) Bool {
+    let n = b
+    while (is_kind(n, Node.Paren_expr) or is_kind(n, Node.Block)) { n = last_child(n) }
+    if not is_choice(n) { return false }
+    return null_branch(n, false, cx) or null_branch(n, true, cx)
+}
+
+fn is_choice(n: I32) Bool => is_kind(n, Node.If_expr) or is_kind(n, Node.Match_expr) or is_kind(n, Node.Alt_expr) or is_kind(n, Node.Promote_expr) or is_kind(n, Node.Try_expr)
+
+/// Whether a value `n` chooses is `null` as written, or (with `typed`, which
+/// checks it) of a type that may be.
+fn null_branch(n: I32, typed: Bool, cx: Cx) Bool {
+    if n < 0 { return false }
+    if is_null_literal(n) { return true }
+    if is_kind(n, Node.Paren_expr) or (is_kind(n, Node.Block) and first_child(n) == last_child(n)) { return null_branch(first_child(n), typed, cx) }
+    if is_kind(n, Node.Block) and not typed { return null_branch(last_child(n), typed, cx) }
+    if is_kind(n, Node.Else_expr) { return null_branch(last_child(n), typed, cx) }
+    if not is_choice(n) { return typed and not is_kind(n, Node.Literal) and ty_is(type_only(n, -1, cx), Ty.Nullable) }
+    // (An arm that names what it holds is typed with the whole.)
+    let names = not is_kind(n, Node.If_expr) and not is_kind(n, Node.Match_expr)
+    if typed and names { return ty_is(type_only(n, -1, cx), Ty.Nullable) }
+    let c = if is_kind(n, Node.Try_expr) { first_child(n) } else { next_sibling(first_child(n)) }
+    while (c >= 0) {
+        let arm = is_kind(c, Node.Match_arm) or is_kind(c, Node.Match_default) or is_kind(c, Node.Alt_arm) or is_kind(c, Node.Alt_default)
+        if null_branch(if arm { last_child(c) } else { c }, typed, cx) { return true }
+        c = next_sibling(c)
+    }
+    return false
 }
 
 /// `T.null`.

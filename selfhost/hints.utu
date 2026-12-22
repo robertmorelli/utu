@@ -276,7 +276,10 @@ fn report_unknown(kind: Diag, node: I32, word: I32, seek: Seek) Void {
     for (0 ..< wu_alias_local.len()) |k| {
         if wu_alias_local[k] == word {
             report(kind, node, wu_alias_name[k])
-            diag_note(`${word_text(wu_alias_name[k])} is used before its element is made: name it before the for that uses it (a for's body is built where it stands); a let runs before the elements beside it`)
+            let name = word_text(wu_alias_name[k])
+            // (A let that reads an element is there from that element on.)
+            if text_index(word_text(word), "_let", 0) >= 0 { diag_note(`${name} reads an element, so it is set once that element is made: use it below the element, or in a handler`) }
+            else { diag_note(`${name} is used before its element is made: name it before the for that uses it (a for's body is built where it stands)`) }
             return
         }
     }

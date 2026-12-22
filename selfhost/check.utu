@@ -2429,19 +2429,14 @@ fn type_only(node: I32, expect: I32, cx: Cx) I32 {
 fn check_logical(node: I32, word: I32, cx: Cx) I32 {
     let bool_t = prelude(Prelude.Bool)
     let m = w_mark()
-    // `assert a and b`, in a test build: the half that fails says so.
-    let halves = node == shown_and
-    if halves { begin_half(first_child(node)) }
     want(first_child(node), bool_t, Why.Operand, node, word)
     coerce(check_expr(first_child(node), bool_t, cx), bool_t, first_child(node))
     unwant()
-    if halves { end_half(first_child(node), m, cx) }
+    if word == Kw.And.i32() { keep_half(node, m) }
     want(last_child(node), bool_t, Why.Operand, node, word)
     let m1 = w_mark()
     if word == Kw.And.i32() {
-        if halves { begin_half(last_child(node)) }
         coerce(check_expr(last_child(node), bool_t, cx), bool_t, last_child(node))
-        if halves { end_half(last_child(node), m1, cx) }
         w_node(Op.Seq, vt_i32, 0, 0, m1)
         let m2 = w_mark()
         w_i32(0)
@@ -4440,29 +4435,34 @@ fn check_return(node: I32, cx: Cx) I32 {
     return ty_never()
 }
 
-//! = What a failed assert compared
+//! = What a failed assert found
 //!
-//! In a test build, `assert a == b` (any comparison of numbers, Bools, Strs,
-//! scalar enums or distinct types) keeps both sides, and leaves them as text
-//! in exported globals before it traps, for `utu test` to print:
-//! `assert:left` and `assert:right`; `assert:op`, the operator (1 to 6: == !=
-//! < <= > >=), plus 8 for Strs. Of `assert a and b`, `assert:half` is the
-//! text of the half that failed (else null); its sides are left when it is
-//! such a comparison (else `assert:op` is 0). `assert:count` is how many have
-//! failed (so the host knows the values are of the trap it caught).
+//! In a test build, a failed assert says why, in exported globals set before
+//! it traps, for `utu test` to print. `assert:why` lists the parts of its
+//! condition that made it false: of `a and b` the half that failed, of
+//! `a or b` both. A part that compares numbers, Bools, Strs, scalar enums or
+//! distinct types gives both sides; another its text, and of a call, the
+//! named values it was given. `assert:count` is how many have failed (so the
+//! host knows the parts are of the trap it caught).
+//!
+//! A part is its fields, each ended by U+001F, and then U+001E: the operator
+//! (1 to 6: == != < <= > >=, plus 8 for Strs; 0 for no comparison); its text;
+//! then the sides, or names and values (a Str's name begins `"`). First comes
+//! `=` when the condition is one part alone.
 
 /// Whether this is a test build.
 let test_build: Bool = false
-/// The five globals, from the first (made at the first assert that shows), or -1.
-let shown_globals: I32 = -1
-/// The comparison an assert is of, while its operands are checked, or -1;
-/// then their type (-1: they are not shown) and the locals they are in.
-let shown_at: I32 = -1
-let shown_ty: I32 = -1
-let shown_left: I32 = -1
-let shown_right: I32 = -1
-/// The `and` an assert is of, whose halves say which failed, or -1.
-let shown_and: I32 = -1
+/// The two globals, from the first (made at the first assert), or -1.
+let why_globals: I32 = -1
+
+// The conditions of the asserts being checked (a stack), a row for each
+// `and` and each part that is no `and` or `or`.
+vec part_node: I32
+/// The type its two sides are shown as, or -1.
+vec part_ty: I32
+/// The locals its sides are in; of an `and`, its left half's value is in the first. -1 for none.
+vec part_left: I32
+vec part_right: I32
 
 /// An expression without the parentheses around it.
 fn in_parens(node: I32) I32 {
@@ -4471,37 +4471,29 @@ fn in_parens(node: I32) I32 {
     return n
 }
 
-fn is_and(node: I32) Bool => is_kind(node, Node.Binary_expr) and operator_word(token_after(first_child(node))) == Kw.And.i32()
+fn joined_by(node: I32, kw: Kw) Bool => is_kind(node, Node.Binary_expr) and tok_word[token_after(first_child(node))] == kw.i32()
 
-/// A half of an assert's `and`, about to be checked: an `and` itself (its
-/// halves say), or perhaps a comparison.
-fn begin_half(half: I32) Void {
-    let n = in_parens(half)
-    shown_and = if is_and(n) { n } else { -1 }
-    shown_at = if shown_and < 0 and is_kind(n, Node.Binary_expr) { n } else { -1 }
-    shown_ty = -1
+/// A row for each part of an assert's condition, about to be checked.
+fn note_parts(condition: I32) Void {
+    let n = in_parens(condition)
+    let either = joined_by(n, Kw.Or)
+    if not either {
+        part_node.push(n)
+        part_ty.push(-1)
+        part_left.push(-1)
+        part_right.push(-1)
+    }
+    if either or joined_by(n, Kw.And) {
+        note_parts(first_child(n))
+        note_parts(last_child(n))
+    }
 }
 
-/// That half checked, its value on the stack since `m`: what it is is left
-/// in the globals when it is false.
-fn end_half(half: I32, m: I32, cx: Cx) Void {
-    let n = in_parens(half)
-    let shown = shown_ty
-    shown_ty = -1
-    shown_at = -1
-    shown_and = -1
-    if is_and(n) or w_mark() != m + 1 { return }
-    let value = new_local(vt_i32)
-    w_node(Op.LocalSet, vt_none, value, 0, m)
-    let mi = w_mark()
-    w_get(vt_i32, value)
-    w_node(Op.Plain, vt_i32, 69, 0, mi)
-    let mt = w_mark()
-    show_operands(n, shown, shown_left, shown_right, n, cx)
-    w_node(Op.Seq, vt_none, 0, 0, mt)
-    w_node(Op.If, vt_none, new_label(), 0, mi)
-    w_get(vt_i32, value)
-    w_node(Op.Seq, vt_i32, 0, 0, m)
+/// The row of `node`, a part of an assert's condition; or -1.
+fn part_of(node: I32) I32 {
+    let k = part_node.len() - 1
+    while (k >= 0 and part_node[k] != node) { k -= 1 }
+    return k
 }
 
 /// The type operands of type `t` are shown as, or -1.
@@ -4513,86 +4505,154 @@ fn shown_type(t: I32) I32 {
 }
 
 /// The two operands of comparison `at`, of type `t`, on the stack since `m`:
-/// kept in locals when it is an assert's.
+/// kept in locals when it is a part of an assert's condition.
 fn keep_operands(at: I32, t: I32, m: I32) Void {
-    if at != shown_at or w_mark() != m + 2 { return }
-    shown_ty = shown_type(t)
-    if shown_ty < 0 { return }
+    let k = part_of(at)
+    if k < 0 or w_mark() != m + 2 { return }
+    part_ty[k] = shown_type(t)
+    if part_ty[k] < 0 { return }
     let vt = repr(t)
-    shown_left = new_local(vt)
-    shown_right = new_local(vt)
+    part_left[k] = new_local(vt)
+    part_right[k] = new_local(vt)
     let right = w_pop()
-    w_node(Op.LocalTee, vt, shown_left, 0, m)
+    w_node(Op.LocalTee, vt, part_left[k], 0, m)
     w_push(right)
-    w_node(Op.LocalTee, vt, shown_right, 0, m + 1)
+    w_node(Op.LocalTee, vt, part_right[k], 0, m + 1)
 }
 
-/// Global `g` is `local`, a value of type `t`, as text.
-fn show_operand(g: I32, t: I32, local: I32, at: I32, cx: Cx) Void {
-    let m = w_mark()
-    w_get(repr(t), local)
+/// The left half of `and` node `at`, on the stack since `m`: kept, when the
+/// `and` is of an assert's condition.
+fn keep_half(at: I32, m: I32) Void {
+    let k = part_of(at)
+    if k < 0 or w_mark() != m + 1 { return }
+    part_left[k] = new_local(vt_i32)
+    w_node(Op.LocalTee, vt_i32, part_left[k], 0, m)
+}
+
+/// The value of type `t` on the stack since `m`, as text.
+fn show_value(t: I32, m: I32, at: I32, cx: Cx) Void {
     if decl_is(ty_decl(t), Decl.IntEnum) { w_node(Op.Call, vt_extern, enum_name_helper(ty_decl(t)), 0, m) }
     else if t != prelude(Prelude.Str) { str_of(t, at, m, cx) }
-    w_node(Op.GlobalSet, vt_none, g, 0, m)
 }
 
-/// A shown assert's globals set, as it fails: its sides, when they have a
-/// type to show (`t`), and the text of `half`, when it is one of an `and`.
-fn show_operands(comparison: I32, t: I32, left: I32, right: I32, half: I32, cx: Cx) Void {
-    if shown_globals < 0 {
-        shown_globals = glob_kind.len()
-        for (["assert:left", "assert:right", "assert:half", "assert:op", "assert:count"], 0 ..< 5) |name, i| {
-            let g = if i < 3 {
-                w_leaf(Op.RefNull, vt_externref, heap_of(vt_externref), 0)
-                add_global(vt_externref, true, w_pop())
-            } else {
-                add_global(vt_i32, true, w_i32_detached(0))
-            }
-            glob_field_name[g] = name_add(name)
-        }
+/// Add a constant text to the text on the stack since `m`.
+fn add_text(text: Str, m: I32) Void {
+    text_constant(intern_text(text))
+    call_builtin(Builtin.Concat, m)
+}
+
+/// The parts of `condition`, which is false, that made it so: added to `assert:why`.
+fn explain(condition: I32, cx: Cx) Void {
+    let n = in_parens(condition)
+    if joined_by(n, Kw.Or) {
+        explain(first_child(n), cx)
+        explain(last_child(n), cx)
+        return
     }
-    let word = -1
-    if t >= 0 {
-        show_operand(shown_globals, t, left, comparison, cx)
-        show_operand(shown_globals + 1, t, right, comparison, cx)
-        word = operator_word(token_after(first_child(comparison)))
+    let k = part_of(n)
+    if k < 0 { return }
+    if joined_by(n, Kw.And) {
+        if part_left[k] < 0 { return }
+        // The left half was true: the right one failed.
+        let mi = w_mark()
+        w_get(vt_i32, part_left[k])
+        let mt = w_mark()
+        explain(last_child(n), cx)
+        w_node(Op.Seq, vt_none, 0, 0, mt)
+        let me = w_mark()
+        explain(first_child(n), cx)
+        w_node(Op.Seq, vt_none, 0, 0, me)
+        w_node(Op.If, vt_none, new_label(), 0, mi)
+        return
     }
-    let mh = w_mark()
-    if half >= 0 { text_constant(intern_text(node_text(half))) } else { w_leaf(Op.RefNull, vt_externref, heap_of(vt_externref), 0) }
-    w_node(Op.GlobalSet, vt_none, shown_globals + 2, 0, mh)
+    // (`assert false` is its own reason.)
+    if is_kind(n, Node.Literal) { return }
+    let t = part_ty[k]
     let op = 0
-    for ([Known.Eq, Known.Ne, Known.Lt, Known.Le, Known.Gt, Known.Ge], 0 ..< 6) |k, i| { if word == known_word(k) { op = i + 1 } }
+    if t >= 0 {
+        let word = operator_word(token_after(first_child(n)))
+        for ([Known.Eq, Known.Ne, Known.Lt, Known.Le, Known.Gt, Known.Ge], 0 ..< 6) |known, i| { if word == known_word(known) { op = i + 1 } }
+        if t == prelude(Prelude.Str) { op += 8 }
+    }
     let m = w_mark()
-    w_i32(if t == prelude(Prelude.Str) { op + 8 } else { op })
-    w_node(Op.GlobalSet, vt_none, shown_globals + 3, 0, m)
+    w_leaf(Op.GlobalGet, vt_externref, why_globals, 0)
+    add_text(`${op}\u001f${node_text(n)}\u001f`, m)
+    if t >= 0 {
+        for ([part_left[k], part_right[k]]) |local| {
+            let mv = w_mark()
+            w_get(repr(t), local)
+            show_value(t, mv, n, cx)
+            call_builtin(Builtin.Concat, m)
+            add_text("\u001f", m)
+        }
+    } else { explain_call(if is_kind(n, Node.Unary_expr) { in_parens(last_child(n)) } else { n }, m, cx) }
+    add_text("\u001e", m)
+    w_node(Op.GlobalSet, vt_none, why_globals, 0, m)
+}
+
+/// The named values a call was given (its receiver too), each with its name.
+fn explain_call(call: I32, m: I32, cx: Cx) Void {
+    if not is_kind(call, Node.Call_expr) { return }
+    let callee = first_child(call)
+    if is_kind(callee, Node.Field_expr) { explain_name(first_child(callee), m, cx) }
+    let args = next_sibling(callee)
+    let c = if args >= 0 { first_child(args) } else { -1 }
+    while (c >= 0) {
+        explain_name(c, m, cx)
+        c = next_sibling(c)
+    }
+}
+
+fn explain_name(node: I32, m: I32, cx: Cx) Void {
+    let d = if is_kind(node, Node.Identifier) { node_decl[node] } else { -1 }
+    if not (decl_is(d, Decl.Param) or decl_is(d, Decl.SelfParam) or decl_is(d, Decl.Local) or decl_is(d, Decl.Capture) or decl_is(d, Decl.ClosureParam) or decl_is(d, Decl.ArmBinding)) { return }
+    let t = shown_type(decl_ty[d])
+    if t < 0 { return }
+    add_text((if t == prelude(Prelude.Str) { "\"" } else { "" }) + `${node_text(node)}\u001f`, m)
+    let mv = w_mark()
+    show_value(check_expr(node, -1, cx), mv, node, cx)
+    call_builtin(Builtin.Concat, m)
+    add_text("\u001f", m)
+}
+
+/// A failed assert's globals, set.
+fn say_why(condition: I32, cx: Cx) Void {
+    if why_globals < 0 {
+        why_globals = glob_kind.len()
+        w_leaf(Op.RefNull, vt_externref, heap_of(vt_externref), 0)
+        glob_field_name[add_global(vt_externref, true, w_pop())] = name_add("assert:why")
+        glob_field_name[add_global(vt_i32, true, w_i32_detached(0))] = name_add("assert:count")
+    }
+    let n = in_parens(condition)
+    let m = w_mark()
+    text_constant(intern_text(if joined_by(n, Kw.And) or joined_by(n, Kw.Or) { "&" } else { "=" }))
+    w_node(Op.GlobalSet, vt_none, why_globals, 0, m)
+    explain(n, cx)
     let mc = w_mark()
-    w_leaf(Op.GlobalGet, vt_i32, shown_globals + 4, 0)
+    w_leaf(Op.GlobalGet, vt_i32, why_globals + 1, 0)
     w_i32(1)
     w_i32_op(i32_add, mc)
-    w_node(Op.GlobalSet, vt_none, shown_globals + 4, 0, mc)
+    w_node(Op.GlobalSet, vt_none, why_globals + 1, 0, mc)
 }
 
 /// `assert c` traps unless c.
 fn check_assert(node: I32, cx: Cx) I32 {
     let bool_t = prelude(Prelude.Bool)
     let m = w_mark()
-    let comparison = in_parens(first_child(node))
-    let outer = shown_at
-    let outer_and = shown_and
-    shown_at = -1
-    shown_and = -1
-    shown_ty = -1
-    if test_build { begin_half(comparison) }
-    want(first_child(node), bool_t, Why.Assert, -1, -1)
-    coerce(check_expr(first_child(node), bool_t, cx), bool_t, first_child(node))
+    let condition = first_child(node)
+    let parts = part_node.len()
+    if test_build { note_parts(condition) }
+    let before = diag_kind.len()
+    want(condition, bool_t, Why.Assert, -1, -1)
+    coerce(check_expr(condition, bool_t, cx), bool_t, condition)
     unwant()
-    let shown = shown_ty
-    shown_ty = -1
-    shown_at = outer
-    shown_and = outer_and
     w_node(Op.Plain, vt_i32, 69, 0, m)
     let mt = w_mark()
-    if shown >= 0 { show_operands(comparison, shown, shown_left, shown_right, -1, cx) }
+    if test_build and diag_kind.len() == before { say_why(condition, cx) }
+    part_node.resize(parts)
+    part_ty.resize(parts)
+    part_left.resize(parts)
+    part_right.resize(parts)
     w_leaf(Op.Unreachable, vt_unreachable, 0, 0)
     w_node(Op.Seq, vt_none, 0, 0, mt)
     w_node(Op.If, vt_none, new_label(), 0, m)
@@ -4722,9 +4782,11 @@ fn compile(target: Target) I32 {
     reset_check(target == Target.Analysis or keep_node_types != 0)
     comptime_fuel = -1
     test_build = target == Target.Tests
-    shown_globals = -1
-    shown_at = -1
-    shown_and = -1
+    why_globals = -1
+    part_node.clear()
+    part_ty.clear()
+    part_left.clear()
+    part_right.clear()
     if target == Target.Comptime {
         comptime_fuel = add_global(vt_i32, true, w_i32_detached(comptime_fuel_limit()))
         glob_field_name[comptime_fuel] = name_add("__comptime_fuel")

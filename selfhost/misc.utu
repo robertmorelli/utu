@@ -752,23 +752,23 @@ fn write_promise_json() Void {
     json_text("]}")
 }
 
-/// Exports that reach an await, through calls: they must be entered through
-/// WebAssembly.promising for the stack to suspend. A call through a
-/// reference (a closure's body, a `fun`) may reach any function taken as a
-/// value: it awaits when one of those does.
+/// By function: whether it reaches an await, through calls. A call through a
+/// reference (a closure's body, a `fun`) may reach any function of its type
+/// taken as a value: it awaits when one of those does.
 vec awaiting: U8
 /// By function: named by ref.func.
 vec taken: U8
-let taken_awaits: I32 = 0
+/// The types of the taken functions that await.
+vec awaiting_types: I32
 
-/// Mark @awaiting, to a fixpoint over the encoded bodies, and write the
-/// exports among them as a JSON list of names.
-fn write_async_exports() Void {
+/// Mark @awaiting, to a fixpoint over the encoded bodies. Without `refs`,
+/// by calls of functions alone; false when nothing awaits.
+fn find_awaiting(refs: Bool) Bool {
     let n = func_kind.len()
     awaiting.resize(n)
     for (0 ..< n) |f| { awaiting[f] = 0 }
-    // Nothing awaits: no export is async.
-    if await_types.len() < 2 { return }
+    awaiting_types.clear()
+    if await_types.len() < 2 { return false }
     let i = 1
     while (i < await_types.len()) {
         awaiting[await_types[i]] = 1
@@ -776,15 +776,14 @@ fn write_async_exports() Void {
     }
     taken.resize(n)
     for (0 ..< n) |f| { taken[f] = 0 }
-    for (0 ..< n) |f| { if func_live[f] == 1 and func_body[f] >= 0 { mark_taken(func_body[f]) } }
-    taken_awaits = 0
+    if refs { for (0 ..< n) |f| { if func_live[f] == 1 and func_body[f] >= 0 { mark_taken(func_body[f]) } } }
     // To a fixpoint: a function awaits when it calls one that does.
     let changed = true
     while (changed) {
         changed = false
         for (0 ..< n) |f| {
-            if awaiting[f] == 1 and taken[f] == 1 and taken_awaits == 0 {
-                taken_awaits = 1
+            if awaiting[f] == 1 and taken[f] == 1 and not type_awaits(func_type_of[f]) {
+                awaiting_types.push(func_type_of[f])
                 changed = true
             }
             if awaiting[f] == 0 and func_live[f] == 1 and func_body[f] >= 0 and calls_awaiting(func_body[f]) {
@@ -793,6 +792,42 @@ fn write_async_exports() Void {
             }
         }
     }
+    return true
+}
+
+fn type_awaits(t: I32) Bool {
+    for (0 ..< awaiting_types.len()) |i| { if awaiting_types[i] == t { return true } }
+    return false
+}
+
+/// The closures the host must call as async functions (see closures.utu,
+/// Closures the host calls): flag 1 << 30 where each is made, once it is
+/// known what its body reaches. One that gives a value and may await only
+/// through a closure it calls is left as it is: JS that uses the value (a
+/// `sort`) would get a promise.
+fn mark_async_closures() Void {
+    if not find_awaiting(false) { return }
+    let named = Buffer[I32].new()
+    for (0 ..< awaiting.len()) |f| { named.push(awaiting[f]) }
+    find_awaiting(true)
+    for (0 ..< func_kind.len()) |f| { if awaiting[f] == 1 and vl_len[ht_b[func_type_of[f]]] > 0 and named[f] == 0 { awaiting[f] = 0 } }
+    for (0 ..< func_kind.len()) |f| { if func_live[f] == 1 and func_body[f] >= 0 { flag_closures(func_body[f]) } }
+}
+
+fn flag_closures(node: I32) Void {
+    if w_op[node] == Op.Call.i32() and makes_closure(w_a[node]) {
+        let body = w_kid(node, 0)
+        let flags = w_kid(node, 2)
+        if w_op[body] == Op.RefFunc.i32() and awaiting[w_a[body]] == 1 { w_a[flags] = w_a[flags] | (1 << 30) }
+    }
+    for (0 ..< w_count[node]) |i| { flag_closures(w_kid(node, i)) }
+}
+
+/// Write the exports that reach an await as a JSON list of names: they must
+/// be entered through WebAssembly.promising for the stack to suspend.
+fn write_async_exports() Void {
+    if not find_awaiting(true) { return }
+    let n = func_kind.len()
     let first = true
     for (0 ..< n) |f| {
         if awaiting[f] == 1 and func_kind[f] == FuncKind.Defined.i32() and func_field_name[f] >= 0 {
@@ -812,11 +847,11 @@ fn mark_taken(node: I32) Void {
 }
 
 /// Whether an encoded body calls a function that awaits, or calls through a
-/// reference when any function taken as a value awaits.
+/// reference of a type of which one taken as a value awaits.
 fn calls_awaiting(node: I32) Bool {
     let op = w_op[node]
     if (op == Op.Call.i32() or op == Op.ReturnCall.i32()) and awaiting[w_a[node]] == 1 { return true }
-    if op == Op.CallRef.i32() and taken_awaits == 1 { return true }
+    if op == Op.CallRef.i32() and type_awaits(w_a[node]) { return true }
     for (0 ..< w_count[node]) |i| { if calls_awaiting(w_kid(node, i)) { return true } }
     return false
 }

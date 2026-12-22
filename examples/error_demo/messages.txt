@@ -5254,7 +5254,7 @@ ok
 13 │                         }
 14 │                         | i.str()
 
-  note  box is used before its element is made: name it before the for that uses it (a for's body is built where it stands); a let runs before the elements beside it
+  note  box is used before its element is made: name it before the for that uses it (a for's body is built where it stands)
 --- exit 1
 
 === utu check examples/error_demo/platform/1329_host_member_typo.utu

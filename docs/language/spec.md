@@ -369,6 +369,9 @@ operator, so `await a + b` is `(await a) + b`, as in JS.
 > Wutu handler), it is an async JS function, so the host's call gets a promise
 > of its result: `cl(v) { let w = await later(v); … }` works as a `.then`
 > callback, and a Wutu handler that awaits redraws its view when it settles.
+> The `await` may be anywhere it calls: a function, a method, another closure.
+> (One that gives the host a value and may await only through a closure it calls
+> stays a plain function, and throws if that closure does: await in it instead.)
 > A named function given to the host as a value is its funcref, which JSPI
 > cannot suspend through: one that awaits is an error there; pass a closure
 > that calls it instead.
@@ -663,6 +666,7 @@ and  or  not  xor
 
 // null fallback: a's value, else b. A ?T when b is one, so fallbacks chain:
 // a.year orelse b.year orelse 0
+// (also when b is an if, match, alt, promote or try of which one value may be null)
 orelse
 
 // assignment
@@ -838,8 +842,9 @@ let x: I32 = expr
 let _ = expr      // evaluated, its value dropped; `_` may repeat and is never read
 
 // assert / fatal
-assert cond            // in `utu test`, a failed `assert a == b` prints both sides: Failed assert: 3 == 4
-                       // and of `assert a and b`, the half that failed
+assert cond            // in `utu test`, a failed `assert a == b` prints both sides: Failed assert: 3 == 4;
+                       // of `a and b`, the half that failed; of `a or b`, both; and of a call,
+                       // the named values it was given: `is_big(n)` is false, n = 1
 fatal
 
 // break: leave the innermost loop; `break name` leaves the block `name: { … }`

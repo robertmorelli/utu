@@ -1770,6 +1770,7 @@ fn encode_module() I32 {
     cur_src = -1
     lean_closures()
     sweep()
+    mark_async_closures()
     // -O3 inlines (inline.utu); what is no longer called is then swept out,
     // before the mems' late functions are made (and marked live).
     if optimize_level == 2 {

@@ -620,12 +620,13 @@ async function test(file, { utu, optimize, safe }) {
 const COMPARISONS = ['==', '!=', '<', '<=', '>', '>='];
 
 /**
- * What the failed assert just caught compared, as text (`3 == 4`), or null:
- * a test build leaves both sides in globals as an assert fails
+ * What made the failed assert just caught false, as text (`3 == 4`), or null:
+ * a test build lists its parts in a global as an assert fails
  * (selfhost/check.utu). When more than one has failed since the last
  * asked of, whose they are is not known: null.
  */
 function comparedIn(exports) {
+  const MOST = 4;
   const count = exports['assert:count'];
   let seen = 0;
   return error => {
@@ -633,17 +634,34 @@ function comparedIn(exports) {
     const failed = count.value - seen;
     seen = count.value;
     if (failed !== 1 || !(error instanceof WebAssembly.RuntimeError) || !/unreachable/i.test(error.message)) return null;
-    const op = exports['assert:op'].value;
-    // Of an `and`, the half that failed, on one line.
-    let half = exports['assert:half'].value?.replace(/\s+/g, ' ') ?? null;
-    if (half?.length > 80) half = `${half.slice(0, 80)}…`;
-    if (!op) return `\`${half}\` is false`;
-    let left = exports['assert:left'].value, right = exports['assert:right'].value;
-    if (op > 8) [left, right] = quotedSides(left, right);
-    const sides = `${left} ${COMPARISONS[(op - 1) % 8]} ${right}`;
-    return half && half !== sides ? `${sides}, in \`${half}\`` : sides;
+    const why = exports['assert:why'].value;
+    const parts = why.slice(1).split('\u001e').slice(0, -1).map(part => failedPart(part.split('\u001f').slice(0, -1), why[0] === '='));
+    if (!parts.length) return null;
+    return parts.slice(0, MOST).join('; ') + (parts.length > MOST ? `; and ${parts.length - MOST} more` : '');
   };
 }
+
+/** A false part of an assert: `3 == 4, in \`f() == 4\`` (only the sides when it is `alone`), or `\`f(n)\` is false, n = 1`. */
+function failedPart([op, source, ...values], alone) {
+  let text = source.replace(/\s+/g, ' ');
+  if (text.length > 80) text = `${text.slice(0, 80)}…`;
+  if (op === '0') {
+    const named = [];
+    for (let i = 0; i < values.length; i += 2) {
+      const [name, value] = [values[i], values[i + 1]];
+      const line = name[0] === '"' ? `${name.slice(1)} = ${quoted(value)}` : `${name} = ${value}`;
+      if (!named.includes(line)) named.push(line);
+    }
+    return `\`${text}\` is false${named.map(line => `, ${line}`).join('')}`;
+  }
+  let [left, right] = values;
+  if (op > 8) [left, right] = quotedSides(left, right);
+  const sides = `${left} ${COMPARISONS[(op - 1) % 8]} ${right}`;
+  return alone || text === sides ? sides : `${sides}, in \`${text}\``;
+}
+
+/** A string quoted, a long one cut. */
+const quoted = (s, LONG = 120) => `${JSON.stringify(s.slice(0, LONG))}${s.length > LONG ? '…' : ''}`;
 
 /** Two strings quoted; long ones, from a little before they first differ. */
 function quotedSides(a, b) {

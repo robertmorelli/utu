@@ -172,7 +172,7 @@ main {
 }
 ```
 
-- `x orelse fatal` when absence is a bug; `orelse default` otherwise; `promote` to branch. With nothing to do for null, leave the `~>` arm out: `promote cb { |f| => f(x), }`, never `~> {}`.
+- `x orelse fatal` when absence is a bug; `orelse default` otherwise (one that may be null too, `a orelse if c { x } else { null }`, gives a `?T`); `promote` to branch. With nothing to do for null, leave the `~>` arm out: `promote cb { |f| => f(x), }`, never `~> {}`.
 - `a?.b` is a `?B`: null when `a` is, and the rest of the chain (`a?.b.c`, `a?.m(f())`) does not run: `user.address?.city orelse "unknown"`. `a?.b = v` assigns only when `a` is present.
 - Expected failures return `Result[T, E]` (in the prelude, no `using`): `Result[I32, Str].ok(n)` / `.err(msg)`, read with `is_ok() is_err() value() error() value_or(d)` (not `orelse`: a Result is never null), propagate with `try` (docs/language/errors.md). There is no Void value: a step that only fails returns `Result[Bool, E]` (`.ok(true)`) or `?E` (null when it worked). Bugs `fatal`/`assert`: both bare (`~> fatal`, `assert x > 0`), with no message.
 
@@ -395,7 +395,7 @@ Wutu markup, components and CSS rules are in the **writing-wutu** skill; load it
 ```
 bun cli/utu.mjs check FILE          # errors only
 bun cli/utu.mjs FILE                # run main / preview an html page (also: run FILE)
-bun cli/utu.mjs test FILE           # run test blocks, in Node when installed: each failure's line, and both sides of a failed `assert a == b`
+bun cli/utu.mjs test FILE           # run test blocks, in Node when installed: each failure's line and why: both sides of a comparison, each false part of an `and` or `or`, a call's named values
 bun cli/utu.mjs bench FILE          # time bench blocks: bench "name" { setup; measure { timed } }
 bun cli/utu.mjs build FILE -o dir   # NAME.wasm + NAME.mjs, or a prerendered site
 bun cli/utu.mjs format FILES [--check]

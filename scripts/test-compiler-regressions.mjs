@@ -774,6 +774,71 @@ lib {
     checked++;
   }
 
+  // A closure the host calls is async when what it calls awaits, however it
+  // is reached: a mod's function, a method, a protocol's, another closure
+  // (once only a function called by its plain name, or an `await` in the
+  // closure itself). One that only shares a signature with such a one, and
+  // gives a value, stays a plain function.
+  const reaching = await write(`let later: fun(I32) Promise[I32] = @es/\\ v => new Promise(r => setTimeout(() => r(v), 1)) \\/
+let call: fun(cl() Void) Promise[I32] = @es/\\ async f => { await f(); return 0; } \\/
+let give: fun(cl(I32) I32) Promise[I32] = @es/\\ async f => await f(5) \\/
+let kind: fun(cl(I32) I32) Bool = @es/\\ f => typeof f(1) === "number" \\/
+let quiet: fun(cl(F64) Void) Bool = @es/\\ f => f(1) === undefined \\/
+proto Loads:
+    | load() Void
+struct Box[Loads]:
+    | n: I32
+struct Other[Loads]:
+    | n: I32
+struct Keep:
+    | f: cl() Void
+let got: I32 = 0
+fn Loads[Box].load |b| () Void { got = await later(b.n) }
+fn Loads[Other].load |b| () Void { got = b.n }
+fn Box.own |b| () Void { got = await later(b.n) }
+mod other {
+    fn wait(n: I32) I32 => await later(n)
+    fn go(n: I32) Void { got = wait(n) }
+}
+fn wrap(f: cl() Void) Void { f() }
+fn after(f: cl() Void) I32 {
+    got = 0
+    await call(f)
+    return got
+}
+lib {
+    fn module() I32 => after(cl() Void { other.go(1) })
+    fn method() I32 { let b = Box { n: 2 }; return after(cl() Void { b.own() }) }
+    fn protocol() I32 { let all: Array[Loads] = [Other { n: 9 }, Box { n: 3 }]; return after(cl() Void { for (all) |x| { x.load() } }) }
+    fn held() I32 { let f = cl() Void { other.go(4) }; return after(cl() Void { f() }) }
+    fn field() I32 { let k = Keep { f: cl() Void { other.go(5) } }; return after(cl() Void { k.f() }) }
+    fn passed() I32 => after(cl() Void { wrap(cl() Void { got = await later(6) }) })
+    fn value() I32 => await give(cl(n: I32) I32 { return other.wait(n) + 2 })
+    fn plain() Bool { let f = cl(n: I32) I32 { return n + 1 }; return kind(cl(n: I32) I32 { return f(n) }) and quiet(cl(x: F64) Void { got = x.i32() }) }
+}
+`);
+  // (And in a module that calls no closure itself, which makes them without records.)
+  const lean = await write(`let later: fun(I32) Promise[I32] = @es/\\ v => new Promise(r => setTimeout(() => r(v), 1)) \\/
+let call: fun(cl() Void) Promise[I32] = @es/\\ async f => { await f(); return 0; } \\/
+let got: I32 = 0
+mod other { fn go(n: I32) Void { got = await later(n) } }
+lib { fn run() I32 { await call(cl() Void { other.go(8) }); return got } }
+`);
+  for (const [mode, options] of Object.entries(MODES)) {
+    const built = await compileFile(utu, lean, options);
+    assert.ok(built.wasm, `${mode}: ${built.diagnostics?.map(d => d.message).join('\n')}`);
+    assert.equal(await (await instantiateNode(built.wasm, built.spec)).exports.run(), 8, `${mode}: lean`);
+    checked++;
+  }
+  const reached = { module: 1, method: 2, protocol: 3, held: 4, field: 5, passed: 6, value: 7, plain: true };
+  for (const [mode, options] of Object.entries(MODES)) {
+    const built = await compileFile(utu, reaching, options);
+    assert.ok(built.wasm, `${mode}: ${built.diagnostics?.map(d => d.message).join('\n')}`);
+    const { exports } = await instantiateNode(built.wasm, built.spec);
+    for (const [name, value] of Object.entries(reached)) assert.equal(await exports[name](), value, `${mode}: ${name}`);
+    checked++;
+  }
+
   // Literals read as 64 unsigned bits and rounded once, in every mode: into
   // a float, an F32 (once rounded through F64), a mem, an enum, a @comptime
   // U32 mem (once sign-extended). Stage 0 reads several of these wrong.
@@ -1035,6 +1100,13 @@ lib { fn run() I32 { return f(${closureDepth}); } }
       + 'lib { fn run() I32 {\n    let xs = [3, 1, 2]\n    let s = xs sort |a, b| { a < b }\n    let c = xs map |x| { Ci { r: x } } collect\n    c[0] = Do\n    let t = (xs map |x| { x * 2 } collect) sum\n'
       + '    let h = xs partition |x| { x > 1 }\n    return s[0] + c.len() * 10 + t * 100 + h[0].len() * 10000 + ps(xs)[0].f() * 100000 + (ns(xs)[2] orelse 0) * 1000000\n'
       + '        + (xs min_by |a, b| { a > b } orelse 0) * 10000000 + (xs first_where |x| { x < 3 } orelse 0) * 100000000 + (xs reduce |a, b| { a + b } orelse 0) * 0\n} }\n', 132321231],
+    // `a orelse if … { null }`: a choice of which one value may be null is a `?T`, as written or by its type.
+    ['struct P:\n    | y: ?I32\nenum E:\n    | A { v: ?I32 }\n    | B\nfn i(a: ?I32, c: Bool) ?I32 => a orelse if c { 5 } else { null }\nfn d(a: ?I32, c: Bool, d: ?I32) ?I32 => a orelse if c { 5 } else { d }\n'
+      + 'fn m(a: ?F64, n: I32) ?F64 => a orelse match n { 0 => 1, 1 => 2.5, ~> null, }\nfn l(a: ?I32, e: E) ?I32 => a orelse alt e { A |x| => x.v, B => 3, }\nfn p(a: ?I32, p: ?P) ?I32 => a orelse promote p { |q| => q.y, ~> 8, }\n'
+      + 'fn r(a: ?P, c: Bool) ?P => a orelse if c { P { y: 1 } } else { null }\nfn t(a: ?I32, c: Bool) I32 => a orelse if c { 5 } else { null } orelse 9\n'
+      + 'lib { fn run() I32 {\n    let t0 = 0;\n    if i(null, false) == null and i(1, false) != null { t0 += 1; }\n    if (i(null, true) orelse 0) == 5 { t0 += 2; }\n    if d(null, false, null) == null and (d(null, false, 4) orelse 0) == 4 { t0 += 4; }\n'
+      + '    if m(null, 2) == null and (m(null, 1) orelse 0.0) == 2.5 and (m(null, 0) orelse 0.0) == 1.0 { t0 += 8; }\n    if l(null, A { v: null }) == null and (l(null, B) orelse 0) == 3 { t0 += 16; }\n'
+      + '    if p(null, P { y: null }) == null and (p(null, null) orelse 0) == 8 { t0 += 32; }\n    if r(null, false) == null and r(null, true) != null { t0 += 64; }\n    return t0 * 100 + t(null, true) * 10 + t(null, false);\n} }\n', 12759],
     // `a orelse b` with b nullable too is a `?T`: numbers, a Bool, an I64 and references; b runs only when a is null.
     ['struct N:\n    | v: ?I32\n    | s: ?Str\n    | next: ?N\nvec hits: I32 = [0];\nfn get(v: ?I32) ?I32 { hits[0] += 1; return v; }\n'
       + 'fn f(a: ?F64, b: ?F64) ?F64 => a orelse b\nfn g(a: ?Bool, b: ?Bool) ?Bool => a orelse b\nfn l(a: ?I64, b: ?I64) ?I64 => a orelse b\n'

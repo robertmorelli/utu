@@ -97,6 +97,10 @@ vec tb_type: I32
 vec tb_value: I32
 vec tb_value_from: I32
 vec tb_value_to: I32
+/// The child beside a let that it runs after, as it reads an element made
+/// there; and its code. -1 for a let that runs first.
+vec tb_after: I32
+vec tb_code: I32
 
 /// The cursor: an offset in the template's text.
 let wp_at: I32 = 0
@@ -133,6 +137,8 @@ fn reset_template() Void {
     tb_value.clear()
     tb_value_from.clear()
     tb_value_to.clear()
+    tb_after.clear()
+    tb_code.clear()
     wp_svg_kids = 0
     wp_svg_el = 0
     wp_branches = 0
@@ -992,6 +998,8 @@ fn bind_tname(name: Str, n: I32, otherwise: Bool) Void {
     tb_value.push(-1)
     tb_value_from.push(-1)
     tb_value_to.push(-1)
+    tb_after.push(-1)
+    tb_code.push(-1)
 }
 
 /// The names bound since `mark` that are still seen end at the cursor.

@@ -653,8 +653,7 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     }
     if not single { w_node(Op.StructNew, vt_ref(env, false), env, 0, me) }
     let t = ty(Ty.Closure, types_list(ptypes, n), result)
-    let awaits = if awaits_in(last_child(node)) >= 0 { 1 << 30 } else { 0 }
-    w_i32((if single { 2 } else { 0 }) + awaits + closure_bits(ty_a[t], result))
+    w_i32((if single { 2 } else { 0 }) + closure_bits(ty_a[t], result))
     if opts {
         let js = js_wrapper(f, Wrap.Closure, ty_a[t], result)
         w_leaf(Op.RefFunc, vt_ref(func_type_of[js], false), js, 0)
@@ -777,6 +776,9 @@ fn closure_new_js(decayed: Bool) I32 {
     func_body[f] = w_pop()
     return f
 }
+
+/// Whether function f is @closure_new, @closure_new_js, or the import (@lean_closures).
+fn makes_closure(f: I32) Bool => f >= 0 and (f == closure_new_func or f == closure_parts[2] or f == closure_parts[3] or f == closure_parts[4])
 
 /// The struct a closure's record is: its funcref and its environment.
 fn closure_record() I32 {
@@ -978,7 +980,7 @@ fn write_closure_json() Void {
 //! = Closures the host calls
 //!
 //! The host calls a closure through its JS function. One whose body may
-//! await is made with @closure_new's flag 1 << 30, and its JS function is
+//! await is given @closure_new's flag 1 << 30 (@mark_async_closures), and its JS function is
 //! then an async one (`WebAssembly.promising`): the host's call gives a
 //! promise of its result, and the body suspends under it. A named function
 //! given to the host is its funcref, a frame JSPI cannot suspend through:
@@ -1074,8 +1076,11 @@ fn passes_to_es(node: I32, p: I32) Bool {
 fn awaits_in(node: I32) I32 {
     if is_kind(node, Node.Await_expr) { return node }
     if is_kind(node, Node.Closure_expr) { return -1 }
-    if is_kind(node, Node.Call_expr) and is_kind(first_child(node), Node.Identifier) {
-        let d = node_decl[first_child(node)]
+    if is_kind(node, Node.Call_expr) {
+        // (By name, or `mod.f()`; a method's type is not known yet.)
+        let callee = first_child(node)
+        let owner = if is_kind(callee, Node.Field_expr) and is_kind(first_child(callee), Node.Identifier) { node_decl[first_child(callee)] } else { -1 }
+        let d = if is_kind(callee, Node.Identifier) { node_decl[callee] } else if decl_is(owner, Decl.Module) { static_member(owner, word_of(last_child(callee))) } else { -1 }
         if d >= 0 and decl_is(d, Decl.Fn) and fn_awaits(d) { return node }
     }
     let c = first_child(node)

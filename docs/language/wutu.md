@@ -285,8 +285,20 @@ are created, so a callback can refer to a later sibling's alias.
 A `let` can stand in an element, an `if`, a `for` or a `match` arm, as well as
 beside the template's own nodes. It is seen from its line to the end of its
 braces, in handlers too, and an inner one hides an outer one of the same name.
-It runs before the elements and attributes in those braces, so it cannot read
-the alias of an element beside it.
+It runs before the elements and attributes in those braces. One that reads the
+alias of an element there runs as soon as that element is made instead, so use
+it below that element or in a handler:
+
+```utu
+section {
+    dialog as box { "Saved" }
+    let show = cl() Void { box.showModal() }
+    button {
+        on click { show() }
+        "Open"
+    }
+}
+```
 
 ```utu
 for books |b| key b.id {
