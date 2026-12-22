@@ -393,7 +393,7 @@ Wutu markup, components and CSS rules are in the **writing-wutu** skill; load it
 ```
 bun cli/utu.mjs check FILE          # errors only
 bun cli/utu.mjs FILE                # run main / preview an html page (also: run FILE)
-bun cli/utu.mjs test FILE           # run test blocks (node cli/utu.mjs test FILE, or node cli/utu.mjs FILE: a failing assert's or trap's line too)
+bun cli/utu.mjs test FILE           # run test blocks, in Node when installed: each failure's line, and both sides of a failed `assert a == b`
 bun cli/utu.mjs bench FILE          # time bench blocks: bench "name" { setup; measure { timed } }
 bun cli/utu.mjs build FILE -o dir   # NAME.wasm + NAME.mjs, or a prerendered site
 bun cli/utu.mjs format FILES [--check]

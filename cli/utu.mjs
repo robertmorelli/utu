@@ -28,6 +28,7 @@ import fs from 'node:fs/promises';
 import { constants as fsConstants, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { formatDiagnostics, heading, notes, pen } from '../src/selfhost/format.js';
 import { sourceMapJson, wasmFrames, withMapUrl } from '../src/selfhost/sourcemap.js';
@@ -40,6 +41,18 @@ const RUNTIME = path.join(ROOT, 'src', 'runtime', 'host-imports.js');
 // stderr), kept from what the command spawns.
 const WORKER_TTY = process.env.UTU_WORKER_TTY;
 delete process.env.UTU_WORKER_TTY;
+
+// `utu test` under Bun runs in Node when there is one that can (testOnNode):
+// this is that one. It hands the tests back, before any runs, by exiting so:
+// HAND_BACK, or HAND_BACK_SAID when it has printed the build's warnings.
+const ON_NODE = process.env.UTU_ON_NODE === '1';
+delete process.env.UTU_ON_NODE;
+const HAND_BACK = 86, HAND_BACK_SAID = 87;
+// (`node` may be Bun's own stand-in, or too old to await in Wasm.)
+if (ON_NODE && (process.versions.bun || typeof WebAssembly.promising !== 'function')) process.exit(HAND_BACK);
+// Whether Node gave its build's warnings before handing the tests back.
+let warned = false;
+if (process.versions.bun && process.argv[2] === 'test' && !ON_NODE && !process.env.UTU_NO_NODE) testOnNode();
 
 // A command that builds needs the compiler: it compiles (off this thread)
 // from here, as what drives it loads (dist/utu.wasm, with its tools, whose
@@ -67,7 +80,7 @@ async function main() {
   const [command, fileArg, ...rest] = process.argv.slice(2);
   if (!command || command === '-h' || command === '--help' || command === 'help') usage(0);
   if (command === '-v' || command === '--version' || command === 'version') {
-    console.log(`utu ${JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version}`);
+    console.log((await import('./version.mjs')).versionText());
     return;
   }
   // `utu build --help`: that command's options (not after `--`: the program's).
@@ -208,6 +221,34 @@ function displayPath(key) {
   return relative.length < key.length ? relative : key;
 }
 
+/** `utu test` in Node, whose stacks place a trap at its line (Bun's cannot); returns if Node cannot run it. */
+function testOnNode() {
+  const { status, signal, error } = spawnSync('node', [fileURLToPath(import.meta.url), ...process.argv.slice(2)],
+    { stdio: 'inherit', env: { ...process.env, UTU_ON_NODE: '1' } });
+  if (error || status === HAND_BACK) return;
+  if (status === HAND_BACK_SAID) { warned = true; return; }
+  if (signal) process.kill(process.pid, signal);
+  process.exit(status ?? 1);
+}
+
+/** Whether a build is a program for Bun: it, or a JavaScript file it imports (or that one does), names Bun, or is TypeScript. */
+function needsBun({ files, spec }, root) {
+  const bun = /\bBun\b|["'`]bun(:\w+)?["'`]/;
+  if (files.some(f => !f.key.startsWith('std:') && bun.test(f.text))) return true;
+  const glue = Object.values(spec?.es ?? {}).flatMap(bindings => Object.values(bindings)).filter(body => typeof body === 'string').join('\n');
+  const seen = new Set();
+  const imports = (text, dir) => [...text.matchAll(/["'`](\.\.?\/[^"'`\n]+|\/[^"'`\n]+\.[cm]?[jt]sx?)["'`]/g)].some(([, name]) => {
+    const file = path.resolve(dir, name);
+    if (seen.has(file)) return false;
+    seen.add(file);
+    if (/\.([cm]?ts|[jt]sx)$/.test(name)) return true;
+    let source;
+    try { source = readFileSync(file, 'utf8'); } catch { return false; }
+    return bun.test(source) || imports(source, path.dirname(file));
+  });
+  return imports(glue, root);
+}
+
 /** The commands that write files (where -o says). */
 const WRITES = new Set(['build', 'build-exe']);
 
@@ -219,6 +260,7 @@ async function buildOrExit(utu, file, options) {
     fail(`cannot read ${displayPath(error.path)}: ${FS_REASONS[error.code]}`, 'read-failed');
   });
   if (deepens && result.diagnostics.some(d => d.code === 'nested-too-deeply')) throw new TooDeep();
+  options.built?.(result);
   // (`quiet`: a second build of one program, whose warnings the first said.)
   const said = options.quiet ? result.diagnostics.filter(d => d.severity !== 'warning') : result.diagnostics;
   if (said.length) await report(utu, result, said);
@@ -512,27 +554,35 @@ async function writeProfile(file, profiler, out) {
 }
 
 async function test(file, { utu, optimize, safe }) {
-  const built = await buildOrExit(utu, file, { target: 'test', optimize, safe, debugNames: true, sourceMap: safe });
+  const built = await buildOrExit(utu, file, { target: 'test', optimize, safe, debugNames: true, sourceMap: safe, quiet: warned,
+    built: result => { if (ON_NODE && result.wasm && needsBun(result, path.dirname(file))) process.exit(HAND_BACK); } });
   const { wasm, spec, tests, map } = built;
-  const { exports } = await (await selfhost()).instantiateNode(wasm, spec, { root: path.dirname(file) })
-    .catch(error => trap(error, file, built, utu));
+  const { exports, instance } = await (await selfhost()).instantiateNode(wasm, spec, { root: path.dirname(file) })
+    .catch(error => {
+      // A module Node cannot load (its imports written for Bun, say) may load in Bun.
+      if (ON_NODE && !(error instanceof WebAssembly.RuntimeError)) process.exit(HAND_BACK_SAID);
+      return trap(error, file, built, utu);
+    });
+  const compared = comparedIn(instance.exports);
   const paint = (code, text) => colored(process.stdout) ? `\x1b[${code}m${text}\x1b[0m` : text;
   // Whether a trap had no line (JavaScriptCore's stacks have no Wasm offsets).
   let unplaced = false;
-  const report = (title, error, times = 1) => {
-    const { title: what, frames, at, wasm } = trapText(error, map);
+  const report = (title, error, times = 1, sides = null) => {
+    const { title: trapped, frames, at, wasm } = trapText(error, map);
+    // (With no line, which trap it was is not known: that an assert just failed says it.)
+    const what = sides && (trapped === 'Failed assert' || !at?.entry) ? `Failed assert: ${sides}` : trapped;
     if (wasm && !at?.entry?.file) unplaced = true;
     const place = at?.entry?.file ? paint('2', `  at ${placeText(at.entry)}`) : '';
     const where = frames.length ? paint('2', `  in ${frames.map(f => f.fn).join(' ← ')}`) : '';
     console.log(`${paint('31', 'FAIL')} ${title}: ${what}${times > 1 ? ` (${times} times)` : ''}${place}${where}`);
   };
-  const strays = strayErrors();
+  const strays = strayErrors(compared);
   let failed = 0;
   let uncaught = 0;
   // Each distinct error once, with how often it came; the first of a passing test's fails it.
   const reportStrays = (failing = false) => {
     const { groups, more } = strays.take();
-    for (const { error, during, times } of groups) report(during ?? 'after tests', error, times);
+    for (const { error, during, times, sides } of groups) report(during ?? 'after tests', error, times, sides);
     for (const [during, n] of more) console.log(`${paint('31', 'FAIL')} ${during ?? 'after tests'}: and ${n} more`);
     uncaught += groups.reduce((n, g) => n + g.times, 0) + [...more.values()].reduce((a, b) => a + b, 0) - (failing ? 1 : 0);
   };
@@ -553,7 +603,7 @@ async function test(file, { utu, optimize, safe }) {
       console.log(`${paint('32', 'pass')} ${title} ${paint('2', `(${ms.toFixed(1)} ms)`)}`);
     } catch (error) {
       failed++;
-      report(title, error);
+      report(title, error, 1, compared(error));
       await nextTask();
     }
     strays.running = null;
@@ -563,15 +613,47 @@ async function test(file, { utu, optimize, safe }) {
   reportStrays();
   const summary = tests.length ? `${tests.length - failed} passed, ${failed} failed` : 'No tests';
   await written(process.stdout, `${summary}${uncaught ? `, ${uncaught} uncaught error${uncaught > 1 ? 's' : ''}` : ''}\n`);
-  if (unplaced) await written(process.stdout, `${paint('2', "note: no line: this engine's stack has no Wasm offsets; node cli/utu.mjs test shows each one's")}\n`);
+  if (unplaced) await written(process.stdout, `${paint('2', "note: no line: Bun's stacks do not give one. With Node 25 installed, utu test runs there, unless the program uses Bun.")}\n`);
   process.exit(failed || uncaught ? 1 : 0);
+}
+
+const COMPARISONS = ['==', '!=', '<', '<=', '>', '>='];
+
+/**
+ * What the failed assert just caught compared, as text (`3 == 4`), or null:
+ * a test build leaves both sides in globals as an assert fails
+ * (selfhost/check.utu). When more than one has failed since the last
+ * asked of, whose they are is not known: null.
+ */
+function comparedIn(exports) {
+  const count = exports['assert:count'];
+  let seen = 0;
+  return error => {
+    if (!count) return null;
+    const failed = count.value - seen;
+    seen = count.value;
+    if (failed !== 1 || !(error instanceof WebAssembly.RuntimeError) || !/unreachable/i.test(error.message)) return null;
+    const op = exports['assert:op'].value;
+    let left = exports['assert:left'].value, right = exports['assert:right'].value;
+    if (op > 8) [left, right] = quotedSides(left, right);
+    return `${left} ${COMPARISONS[(op - 1) % 8]} ${right}`;
+  };
+}
+
+/** Two strings quoted; long ones, from a little before they first differ. */
+function quotedSides(a, b) {
+  const LONG = 120, BEFORE = 30;
+  let same = 0;
+  while (same < a.length && same < b.length && a[same] === b[same]) same++;
+  const from = Math.max(a.length, b.length) > LONG ? Math.max(0, same - BEFORE) : 0;
+  return [a, b].map(s => `${from ? '…' : ''}${JSON.stringify(s.slice(from, from + LONG))}${s.length > from + LONG ? '…' : ''}`);
 }
 
 /**
  * Errors nothing awaited (a callback's, thrown later), each with the test or
  * bench `running` when it came: it fails that one, or is one more failure.
  */
-function strayErrors() {
+function strayErrors(compared = () => null) {
   // By test and text: the first error of each and a count (a callback can throw millions);
   // past STRAY_KINDS texts, a count by test alone.
   let groups = new Map();
@@ -589,11 +671,12 @@ function strayErrors() {
   };
   const add = error => {
     const during = strays.running;
+    const sides = compared(error);
     const key = `${during}\0${valueText(error)}`;
     const group = groups.get(key);
     strays.count++;
     if (group) group.times++;
-    else if (groups.size < STRAY_KINDS) groups.set(key, { error, during, times: 1 });
+    else if (groups.size < STRAY_KINDS) groups.set(key, { error, during, times: 1, sides });
     else more.set(during, (more.get(during) ?? 0) + 1);
   };
   process.on('uncaughtException', add);
@@ -857,7 +940,6 @@ async function buildExe(file, { utu, optimize, safe, out }) {
   });
   const runner = path.join(dir, 'runner.mjs');
   await fs.writeFile(runner, `${loader}if (typeof exports.main === 'function') await exports.main();\n`);
-  const { spawnSync } = await import('node:child_process');
   const result = spawnSync('bun', ['build', runner, '--compile', '--outfile', target], { cwd: process.cwd(), stdio: 'inherit' });
   await fs.rm(dir, { recursive: true, force: true });
   if (result.error?.code === 'ENOENT') fail('bun was not found', 'no-bun', ['build-exe compiles with bun: install it (https://bun.sh), or put it on PATH.']);
@@ -1323,7 +1405,7 @@ async function inWorker(mb = STACK_MB) {
   const tty = (process.stdout.isTTY ? 'o' : '') + (process.stderr.isTTY ? 'e' : '');
   const worker = new Worker(new URL(import.meta.url), {
     argv: process.argv.slice(2), stdin: true, resourceLimits: { stackSizeMb: mb },
-    env: { ...process.env, UTU_WORKER_TTY: tty },
+    env: { ...process.env, UTU_WORKER_TTY: tty, ...ON_NODE ? { UTU_ON_NODE: '1' } : {} },
   });
   process.stdin.pipe(worker.stdin);
   worker.on('error', error => {

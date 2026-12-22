@@ -817,7 +817,7 @@ let x: I32 = expr
 let _ = expr      // evaluated, its value dropped; `_` may repeat and is never read
 
 // assert / fatal
-assert cond
+assert cond            // in `utu test`, a failed `assert a == b` prints both sides: Failed assert: 3 == 4
 fatal
 
 // break: leave the innermost loop; `break name` leaves the block `name: { … }`

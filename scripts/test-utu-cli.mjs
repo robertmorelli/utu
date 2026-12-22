@@ -174,7 +174,7 @@ bench "ok last" { let s = 0; measure { s = s + 1; } }
 `);
   const hasBun = spawnSync('bun', ['--version']).status === 0;
   for (const runtime of [process.execPath, ...(hasBun ? ['bun'] : [])]) {
-    r = spawnSync(runtime, [cli, 'test', 'soon.utu'], { encoding: 'utf8', cwd: dir, timeout: 30000 });
+    r = spawnSync(runtime, [cli, 'test', 'soon.utu'], { encoding: 'utf8', cwd: dir, timeout: 30000, env: { ...process.env, UTU_NO_NODE: '1' } });
     assert.equal(r.stdout.replace(/ \([0-9.]+ ms\)/g, ''), 'FAIL schedules: soon\npass waits\n1 passed, 1 failed\n', runtime);
     r = spawnSync(runtime, [cli, 'bench', 'benchwaits.utu'], { encoding: 'utf8', cwd: dir, timeout: 30000 });
     assert.equal(r.status, 1, `${runtime}: ${r.stderr}`);
@@ -204,7 +204,7 @@ test "last" { later(); }
 bench "many" { many(); measure { } }
 `);
   for (const runtime of [process.execPath, ...(hasBun ? ['bun'] : [])]) {
-    r = spawnSync(runtime, [cli, 'test', 'strange.utu'], { encoding: 'utf8', cwd: dir, timeout: 30000 });
+    r = spawnSync(runtime, [cli, 'test', 'strange.utu'], { encoding: 'utf8', cwd: dir, timeout: 30000, env: { ...process.env, UTU_NO_NODE: '1' } });
     assert.equal(r.status, 1, `${runtime}: ${r.stderr}`);
     assert.equal(r.stderr, '', runtime);
     assert.equal(r.stdout.replace(/ \([0-9.]+ ms\)/g, ''), `FAIL no prototype: [object Object]
@@ -308,7 +308,106 @@ using console from std:console
   r = utu('run', 'assert.utu', '-O', 'smallUnsafe');
   assert.match(r.stderr, /^ TRAP  fatal, failed assert, or failed check\n {7}trap · assert\.utu\n/);
   // A failed test says where.
-  assert.match(utu('test', 'good.utu').stdout, /^FAIL fails: Failed assert {2}at good\.utu:5:16/m);
+  assert.match(utu('test', 'good.utu').stdout, /^FAIL fails: Failed assert: 3 == 4 {2}at good\.utu:5:16/m);
+
+  // A failed comparison says both sides, at every level; what is none, or of structs, does not.
+  await write('sides.utu', `enum(U8) Dir:
+    | North
+    | East
+type Id = distinct I32
+struct P:
+    | x: I32
+fn P:eq |a, b| Bool => a.x == b.x
+fn two() I32 => 2
+fn boom(xs: Array[I32]) I32 => xs[9]
+test "i32" { assert two() == 3 }
+test "literal left" { assert 3 <= two() }
+test "f64" { assert 0.1 + 0.2 == 0.3 }
+test "f32" { let x: F32 = 0.5
+    assert (x > 1.0) }
+test "u32" { let x: U32 = 4000000000
+    assert x < 5 }
+test "i64" { let x: I64 = 9007199254740993
+    assert x != 9007199254740993 }
+test "u64" { let x: U64 = 18446744073709551615
+    assert x == 1 }
+test "bool" { assert (two() == 2) == false }
+test "str" { assert "a\\"b".trim() == "ab" }
+test "long" { assert "x".repeat(200) + "left" == "x".repeat(200) + "right" }
+test "enum" { assert Dir.North == Dir.East }
+test "distinct" { assert Id(3) == Id(4) }
+test "struct" { assert P { x: 1 } == P { x: 2 } }
+test "bare" { assert not true }
+test "and" { assert two() == 2 and two() == 3 }
+test "null" { let s: ?Str = null
+    assert s != null }
+test "fatal" { fatal }
+test "bounds" { assert boom([1]) == 2 }
+test "closure" { let f = cl(x: I32) Void { assert x == 7 }
+    f(8) }
+test "once" { let n = 0
+    let next = cl() I32 { n += 1
+        return n }
+    assert next() == 1
+    assert next() == 1 }
+test "ok" { assert two() == 2 }
+`);
+  const sides = [
+    ['i32', ': 2 == 3'], ['literal left', ': 3 <= 2'], ['f64', ': 0.30000000000000004 == 0.3'], ['f32', ': 0.5 > 1'],
+    ['u32', ': 4000000000 < 5'], ['i64', ': 9007199254740993 != 9007199254740993'], ['u64', ': 18446744073709551615 == 1'],
+    ['bool', ': true == false'], ['str', ': "a\\"b" == "ab"'],
+    ['long', `: …"${'x'.repeat(30)}left" == …"${'x'.repeat(30)}right"`],
+    ['enum', ': North == East'], ['distinct', ': 3 == 4'], ['struct', ''], ['bare', ''], ['and', ''], ['null', ''],
+    ['fatal', null], ['bounds', null], ['closure', ': 8 == 7'], ['once', ': 2 == 1'],
+  ];
+  for (const mode of ['debug', 'small', 'fast']) {
+    const lines = utu('test', 'sides.utu', '-O', mode).stdout.split('\n');
+    for (const [i, [name, said]] of sides.entries()) {
+      const what = said === null ? { fatal: 'Reached fatal', bounds: 'Index out of bounds' }[name] : `Failed assert${said}`;
+      assert.ok(lines[i].startsWith(`FAIL ${name}: ${what}  at sides.utu:`), `${mode}: ${lines[i]}`);
+    }
+    assert.match(lines[sides.length], /^pass ok /);
+  }
+  // Two that fail at once: whose the values are is not known, so neither has any.
+  await write('both.utu', `let tick: fun() Promise[I32] = @es/\\ () => Promise.resolve(1) \\/
+fn late(n: I32) Void { let x = await tick(); assert x == n }
+test "both" {
+    let f: cl(I32) Void = late
+    f(5)
+    f(6)
+}
+`);
+  r = utu('test', 'both.utu');
+  assert.match(r.stdout, /^FAIL both: Failed assert/m);
+  assert.doesNotMatch(r.stdout, /1 == [56] .*\n.*1 == [56] /);
+  // Under Bun, tests run in Node, for the lines: but not a Bun program's, nor with no Node that can.
+  if (hasBun) {
+    const bun = (file, env = {}) => spawnSync('bun', [cli, 'test', file], { encoding: 'utf8', cwd: dir, timeout: 30000, env: { ...process.env, ...env } });
+    const where = spawnSync('bun', ['-e', 'console.log(process.execPath)'], { encoding: 'utf8' }).stdout.trim();
+    const able = typeof WebAssembly.promising === 'function';
+    r = bun('good.utu');
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stdout, able ? /^FAIL fails: Failed assert: 3 == 4 {2}at good\.utu:5:16$/m : /^FAIL fails: Failed assert: 3 == 4$/m);
+    await write('usesbun.utu', 'let v: fun() Str = @es/\\ () => Bun.version \\/\ntest "bun" { assert v().len() > 0 }\n');
+    r = bun('usesbun.utu');
+    assert.match(r.stdout, /^pass bun .*\n1 passed, 0 failed\n$/, r.stderr);
+    await write('dep.js', 'import { v } from "./dep2.js"; export const get = v;\n');
+    await write('dep2.js', 'export const v = () => Bun.version;\n');
+    await write('importsbun.utu', 'let v: fun() Str = @es/\\ (await import("./dep.js")).get \\/\ntest "bun" { assert v().len() > 0 }\n');
+    r = bun('importsbun.utu');
+    assert.match(r.stdout, /^pass bun .*\n1 passed, 0 failed\n$/, r.stdout + r.stderr);
+    // `node` that is Bun (as `bun --bun` makes it), and none.
+    await fs.mkdir(path.join(dir, 'fake'));
+    await fs.symlink(where, path.join(dir, 'fake', 'node'));
+    for (const PATH of [path.join(dir, 'fake'), path.join(dir, 'none')]) {
+      r = spawnSync(where, [cli, 'test', 'good.utu'], { encoding: 'utf8', cwd: dir, env: { ...process.env, PATH } });
+      assert.equal(r.status, 1, r.stderr);
+      assert.match(r.stdout, /^FAIL fails: Failed assert: 3 == 4$/m, PATH);
+      assert.match(r.stdout, /1 passed, 1 failed\nnote: no line/, PATH);
+    }
+  }
+  // Which utu: its version, and its commit.
+  assert.match(utu('--version').stdout, /^utu \d+\.\d+\.\d+( \([0-9a-f]{8,}(\+changes)?\))?\n$/);
 
   // build writes a source map in debug, and in small or fast when asked.
   r = utu('build', 'assert.utu', '-O', 'debug', '-o', 'mapped');

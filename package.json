@@ -171,6 +171,7 @@
     "tools/dts/**",
     "dist/utu.wasm",
     "dist/utu.host.json",
+    "dist/utu.commit",
     "dist/selfhost/**",
     "dist/node/extension.cjs",
     "dist/web/extension.cjs",

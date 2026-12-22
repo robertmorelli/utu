@@ -2306,6 +2306,7 @@ fn apply_operator(word: I32, t: I32, right: I32, at: I32, cx: Cx, m: I32) I32 {
         unwant()
         // Operands that do not meet have no result to check further.
         if any_mismatch_since(before) >= 0 { return error_since(m) }
+        if is_comparison(word) { keep_operands(at, t, m) }
         if scalar_compare(decl, word, m) { return prelude(Prelude.Bool) }
         report2(Diag.UnknownOperator, at, word, t, -1)
         if ty_is(t, Ty.Nullable) { diag_note("It may be null: unwrap it first, (x orelse y) or promote") }
@@ -2324,6 +2325,7 @@ fn apply_operator(word: I32, t: I32, right: I32, at: I32, cx: Cx, m: I32) I32 {
     unwant()
     // Operands that do not meet have no result to check further.
     if any_mismatch_since(before) >= 0 { return error_since(m) }
+    if is_comparison(word) { keep_operands(at, t, m) }
     return finish_call(fi, m, cx)
 }
 
@@ -4388,15 +4390,105 @@ fn check_return(node: I32, cx: Cx) I32 {
     return ty_never()
 }
 
+//! = What a failed assert compared
+//!
+//! In a test build, `assert a == b` (any comparison of numbers, Bools, Strs,
+//! scalar enums or distinct types) keeps both sides, and leaves them as text
+//! in exported globals before it traps, for `utu test` to print:
+//! `assert:left` and `assert:right`; `assert:op`, the operator (1 to 6: == !=
+//! < <= > >=), plus 8 for Strs; and `assert:count`, how many have failed (so
+//! the host knows the values are of the trap it caught).
+
+/// Whether this is a test build.
+let test_build: Bool = false
+/// The four globals, from the first (made at the first assert that shows), or -1.
+let shown_globals: I32 = -1
+/// The comparison an assert is of, while its operands are checked, or -1;
+/// then their type (-1: they are not shown) and the locals they are in.
+let shown_at: I32 = -1
+let shown_ty: I32 = -1
+let shown_left: I32 = -1
+let shown_right: I32 = -1
+
+/// The type operands of type `t` are shown as, or -1.
+fn shown_type(t: I32) I32 {
+    for ([Prelude.I32, Prelude.U32, Prelude.I64, Prelude.U64, Prelude.F32, Prelude.F64, Prelude.Bool, Prelude.Str]) |p| { if t == prelude(p) { return t } }
+    if not ty_is(t, Ty.Named) { return -1 }
+    if decl_is(ty_decl(t), Decl.IntEnum) { return t }
+    return if decl_is(ty_decl(t), Decl.Distinct) { shown_type(distinct_base(ty_decl(t))) } else { -1 }
+}
+
+/// The two operands of comparison `at`, of type `t`, on the stack since `m`:
+/// kept in locals when it is an assert's.
+fn keep_operands(at: I32, t: I32, m: I32) Void {
+    if at != shown_at or w_mark() != m + 2 { return }
+    shown_ty = shown_type(t)
+    if shown_ty < 0 { return }
+    let vt = repr(t)
+    shown_left = new_local(vt)
+    shown_right = new_local(vt)
+    let right = w_pop()
+    w_node(Op.LocalTee, vt, shown_left, 0, m)
+    w_push(right)
+    w_node(Op.LocalTee, vt, shown_right, 0, m + 1)
+}
+
+/// Global `g` is `local`, a value of type `t`, as text.
+fn show_operand(g: I32, t: I32, local: I32, at: I32, cx: Cx) Void {
+    let m = w_mark()
+    w_get(repr(t), local)
+    if decl_is(ty_decl(t), Decl.IntEnum) { w_node(Op.Call, vt_extern, enum_name_helper(ty_decl(t)), 0, m) }
+    else if t != prelude(Prelude.Str) { str_of(t, at, m, cx) }
+    w_node(Op.GlobalSet, vt_none, g, 0, m)
+}
+
+/// A shown assert's globals set, as it fails.
+fn show_operands(comparison: I32, t: I32, left: I32, right: I32, cx: Cx) Void {
+    if shown_globals < 0 {
+        shown_globals = glob_kind.len()
+        for (["assert:left", "assert:right", "assert:op", "assert:count"], 0 ..< 4) |name, i| {
+            let g = if i < 2 {
+                w_leaf(Op.RefNull, vt_externref, heap_of(vt_externref), 0)
+                add_global(vt_externref, true, w_pop())
+            } else {
+                add_global(vt_i32, true, w_i32_detached(0))
+            }
+            glob_field_name[g] = name_add(name)
+        }
+    }
+    show_operand(shown_globals, t, left, comparison, cx)
+    show_operand(shown_globals + 1, t, right, comparison, cx)
+    let word = operator_word(token_after(first_child(comparison)))
+    let op = 0
+    for ([Known.Eq, Known.Ne, Known.Lt, Known.Le, Known.Gt, Known.Ge], 0 ..< 6) |k, i| { if word == known_word(k) { op = i + 1 } }
+    let m = w_mark()
+    w_i32(if t == prelude(Prelude.Str) { op + 8 } else { op })
+    w_node(Op.GlobalSet, vt_none, shown_globals + 2, 0, m)
+    let mc = w_mark()
+    w_leaf(Op.GlobalGet, vt_i32, shown_globals + 3, 0)
+    w_i32(1)
+    w_i32_op(i32_add, mc)
+    w_node(Op.GlobalSet, vt_none, shown_globals + 3, 0, mc)
+}
+
 /// `assert c` traps unless c.
 fn check_assert(node: I32, cx: Cx) I32 {
     let bool_t = prelude(Prelude.Bool)
     let m = w_mark()
+    let comparison = first_child(node)
+    while (is_kind(comparison, Node.Paren_expr)) { comparison = first_child(comparison) }
+    let outer = shown_at
+    shown_at = if test_build and is_kind(comparison, Node.Binary_expr) { comparison } else { -1 }
+    shown_ty = -1
     want(first_child(node), bool_t, Why.Assert, -1, -1)
     coerce(check_expr(first_child(node), bool_t, cx), bool_t, first_child(node))
     unwant()
+    let shown = shown_ty
+    shown_ty = -1
+    shown_at = outer
     w_node(Op.Plain, vt_i32, 69, 0, m)
     let mt = w_mark()
+    if shown >= 0 { show_operands(comparison, shown, shown_left, shown_right, cx) }
     w_leaf(Op.Unreachable, vt_unreachable, 0, 0)
     w_node(Op.Seq, vt_none, 0, 0, mt)
     w_node(Op.If, vt_none, new_label(), 0, m)
@@ -4525,6 +4617,9 @@ fn compile(target: Target) I32 {
     find_prelude_types()
     reset_check(target == Target.Analysis or keep_node_types != 0)
     comptime_fuel = -1
+    test_build = target == Target.Tests
+    shown_globals = -1
+    shown_at = -1
     if target == Target.Comptime {
         comptime_fuel = add_global(vt_i32, true, w_i32_detached(comptime_fuel_limit()))
         glob_field_name[comptime_fuel] = name_add("__comptime_fuel")

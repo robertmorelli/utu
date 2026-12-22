@@ -24,6 +24,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execSync } from 'node:child_process';
 import { build } from 'esbuild';
+import { commit } from '../cli/version.mjs';
 
 const ROOT = process.cwd();
 const STD_DIR = path.join(ROOT, 'std');
@@ -42,6 +43,7 @@ async function main() {
   await generatePlatformSources();
   buildCompiler();
   buildTools();
+  await fs.writeFile(path.join(DIST_DIR, 'utu.commit'), `${commit() ?? ''}\n`);
   await bundleSelfhost();
   execSync(`node ${path.join('scripts', 'build-catalog.mjs')}`, { cwd: ROOT, stdio: 'inherit' });
   await bundleVscodeExtension();

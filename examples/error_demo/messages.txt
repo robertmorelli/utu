@@ -7979,7 +7979,7 @@ scheduled
 
 === utu test examples/error_demo/runtime/40_test_one_failing.utu
 pass clamp passes through values in range (… ms)
-FAIL clamp keeps values in range: Failed assert  at examples/error_demo/runtime/40_test_one_failing.utu:14:5
+FAIL clamp keeps values in range: Failed assert: 10 == 15  at examples/error_demo/runtime/40_test_one_failing.utu:14:5
 pass clamp lifts low values (… ms)
 2 passed, 1 failed
 --- exit 1
