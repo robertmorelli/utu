@@ -391,6 +391,55 @@ fn resolve_alias(name: I32, owner: I32, offset: I32) I32 {
     return -1
 }
 
+/// The let or capture that `name` at `offset` means (an index in @tb_name), or -1.
+fn bound_tname(name: I32, offset: I32) I32 {
+    let found = -1
+    for (0 ..< tb_name.len()) |k| { if tb_name[k] == name and tb_from[k] <= offset and offset < tb_end[k] { found = k } }
+    return found
+}
+
+/// The lets in node n's braces (or its else's): they run before what is beside them.
+fn wd_lets(n: I32, otherwise: Bool) Str {
+    let code = ""
+    for (0 ..< tb_node.len()) |k| {
+        if tb_node[k] == n and (tb_else[k] == 1) == otherwise {
+            let value = wutu_island(word_text(tb_value[k]), tb_value_from[k], tb_value_to[k], n)
+            code = `${code}let ${word_text(tb_local[k])}${word_text(tb_type[k])} = ${value};\n`
+            wu_alias_local.push(tb_local[k])
+            wu_alias_name.push(tb_name[k])
+        }
+    }
+    return code
+}
+
+/// Whether a DSL body (`@wutu/\ … \/`) is under `node`.
+fn holds_dsl(node: I32) Bool {
+    if tok_kind[node_first[node]] == Tok.DslBody.i32() { return true }
+    let c = first_child(node)
+    while (c >= 0) {
+        if holds_dsl(c) { return true }
+        c = next_sibling(c)
+    }
+    return false
+}
+
+/// An island that does not parse: the parser's own error, where it stopped.
+fn island_fails(source: Str, from: I32) Void {
+    let t = parse_error_at
+    // (A range needs parentheses here: `for (0 ..< n) |i|`.)
+    let range = false
+    for (0 ..< source.len()) |k| { if text_at(source, k, "..") { range = true } }
+    if (range and source.get(0) != 40) or tok_kind[t] == Tok.End.i32() {
+        let shown = if source.len() > 100 { source.slice(0, 100) } else { source }
+        wutu_fail(if range { `Invalid expression: ${shown} (a range needs parentheses: for (0 ..< n) |i|)` } else { `Unfinished expression: ${shown}` }, from)
+    }
+    let file = file_of_token(t)
+    report2(Diag.ParseError, -1, file, t, parse_error_wanted)
+    parse_hint(file, t, parse_error_wanted, -1)
+    dsl_err_message = -1
+    dsl_throw()
+}
+
 /// A Utu island: in place (`__splice_N`), its alias names renamed; a value
 /// without a range (a string literal) is written as it is.
 fn wutu_island(source: Str, from: I32, to: I32, owner: I32) Str {
@@ -400,20 +449,34 @@ fn wutu_island(source: Str, from: I32, to: I32, owner: I32) Str {
     let stop = dsl_byte(site, to)
     let text = bytes_text(start, stop)
     let e = parse_span(start, stop)
-    if e < 0 {
-        let absolute = bytes_text(file_start[file_of_token(node_first[site])], start).len()
-        let shown = if source.len() > 100 { source.slice(0, 100) } else { source }
-        // (A range needs parentheses here: `for (0 ..< n) |i|`.)
-        let range = false
-        for (0 ..< source.len()) |k| { if text_at(source, k, "..") { range = true } }
-        let message = `Invalid Utu interpolation at offset ${int_text(absolute)}: ${shown}`
-        if range and source.get(0) != 40 { message += " (a range needs parentheses: for (0 ..< n) |i|)" }
-        wutu_fail(message, from)
-    }
+    if e < 0 { island_fails(source, from) }
     let placeholder = dsl_splice(site, from, text)
     let k = splice_start.len() - 1
+    // A template inside the island is expanded later, by the names written:
+    // the lets it sees go by theirs there.
+    let copies = ""
+    if tb_name.len() > 0 and holds_dsl(e) {
+        for (0 ..< tb_name.len()) |b| {
+            if tb_node[b] >= 0 and bound_tname(tb_name[b], from) == b and has_word(source, word_text(tb_name[b])) { copies = `${copies}let ${word_text(tb_name[b])} = ${word_text(tb_local[b])}; ` }
+        }
+    }
+    island_copies = copies.len() > 0
     rename_aliases(e, e, k, owner)
-    return placeholder
+    return if copies.len() > 0 { `{ ${copies}${placeholder}; }` } else { placeholder }
+}
+
+/// Whether the island being read has its lets by the names written.
+let island_copies: Bool = false
+
+/// Whether `word` is in `text` as a word of its own.
+fn has_word(text: Str, word: Str) Bool {
+    let at = text_index(text, word, 0)
+    while (at >= 0) {
+        let end = at + word.len()
+        if (at == 0 or not is_word_code(text.get(at - 1))) and (end >= text.len() or not is_word_code(text.get(end))) { return true }
+        at = text_index(text, word, end)
+    }
+    return false
 }
 
 fn rename_aliases(node: I32, root: I32, k: I32, owner: I32) Void {
@@ -422,11 +485,13 @@ fn rename_aliases(node: I32, root: I32, k: I32, owner: I32) Void {
         if not island_shadowed(node, name, root) {
             let at = tok_start[node_first[node]]
             let offset = dsl_units(wu_site, at)
-            let alias = resolve_alias(name, owner, offset)
-            if alias >= 0 {
+            let bound = bound_tname(name, offset)
+            let alias = if bound >= 0 { -1 } else { resolve_alias(name, owner, offset) }
+            let local = if alias >= 0 { intern_text(node_uid(alias)) } else if bound >= 0 and not island_copies { tb_local[bound] } else { -1 }
+            if local >= 0 {
                 splice_rename_k.push(k)
                 splice_rename_at.push(at)
-                splice_rename_to.push(intern_text(node_uid(alias)))
+                splice_rename_to.push(local)
             }
         }
         return
@@ -879,6 +944,7 @@ fn still_element(n: I32) Bool {
     if template_nodes[n].binding >= 0 { return false }
     let tag = word_text(template_nodes[n].text)
     if tag == "script" or tag == "style" or tag == "textarea" or tag == "template" { return false }
+    for (0 ..< tb_node.len()) |k| { if tb_node[k] == n { return false } }
     for (element_items(n)) |item| {
         let k = item.kind
         if k == TemplateItemKind.Event or k == TemplateItemKind.Binding or k == TemplateItemKind.Style { return false }
@@ -951,6 +1017,7 @@ fn wd_element(n: I32, outer_svg: Bool, o: WOps) Str {
         wd_op(o, `["n",${index}]`)
         code = `let ${id} = ${wutu_typed_fn("node", tag, svg)}();\n`
     }
+    code = code + wd_lets(n, false)
     let properties = ""
     for (element_items(n)) |item| {
         if item.kind == TemplateItemKind.Attribute and not wutu_baked(item) {
@@ -1099,8 +1166,8 @@ fn wd_child(child: I32, svg: Bool, o: WOps) Str {
         let then = WOps { text: "" }
         let otherwise = WOps { text: "" }
         let condition = wutu_island(word_text(template_nodes[child].text), template_nodes[child].from, template_nodes[child].to, child)
-        let a = wd_fragment(template_nodes[child].first_child, svg, then)
-        let b = wd_fragment(template_nodes[child].otherwise, svg, otherwise)
+        let a = wd_lets(child, false) + wd_fragment(template_nodes[child].first_child, svg, then)
+        let b = wd_lets(child, true) + wd_fragment(template_nodes[child].otherwise, svg, otherwise)
         wd_op(o, `["i",[${then.text}],[${otherwise.text}]]`)
         return `if (${condition}) { ${wutu_helper("arm")}(1); ${a} } else { ${wutu_helper("arm")}(0); ${b} };\n`
     }
@@ -1114,7 +1181,7 @@ fn wd_child(child: I32, svg: Bool, o: WOps) Str {
         let a = template_nodes[child].first_child
         while (a >= 0) {
             let aops = WOps { text: "" }
-            let acode = wd_fragment(template_nodes[a].first_child, svg, aops)
+            let acode = wd_lets(a, false) + wd_fragment(template_nodes[a].first_child, svg, aops)
             if idx > 0 { arms_ops += "," }
             arms_ops += `[${aops.text}]`
             if template_nodes[a].text >= 0 {
@@ -1213,7 +1280,7 @@ fn wd_loop(n: I32, svg: Bool, o: WOps) Str {
     let next = if keyed { `${wutu_helper("item")}(wutu.key_text(${wutu_island(word_text(template_nodes[n].key), template_nodes[n].key_from, template_nodes[n].key_to, n)}));` }
         else { `${wutu_helper("item_index")}(${index});` }
     let body = WOps { text: "" }
-    let fragment = wd_fragment(template_nodes[n].first_child, svg, body)
+    let fragment = wd_lets(n, false) + wd_fragment(template_nodes[n].first_child, svg, body)
     let mode = if not keyed { 0 } else if template_nodes[n].global_key == 1 { 2 } else { 1 }
     wd_op(o, `["f",${int_text(mode)},${int_text(template_nodes[n].from)},[${body.text}]]`)
     return `${iterable} each |${captures}| { ${next} ${fragment} };\n${wutu_helper("end")}();\n`

@@ -644,7 +644,8 @@ Precedence (high to low): `^` · `* / %` · `+ -` · `<< >> >>>` · `&` · `|` �
 // logical (not overloadable — always Bool operands)
 and  or  not  xor
 
-// null fallback (else)
+// null fallback: a's value, else b. A ?T when b is one, so fallbacks chain:
+// a.year orelse b.year orelse 0
 orelse
 
 // assignment

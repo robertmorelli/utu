@@ -40,7 +40,7 @@ module.exports = grammar({
     // (Ahead of a CSS at-rule's selector, which `@unmanaged }` would also match.)
     unmanaged: $ => seq(alias(token(prec(1, '@unmanaged')), '@unmanaged'), $._end),
 
-    // `let name: T = value`, before or between the template's nodes.
+    // `let name: T = value`: beside the template's nodes, or in an element or a branch.
     let: $ => seq('let', alias($.name, $.identifier), optional(seq(':', alias($._condition, $.type))), '=', $.expression, $._end),
 
     // Children
@@ -52,7 +52,7 @@ module.exports = grammar({
       optional(seq('else', $.branch))),
     for: $ => seq('for', alias($._iterable, $.expression), $.capture,
       optional(seq('key', optional('global'), alias($._condition, $.expression))), $.branch),
-    branch: $ => seq('{', repeat(choice($._node, ';')), '}'),
+    branch: $ => seq('{', repeat(choice($._node, $.let, ';')), '}'),
     capture: $ => seq('|', commaSep1($.name), '|'),
 
     element: $ => seq($.tag, repeat(choice($.class, $.id)), optional(seq('as', alias($.name, $.alias))), '{',
@@ -61,7 +61,7 @@ module.exports = grammar({
     class: $ => seq('.', alias($.name, $.class_name)),
     id: $ => seq('#', alias($.name, $.id_name)),
 
-    _statement: $ => choice($._node, $.unmanaged, $.attribute, $.property, $.binding, $.event,
+    _statement: $ => choice($._node, $.let, $.unmanaged, $.attribute, $.property, $.binding, $.event,
       $.css_declaration, $.css_rule, ';'),
     // (`for = "id";` on a label: `for` before `=` is an attribute, not a loop.)
     attribute: $ => choice(

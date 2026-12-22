@@ -1012,6 +1012,14 @@ lib { fn run() I32 { return f(${closureDepth}); } }
       + 'fn walk(a: ?N) I32 { let t = 0; let cur = a; while (true) { let c = cur orelse { break; }; t += c.v; cur = c.next; }; return t; }\n'
       + 'lib { fn run() I32 {\n    let a = N { v: 1, next: N { v: 2, next: null } };\n    let b = get(a) orelse a;\n    let z = get(b) orelse N { v: 40, next: null };\n    let w = (get(z) orelse b).v;\n'
       + '    return walk(a) * 100000 + b.v * 1000 + z.v + w * 10 + hits[0] * 10000;\n} }\n', 332060],
+    // `a orelse b` with b nullable too is a `?T`: numbers, a Bool, an I64 and references; b runs only when a is null.
+    ['struct N:\n    | v: ?I32\n    | s: ?Str\n    | next: ?N\nvec hits: I32 = [0];\nfn get(v: ?I32) ?I32 { hits[0] += 1; return v; }\n'
+      + 'fn f(a: ?F64, b: ?F64) ?F64 => a orelse b\nfn g(a: ?Bool, b: ?Bool) ?Bool => a orelse b\nfn l(a: ?I64, b: ?I64) ?I64 => a orelse b\n'
+      + 'lib { fn run() I32 {\n    let e = N { v: null, s: null, next: null };\n    let n = N { v: 3, s: "x", next: e };\n    let t = 0;\n'
+      + '    if (e.v orelse get(null)) == null { t += 1; }\n    if (n.v orelse get(9) orelse 7) == 3 { t += 2; }\n    if (e.v orelse get(null) orelse 7) == 7 { t += 4; }\n'
+      + '    if (e.s orelse n.s orelse "d") == "x" { t += 8; }\n    if (e.next orelse n.next) != null { t += 16; }\n    if (e.next orelse e.next) == null { t += 32; }\n'
+      + '    if (f(null, 0.5) orelse 9.0) == 0.5 and f(null, null) == null { t += 64; }\n    if (g(false, true) orelse true) == false { t += 128; }\n    if (l(null, 5000000000) orelse 0) == 5000000000 { t += 256; }\n'
+      + '    if (n.next?.v orelse e.v orelse n.v orelse 0) == 3 { t += 512; }\n    return t * 10 + hits[0];\n} }\n', 10232],
     // `and`/`or` as i32.and/i32.or, range tests as one unsigned comparison (small):
     // the right side runs after the left (which it may read), bounds at the ends of I32.
     ['vec seen: I32 = [0];\nfn bump() Bool { seen[0] += 1; return seen[0] > 2; }\nfn h(acc: I32, b: Bool) I32 { return acc * 31 + if b { 1; } else { 0; }; }\n'
@@ -1629,8 +1637,9 @@ lib {
     fn wrong() Str { return try { let x: ?Str = JS.JSON.parse("5"); "accepted"; } catch |e| { "caught"; }; }
     fn fallback() Str { let m = new JS.Map(); let s: Str = m.get("nope") orelse "d"; return s; }
     fn code() F64 { return "x".codePointAt(5.0) orelse -1.0; }
+    fn either() F64 { let a: ?F64 = null; let b: ?F64 = 2.5; return "x".codePointAt(5.0) orelse a orelse b orelse 0.0; }
     fn chars() Str { return JS.Array.from("abc").join("-"); }
-}`, { missing: true, wrong: 'caught', fallback: 'd', code: -1, chars: 'a-b-c' }],
+}`, { missing: true, wrong: 'caught', fallback: 'd', code: -1, either: 2.5, chars: 'a-b-c' }],
     // @json: depth, -0, escaped and exponent literals, required objects, int enums, lone surrogates, error places.
     [`enum(U8) Level:
     | Low

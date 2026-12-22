@@ -74,6 +74,7 @@ children directly, without a wrapper element.
 | `property: { expression }` | A CSS value computed from a Utu block at render |
 | `if cond { … } else if cond { … } else { … }` | Conditional children |
 | `match expr { pat => { … } ~> { … } }` | Pattern-matched children |
+| `let name = value` | A name for the braces it is in, from there on (see below) |
 | `for items \|item, i\| key item.id { … }` | Repeated children (keys may be any scalar or Str) |
 | `on click { … }` | An event handler, with no event variable |
 | `on click \|e\| { … }` | The same, with the event as `e`, typed as the DOM types it (`MouseEvent`) |
@@ -280,6 +281,25 @@ required. Its optional index is U64. Conditional branches and loops can contain
 multiple elements, strings, or component slots. Aliases in a branch/iteration
 stay inside that Utu scope. Event listeners are attached after sibling nodes
 are created, so a callback can refer to a later sibling's alias.
+
+A `let` can stand in an element, an `if`, a `for` or a `match` arm, as well as
+beside the template's own nodes. It is seen from its line to the end of its
+braces, in handlers too, and an inner one hides an outer one of the same name.
+It runs before the elements and attributes in those braces, so it cannot read
+the alias of an element beside it.
+
+```utu
+for books |b| key b.id {
+    let year = promote b.year {
+        |y| => y.str(),
+        ~> "no year",
+    }
+    li {
+        title = year
+        | year
+    }
+}
+```
 
 ## State and lifetime
 

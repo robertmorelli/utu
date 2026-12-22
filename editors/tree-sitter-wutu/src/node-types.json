@@ -179,6 +179,10 @@
           "named": true
         },
         {
+          "type": "let",
+          "named": true
+        },
+        {
           "type": "text",
           "named": true
         }
@@ -427,6 +431,10 @@
         },
         {
           "type": "if",
+          "named": true
+        },
+        {
+          "type": "let",
           "named": true
         },
         {

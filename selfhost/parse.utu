@@ -2934,15 +2934,24 @@ fn attach_within(parent: I32, comments: Comments) Void {
 /// or -1. (A DSL's expansion takes the utu written in its body this way, at
 /// its place in the source.)
 fn parse_expression(first: I32, last: I32) I32 {
-    if tok_kind[last - 1] != Tok.End.i32() { return -1 }
+    if tok_kind[last - 1] != Tok.End.i32() {
+        parse_error_at = last - 1
+        parse_error_wanted = -1
+        return -1
+    }
     parser_tokens(first, last)
     let before = start_parse_nodes()
+    parse_furthest = 0
+    parse_expected.clear()
+    parse_error_wanted = -1
     let root = try {
         let p = Parser { pos: 0, limit: -1 }
         let e = expression(p)
         if not at_end(p) { fail(p) }
         e
     } catch {
+        parse_error_at = ptok[parse_furthest]
+        if parse_expected.len() > 0 { parse_error_wanted = intern_text(wanted_text()) }
         restore(Parser { pos: 0, limit: -1 }, Save { pos: 0, nodes: before, pending: 0, depth: 0, limit: -1 })
         -1
     }

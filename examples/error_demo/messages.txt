@@ -336,28 +336,17 @@ ok
 
 === utu check examples/error_demo/control/1226_orelse_chain.utu
  ERROR  Expected nullable, got Str
-        not-nullable · examples/error_demo/control/1226_orelse_chain.utu:3:39
+        not-nullable · examples/error_demo/control/1226_orelse_chain.utu:3:30
 
- 1 │ // What: a chain of orelse fallbacks, which groups from the left.
- 2 │ // Expect: Expected nullable, got Str, with a note: write a orelse (b orelse c).
- 3 │ fn first_tag(a: ?Str, b: ?Str) Str => a orelse b orelse "none"
-   │                                       ━━━━━━━━━━
-   │                                       ╰─ never null
+ 1 │ // What: an orelse after one that always has a value.
+ 2 │ // Expect: Expected nullable, got Str, with a note: the second orelse is never used.
+ 3 │ fn first_tag(a: ?Str) Str => a orelse "x" orelse "none"
+   │                              ━━━━━━━━━━━━
+   │                              ╰─ never null
  4 │
  5 │ main {
 
-  note  orelse groups from the left: write a orelse (b orelse c)
-
- ERROR  Expected Str, got ?Str
-        type-mismatch · examples/error_demo/control/1226_orelse_chain.utu:3:48
-
- 1 │ // What: a chain of orelse fallbacks, which groups from the left.
- 2 │ // Expect: Expected nullable, got Str, with a note: write a orelse (b orelse c).
- 3 │ fn first_tag(a: ?Str, b: ?Str) Str => a orelse b orelse "none"
-   │                                                ━
-   │                                                ╰─ ?Str
- 4 │
- 5 │ main {
+  note  The first orelse always has a value, so the second is never used: drop it
 --- exit 1
 
 === utu check examples/error_demo/control/1227_alt_int_enum_qualified_arm.utu
@@ -5265,7 +5254,7 @@ ok
 13 │                         }
 14 │                         | i.str()
 
-  note  box is used before its element is made: name it before the for that uses it (a for's body is built where it stands)
+  note  box is used before its element is made: name it before the for that uses it (a for's body is built where it stands); a let runs before the elements beside it
 --- exit 1
 
 === utu check examples/error_demo/platform/1329_host_member_typo.utu

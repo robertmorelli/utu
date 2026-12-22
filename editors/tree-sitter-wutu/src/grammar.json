@@ -550,6 +550,10 @@
                 "name": "_node"
               },
               {
+                "type": "SYMBOL",
+                "name": "let"
+              },
+              {
                 "type": "STRING",
                 "value": ";"
               }
@@ -712,6 +716,10 @@
         {
           "type": "SYMBOL",
           "name": "_node"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "let"
         },
         {
           "type": "SYMBOL",

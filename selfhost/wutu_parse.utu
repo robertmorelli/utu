@@ -81,6 +81,23 @@ vec tw_let_value: I32
 vec tw_let_from: I32
 vec tw_let_to: I32
 
+// Names bound inside the template: a `let` in an element or a branch, and a
+// for's captures. Each is seen from the offset @tb_from to @tb_end (the end
+// of the braces it is in); the innermost one of a name is the one meant.
+vec tb_name: I32
+vec tb_from: I32
+vec tb_end: I32
+/// The local that holds it; -1 for a capture, which is a local itself.
+vec tb_local: I32
+/// A let's element or branch (and 1 when that is an if's else), or -1.
+vec tb_node: I32
+vec tb_else: U8
+/// Its type as written (`: T`, or ""), and its value.
+vec tb_type: I32
+vec tb_value: I32
+vec tb_value_from: I32
+vec tb_value_to: I32
+
 /// The cursor: an offset in the template's text.
 let wp_at: I32 = 0
 /// Whether the element being parsed is SVG (@wp_svg_el), and its children (@wp_svg_kids:
@@ -106,6 +123,16 @@ fn reset_template() Void {
     tw_let_value.clear()
     tw_let_from.clear()
     tw_let_to.clear()
+    tb_name.clear()
+    tb_from.clear()
+    tb_end.clear()
+    tb_local.clear()
+    tb_node.clear()
+    tb_else.clear()
+    tb_type.clear()
+    tb_value.clear()
+    tb_value_from.clear()
+    tb_value_to.clear()
     wp_svg_kids = 0
     wp_svg_el = 0
     wp_branches = 0
@@ -953,6 +980,50 @@ fn parse_tlet(text: Str) Void {
     wp_end(text)
 }
 
+/// Binds `name` from the cursor to the end of the braces it is in (@end_bindings).
+fn bind_tname(name: Str, n: I32, otherwise: Bool) Void {
+    tb_name.push(intern_text(name))
+    tb_from.push(wp_at)
+    tb_end.push(2147483647)
+    tb_local.push(-1)
+    tb_node.push(n)
+    tb_else.push(if otherwise { 1 } else { 0 })
+    tb_type.push(-1)
+    tb_value.push(-1)
+    tb_value_from.push(-1)
+    tb_value_to.push(-1)
+}
+
+/// The names bound since `mark` that are still seen end at the cursor.
+fn end_bindings(mark: I32) Void {
+    for (mark ..< tb_name.len()) |k| { if tb_end[k] == 2147483647 { tb_end[k] = wp_at } }
+}
+
+/// `let name: T = value` in node n's braces (or its else's), the cursor on `let`.
+fn parse_inner_let(text: Str, n: I32, otherwise: Bool) Void {
+    wp_at += 3
+    wp_trivia(text)
+    let start = wp_at
+    let head = wp_expression_until(text, "=", "a name before =")
+    wp_at += 1
+    let e = 0
+    while (e < head.len() and is_word_code(head.get(e))) { e += 1 }
+    let typed = trim_text(head.slice(e, head.len()))
+    if e == 0 or not (is_lower_code(head.get(0)) or head.get(0) == 95) or (typed.len() > 0 and typed.get(0) != 58) { wutu_fail("expected a name: let name = value", start) }
+    let value = wp_bare_expression(text)
+    let from = wx_from
+    let to = wx_to
+    wp_end(text)
+    let k = tb_name.len()
+    bind_tname(head.slice(0, e), n, otherwise)
+    tb_from[k] = to
+    tb_local[k] = if head.slice(0, e) == "_" { intern_text("_") } else { intern_text(`${wutu_prefix()}let${int_text(k)}`) }
+    tb_type[k] = intern_text(typed)
+    tb_value[k] = intern_text(value)
+    tb_value_from[k] = from
+    tb_value_to[k] = to
+}
+
 /// Text, an expression, if, for, or an element.
 fn parse_tnode(text: Str) I32 {
     wp_trivia(text)
@@ -992,13 +1063,19 @@ fn parse_branch(text: Str, n: I32, otherwise: Bool) Void {
     if wp_char(text) != 123 { wutu_fail("expected {", wp_at) }
     wp_at += 1
     wp_branches += 1
+    let names = tb_name.len()
     while (true) {
         wp_trivia(text)
         if wp_done(text) { wutu_fail("unterminated branch", open) }
         if wp_char(text) == 125 {
             wp_at += 1
             wp_branches -= 1
+            end_bindings(names)
             return
+        }
+        if wp_keyword(text, "let") {
+            parse_inner_let(text, n, otherwise)
+            continue
         }
         if wp_style_ahead(text) { wp_style(text) }
         if wp_char(text) == 59 {
@@ -1085,6 +1162,10 @@ fn parse_tfor(text: Str) I32 {
     let captures = wp_captures(text)
     if captures.len() == 0 { wutu_fail("expected |item| or |item, index| after iterable", wp_at) }
     template_nodes[n].captures = intern_text(captures)
+    let names = tb_name.len()
+    let comma = text_index(captures, ",", 0)
+    bind_tname(if comma < 0 { captures } else { trim_text(captures.slice(0, comma)) }, -1, false)
+    if comma >= 0 { bind_tname(trim_text(captures.slice(comma + 1, captures.len())), -1, false) }
     wp_trivia(text)
     if wp_keyword(text, "key") {
         wp_at += 3
@@ -1099,6 +1180,7 @@ fn parse_tfor(text: Str) I32 {
         template_nodes[n].key_to = wx_to
     }
     parse_branch(text, n, false)
+    end_bindings(names)
     return n
 }
 
@@ -1223,12 +1305,18 @@ fn parse_telement(text: Str) I32 {
     let svg = outer == 1 or is_svg_tag(tag) and not is_html_tag(tag)
     wp_svg_el = if svg { 1 } else { 0 }
     wp_svg_kids = if svg and tag != "foreignObject" { 1 } else { 0 }
+    let names = tb_name.len()
     while (true) {
         wp_trivia(text)
         if wp_done(text) { wutu_fail(`unterminated element '${tag}'`, start) }
         if wp_char(text) == 125 {
             wp_at += 1
+            end_bindings(names)
             break
+        }
+        if wp_keyword(text, "let") {
+            parse_inner_let(text, n, false)
+            continue
         }
         // `html { @document { … } head { … } body { … } }`: the page's
         // document CSS, as before a template's root.

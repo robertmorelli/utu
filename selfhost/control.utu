@@ -567,7 +567,7 @@ fn check_promote(node: I32, expect: I32, cx: Cx) I32 {
     return t
 }
 
-/// `a orelse b`: a's value when there is one, else b.
+/// `a orelse b`: a's value when there is one, else b. A `?T` when b is one.
 fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
     let a = first_child(node)
     let b = last_child(node)
@@ -578,8 +578,8 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
     if not ty_is(at, Ty.Nullable) {
         report2(Diag.NotNullable, a, -1, at, -1)
         if is_result_type(at) { result_not_null_note() }
-        // `a orelse b orelse c` is `(a orelse b) orelse c`, and `a orelse b` is never null.
-        if node_kind[a] == node_kind[node] { diag_note("orelse groups from the left: write a orelse (b orelse c)") }
+        // `a orelse b orelse c` is `(a orelse b) orelse c`: with b never null, c is never used.
+        if node_kind[a] == node_kind[node] { diag_note("The first orelse always has a value, so the second is never used: drop it") }
         return error_since(m)
     }
     let t = ty_a[at]
@@ -608,20 +608,28 @@ fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {
         w_leaf(Op.LocalGet, repr(at), s, 0)
         w_node(Op.RefIsNull, vt_i32, 0, 0, mi)
         let mt = w_mark()
-        coerce(check_expr(b, vt, cx), vt, b)
-        w_node(Op.Seq, repr(vt), 0, 0, mt)
+        let bt = check_expr(b, vt, cx)
+        // (b may be null too: so may the whole.)
+        let rt = if ty_is(bt, Ty.Nullable) { nullable(vt) } else { vt }
+        coerce(bt, rt, b)
+        w_node(Op.Seq, repr(rt), 0, 0, mt)
         let me = w_mark()
         w_leaf(Op.LocalGet, repr(at), s, 0)
-        if boxed >= 0 { foreign_unbox(t, boxed, false) } else { opt_unwrap(at, me) }
-        w_node(Op.Seq, repr(vt), 0, 0, me)
-        w_node(Op.If, repr(vt), new_label(), 0, mi)
-        w_node(Op.Seq, repr(vt), 0, 0, m)
-        return vt
+        if rt != at {
+            if boxed >= 0 { foreign_unbox(t, boxed, false) } else { opt_unwrap(at, me) }
+            if rt != vt { opt_wrap(rt) }
+        }
+        w_node(Op.Seq, repr(rt), 0, 0, me)
+        w_node(Op.If, repr(rt), new_label(), 0, mi)
+        w_node(Op.Seq, repr(rt), 0, 0, m)
+        return rt
     }
     // a, kept when not null (`br_on_non_null`), else b: no local, no `if`.
-    coerce(check_expr(b, t, cx), t, b)
-    w_node(Op.NullElse, repr(t), 0, 0, m)
-    return t
+    let bt = check_expr(b, t, cx)
+    let rt = if ty_is(bt, Ty.Nullable) { at } else { t }
+    coerce(bt, rt, b)
+    w_node(Op.NullElse, repr(rt), 0, 0, m)
+    return rt
 }
 
 /// `T.null`.

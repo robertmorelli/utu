@@ -181,6 +181,8 @@ fn dsl_fail(message: Str, offset: I32, length: I32) Void {
 }
 
 fn report_dsl_error(site: I32) Void {
+    // (Already said, as the parser's error.)
+    if dsl_err_message < 0 { return }
     let start = dsl_byte(site, dsl_err_offset)
     report3(Diag.DslError, site, dsl_err_message, start, start + dsl_err_length, -1)
 }

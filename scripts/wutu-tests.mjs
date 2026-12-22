@@ -283,6 +283,78 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
     });
   });
 
+  test('wutu lets: in an element, a branch and a loop, each to the end of its braces', async ({ ROOT }) => {
+    await withDom(async document => {
+      const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_inner_lets.utu', source: `
+        struct Book:
+            | id: I32
+            | year: ?I32
+        struct State:
+            | n: I32
+            | books: Array[Book]
+        let state: State = State { n: 0, books: [Book { id: 1, year: 3 }, Book { id: 2, year: null }] }
+        wn chip(s: Str) { b { | s } }
+        wn page() {
+          @reactive
+          let s = "outer"
+          main {
+            i { | s }
+            section {
+              let s = promote state.books[0].year {
+                |y| => "y" + y.str(),
+                ~> "none",
+              }
+              let s: Str = s + "!"
+              title = s
+              | s
+            }
+            em { | s }
+            for state.books |s, i| key s.id {
+              let i = i.i32() + 10
+              let step = s.id * i
+              button {
+                on click { state.n += step }
+                | step
+              }
+              if s.year == null { let s = "no"; u { | s } } else { let s = "yes"; u { | s } }
+              match s.id { 1 => { let q = "one"; q { | q } } ~> { let q = "many"; q { | q } } }
+            }
+            p { let one = chip("1"); let two = chip("2"); |> one; |> two }
+            small { let t = "in"; | if state.n < 0 { @wutu/\\ s { "x" } \\/ } else { @wutu/\\ s { | t } \\/ } }
+            output { let shown = state.n.str(); | shown }
+          }
+        }
+        lib { fn render() Externref => page() }
+      `});
+      const root = instance.exports.render(); document.body.append(root);
+      const texts = tag => [...root.querySelectorAll(tag)].map(node => node.textContent).join(',');
+      assertEq(texts('i'), 'outer');
+      assertEq(texts('section'), 'y3!');
+      assertEq(root.querySelector('section').getAttribute('title'), 'y3!');
+      assertEq(texts('em'), 'outer');
+      assertEq(texts('button'), '10,22');
+      assertEq(texts('u'), 'yes,no');
+      assertEq(texts('q'), 'one,many');
+      assertEq(texts('p'), '12');
+      assertEq(texts('small'), 'in');
+      for (const button of root.querySelectorAll('button')) button.click();
+      globalThis.__utuWutu.refresh();
+      assertEq(texts('output'), '32');
+      assertEq(texts('p'), '12');
+    });
+  });
+
+  test('wutu lets: not seen outside their braces or before their line; an island says what does not parse', async ({ ROOT }) => {
+    const said = async body => (await selfhostDiagnostics({ ROOT, source: `wn page(year: ?I32) {\n${body}\n}\nlib { fn run() Externref => page(null) }\n` })).map(d => d.message).join('; ');
+    for (const [body, message] of [
+      ['div { p { let s = 1; | s }; p { | s } }', 'Unknown variable s'],
+      ['p { | s; let s = 1 }', 'Unknown variable s'],
+      ['p { let Foo = 1 }', 'expected a name: let name = value'],
+      ['let s = promote year { |y| => y, ~> 0 }\np { | s }', 'Missing , after 0'],
+      ['p { | year orelse }', 'Unfinished expression: year orelse'],
+    ]) assert((await said(body)).includes(message), `${body}: ${await said(body)}`);
+  });
+
   test('wutu fragments: reactive empty roots grow, reorder and shrink without wrappers', async ({ ROOT }) => {
     await withDom(async document => {
       const { instance } = await compileAndInstantiateSelfhost({ ROOT, name: 'wutu_fragment_updates.utu', source: `${BROWSER}
