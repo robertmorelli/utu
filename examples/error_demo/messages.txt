@@ -6399,7 +6399,7 @@ ok
 12 │ }
 13 │ using console from std:console
 
-  note  A stack suspends only through utu's calls, not the host's; pass a function that does not await
+  note  The host cannot suspend a named function; pass a closure that calls it, as in cl() Void { f() }
 --- exit 1
 
 === utu check examples/error_demo/platform/60_json_host_type.utu

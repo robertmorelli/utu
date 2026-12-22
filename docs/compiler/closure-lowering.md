@@ -41,13 +41,11 @@ reach any function taken as a value, and closure bodies are taken by
 `ref.func`.
 
 A closure the host calls (a `.then` callback, an event handler, a callback an
-npm package keeps) runs through its JS function: JSPI cannot suspend through
-that frame. The checker reports a closure written in the call (or bound by a
-`let`) that awaits, or calls by name a function that may await, where it is
-given to an `@es` or declared host function, or to a UTU function whose body is
-`@ir`/`@es` or that passes the parameter to an `@es` function (`Promise.then`,
-`Stream.map`). A closure value that reaches the host another way and suspends
-fails at run time.
+npm package keeps) runs through its JS function. One that may await has the
+async flag, and its JS function is wrapped in `WebAssembly.promising`: the
+host's call starts a stack of its own and gets a promise of the result. A named
+function given to the host as a value is its funcref, with no such wrapper, so
+the checker reports one that may await; a closure that calls it works.
 
 Measured: 2M calls of `apply(cl(n) { n * k; }, i)` (closure made each
 iteration), warm, `-O fast`: Node 25 210 ms to 57 ms, Bun 175 ms to 60 ms;

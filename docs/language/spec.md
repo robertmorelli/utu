@@ -361,6 +361,8 @@ operator, so `await a + b` is `(await a) + b`, as in JS.
 >
 > The cost is a host requirement: `await` needs a JSPI-capable host (Chrome
 > 126+, Safari 27+, Node 23+, Bun). `.then` does not, and is the portable floor.
+> One `await` anywhere in a module makes this a requirement of the whole module:
+> on an older host it fails to load, with an error that says so.
 >
 > A closure (`cl`) may await too. Called from utu, it suspends as a function
 > does. Called by the host (a callback given to `.then`, an `@es` function, a
@@ -370,6 +372,21 @@ operator, so `await a + b` is `(await a) + b`, as in JS.
 > A named function given to the host as a value is its funcref, which JSPI
 > cannot suspend through: one that awaits is an error there; pass a closure
 > that calls it instead.
+
+**Which to use.** `await` by default. `.then` is for work the next lines do not
+wait for, and for a module that must load on a host without JSPI.
+
+Awaiting in the loop that starts the work does one at a time. To do it all at
+once, start every promise first:
+
+```
+let started = paths map |p| { fetch_text(p) } collect(Promise[Str])
+for (started) |p| out.push(await p)
+```
+
+A rejected `await` throws, as in JS: `try { await p } catch |e| { … }`
+([errors.md](errors.md)). Other code runs while a function is suspended, so
+shared state read before an `await` may have changed after it.
 
 ### Streams
 

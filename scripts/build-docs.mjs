@@ -91,6 +91,10 @@ try {
   await buildPlayground(temp);
   await stampVersions(temp);
   for (const name of outputs) await fs.copyFile(path.join(temp, name), path.join(target, name));
+  // The stylesheet's name has its hash (app.HASH.css), so last build's goes.
+  const sheets = async (directory) => (await fs.readdir(directory)).filter(name => /^app\.[0-9a-f]+\.css$/.test(name));
+  for (const name of await sheets(target)) await fs.rm(path.join(target, name));
+  for (const name of await sheets(temp)) await fs.copyFile(path.join(temp, name), path.join(target, name));
   // The playground, and each lazy module's chunk, replace last build's.
   for (const directory of ['playground', 'chunks']) {
     await fs.rm(path.join(target, directory), { recursive: true, force: true });

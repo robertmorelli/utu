@@ -1911,11 +1911,11 @@ mod tour {
                 code {
                     ".then"
                 }
-                " runs anywhere. A closure utu calls may await too; one the host calls (a "
+                " runs anywhere. A closure may await too, also one the host calls (a "
                 code {
                     ".then"
                 }
-                " callback, an event handler) may not: JSPI cannot suspend through the host's frame. "
+                " callback, an event handler): the host gets a promise of its result. "
                 code {
                     "await for"
                 }

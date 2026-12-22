@@ -8,6 +8,10 @@ Utu has two kinds of failure, and a different tool for each.
 | Something a caller should expect: bad input, a missing key, a refused request | `Result[T, E]` | The function returns the error as a value; the caller decides. |
 | A JavaScript exception from the host | `try { … } catch \|e\| { … }` | The handler runs with what was thrown. |
 
+A rejected promise is the last kind: `await p` throws its reason, so
+`try { await load() } catch |e| { … }` handles it. Uncaught, it goes on to the
+host, after any `defer`.
+
 Fix a bug; don't return it. Return an error when a correct program can still
 see it happen.
 

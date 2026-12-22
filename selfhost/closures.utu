@@ -998,7 +998,7 @@ fn host_callback(arg: I32) Void {
     if d < 0 or not fn_awaits(d) { return }
     report(Diag.AwaitInClosure, arg, -1)
     diag_label("may suspend")
-    diag_note("A stack suspends only through utu's calls, not the host's; pass a function that does not await")
+    diag_note("The host cannot suspend a named function; pass a closure that calls it, as in cl() Void { f() }")
 }
 
 /// The function declaration an argument names (in parentheses, too); or -1.

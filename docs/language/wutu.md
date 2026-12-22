@@ -581,8 +581,23 @@ Every template goes through the reconciler, so a component behaves the same
 wherever it is rendered: under an `@reactive` root it re-renders with the root
 (and `bind:` keeps both sides in step); rendered anywhere else it renders once.
 A handler that awaits (`on click { state.items = await api.load() }`) redraws
-again when its promise settles, so it needs no `wutu.refresh()`. So does a
-callback JavaScript calls outside a handler (a promise's `.then`, a network
+again when its promise settles, so it needs no `wutu.refresh()`. The user can
+act while it waits, so check that the answer is still wanted:
+
+```utu
+fn search() Void {
+    let query = state.query
+    try {
+        let r = await Browser.fetch("search?q=" + query)
+        let text = await r.text()
+        if state.query == query { state.hits = text }
+    } catch |e| {
+        state.error = `${e}`
+    }
+}
+```
+
+A redraw also follows a callback JavaScript calls outside a handler (a promise's `.then`, a network
 subscription's, a listener added with `addEventListener`): every view redraws
 once after it, and again as an awaiting one settles. The same assignment
 updates the screen wherever it runs. `wutu.refresh()` is left for state that

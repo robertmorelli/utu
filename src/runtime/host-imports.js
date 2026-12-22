@@ -61,7 +61,7 @@ export function awaitImport(absent = false) {
     throw new Error(
       'utu: `await` needs JS Promise Integration (WebAssembly.Suspending), ' +
       'which this host does not provide — use `.then` instead, or run on a ' +
-      'JSPI-capable host (Chrome 126+, Node 23+, Bun)',
+      'JSPI-capable host (Chrome 126+, Safari 27+, Node 23+, Bun)',
     );
   }
   return new WebAssembly.Suspending(absent ? async (p) => (await p) ?? null : async (p) => await p);
