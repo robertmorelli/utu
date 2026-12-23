@@ -1155,7 +1155,7 @@ export function registerWutuTests({ test, assert, assertEq, assertThrows, assert
               p { | state.n.str(); }
               span { | state.text; }
               button { on click { state.n = await load(state.n + 1) } }
-              form { on submit = cl(e) { state.text = "wait"; state.n = await load(10); state.text = "half"; state.n = await load(20); state.text = "done" } }
+              form { on submit = pm(e) { state.text = "wait"; state.n = await load(10); state.text = "half"; state.n = await load(20); state.text = "done" } }
               i { on mount { state.text = "mount " + (await load(5)).str() } }
             }
             \\/

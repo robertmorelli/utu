@@ -236,6 +236,7 @@ main {
 - A struct field or array element can't be a `fun` ("cannot be stored; use cl"): pass the `fun` as a parameter where it is used, or store a `cl` (`let fs: Array[cl(I32) I32] = [double, inc]`: a named fn decays to it).
 - A braced closure returns with `return` (`cl(i) I32 { return i * i }`); without it, it gives Void.
 - Closures capture by reference: a `cl` that does `count += 1` changes the caller's `count`. `cl(…) R` is a JS function (crosses the host boundary per call; for callbacks/DOM). `fun(…) R` is a wasm function pointer from a named fn (no literal form). A `fun` decays to `cl`, never the reverse. Hot paths use pipelines, not closures.
+- `pm(…) R { … }` is a closure that may await; a `cl` never does ("A cl cannot await", also through what it calls). JS that calls a pm gets a promise; utu gets a plain R from either. Write `cl` unless it awaits. A cl passes as a pm; a pm as a cl only to JS that ignores the result or takes a promise (`addEventListener`, `setTimeout`, `.then`), never to one that needs the value (`sort`). A utu function that takes a callback which may await takes a `pm(…) R`.
 
 ### Control: `defer`, `errdefer`, `loop match`, generic instances
 
@@ -305,7 +306,7 @@ main {
 - Arrays have no `==`: compare `len()` and elements, or a pipeline's `all`.
 - Bits: `I32.clz(x)`, `I32.ctz(x)`, `I32.popcnt(x)` (and on U32, I64, U64) are functions, not methods.
 - Globals: `let limit: I32 = 9` at the top level says its type (`let x = 9` and `const x` are errors there), unless its value starts with the type: `let seen = StrMap[Bool].new()`, `let state = State { … }`. A global array or struct is shared state.
-- These keywords cannot name a value or parameter: `new if match loop alt promote try for while break continue defer errdefer yield return let cl fatal prune await assert not true false null`. Write `before`/`after`, not `old`/`new`.
+- These keywords cannot name a value or parameter: `new if match loop alt promote try for while break continue defer errdefer yield return let cl pm fatal prune await assert not true false null`. Write `before`/`after`, not `old`/`new`.
 - Names: values and functions start lowercase (`let cols = 32`, not `let W`), types and mods with a capital.
 - Logic: `and or not xor`, not `&& || !`. `else if`, not `elif`. `let`, not `const`, in a function.
 
@@ -315,7 +316,7 @@ main {
 - Typed browser/JS APIs: `using Browser from std:Browser`, `using JS from std:JS` (docs/language/typescript-abi.md). A file with Wutu (`wn`, `html { }`, `@wutu`) has `Browser` without the `using`.
 - Promises run at once when started: `let ps = xs map |x| { fetch(x) } collect`, then `for (ps) |p| out.push(await p)` waits for them together (no `Promise.all` needed; a native array is opaque to JS). A caught rejection `catch |e|` is an Externref: `${e}` or `e.str()` gives its text.
 - `await` takes a `Promise[T]` only: a utu `fn` that awaits inside is called plainly (`let n = total()`, not `await total()`; "Cannot await I32").
-- `Promise[T]` is a real JS promise: `await p` in any `fn` or closure (needs JSPI: Chrome 126+, Safari 27+, Node 23+, Bun); a closure the host calls that awaits is an async JS function. `.then(cl(v) { … })` everywhere. No `async` keyword. A named `fn` that awaits can't be given to the host: pass `cl() Void { go() }`.
+- `Promise[T]` is a real JS promise: `await p` in any `fn` or `pm` closure (needs JSPI: Chrome 126+, Safari 27+, Node 23+, Bun). `.then(cl(v) { … })` everywhere. No `async` keyword.
 - Use `await` by default, not nested `.then`s; `.then` is for work the next lines don't wait for. One `await` makes the whole module fail to load on a host without JSPI (Safari 26 and older): a site that must run there uses `.then` throughout.
 - A rejected `await` throws: `try { await load() } catch |e| { … }`. State read before an `await` may have changed after it: check again before using the result.
 - Data crossing to JS as structure: `let text = @json/\ encode Array[Book] books \/`, `let back = @json/\ decode Array[Book] text \/ orelse fatal` (decode gives `?T`; `encode omit_nulls T v` leaves null fields out; docs/language/json.md). T is a struct, enum or array of them. A native `Array[T]` is opaque to JS.

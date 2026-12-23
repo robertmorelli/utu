@@ -487,7 +487,7 @@ fn words(m: Machine) Void {
     // begin an expression are keywords wherever they stand; elsewhere other
     // words are names. Not `break`, which is a whole expression, nor `return`
     // and `continue`.
-    for (["if", "match", "loop", "alt", "promote", "try", "for", "while", "defer", "yield", "let", "cl", "new",
+    for (["if", "match", "loop", "alt", "promote", "try", "for", "while", "defer", "yield", "let", "cl", "pm", "new",
             "await", "assert", "not"]) |word| {
         keyword_path(m, start_before, word, start_before)
         keyword_path(m, start_after, word, start_before)

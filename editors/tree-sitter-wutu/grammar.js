@@ -9,7 +9,7 @@
 // A statement ends at a line break (or `;`, or the `}` closing its block),
 // as a utu statement does: see src/scanner.c.
 const KEYWORDS = [
-  'let', 'cl', 'fun', 'if', 'else', 'match', 'alt', 'promote', 'orelse', 'not', 'and', 'or', 'xor',
+  'let', 'cl', 'pm', 'fun', 'if', 'else', 'match', 'alt', 'promote', 'orelse', 'not', 'and', 'or', 'xor',
   'true', 'false', 'null', 'return', 'await', 'try', 'catch', 'for', 'while', 'loop', 'break', 'continue',
   'defer', 'yield', 'fatal', 'assert', 'new',
 ];

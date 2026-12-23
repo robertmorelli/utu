@@ -165,7 +165,7 @@ fn es_import(decl: I32, dsl: I32, t: I32) I32 {
     // function whose body is not plainly one is tested when the glue loads.
     let made = src.len()
     let split = es_imports_end(at, end)
-    let unsure = (ty_is(t, Ty.Fun) or ty_is(t, Ty.Closure)) and not es_plain_function(split, end)
+    let unsure = (ty_is(t, Ty.Fun) or is_closure(t)) and not es_plain_function(split, end)
     if open.len() > 0 or unsure {
         let body = bytes_text(split, end)
         if unsure { body = `$utuFn("${word_text(decl_name[decl])}", ${body}\n)` }
@@ -204,7 +204,7 @@ fn remember_es(decl: I32, f: I32, wrap: I32) I32 {
 fn es_check_native(decl: I32, t: I32) Void {
     let n = decl_node[decl]
     let at = if n >= 0 and next_sibling(first_child(n)) != last_child(n) { next_sibling(first_child(n)) } else { n }
-    let r = if ty_is(t, Ty.Fun) or ty_is(t, Ty.Closure) { ty_b[t] } else { t }
+    let r = if ty_is(t, Ty.Fun) or is_closure(t) { ty_b[t] } else { t }
     if es_fun_type(r) {
         report3(Diag.EsNative, at, decl_name[decl], r, 0, -1)
         let u = if ty_is(r, Ty.Nullable) { ty_a[r] } else { r }
@@ -256,7 +256,7 @@ fn es_in(name: Str, t0: I32) Str {
 /// A JS value to wasm: Bool 1 or 0, undefined null.
 fn es_out(expr: Str, t: I32) Str {
     if t == prelude(Prelude.Bool) { return `${expr} ? 1 : 0` }
-    if ty_is(t, Ty.Closure) { return es_callable(t, expr, true) }
+    if is_closure(t) { return es_callable(t, expr, true) }
     if ty_is(t, Ty.Nullable) { return `${expr} ?? null` }
     // A Str must be a string: anything else would pass as one, and trap later.
     if t == prelude(Prelude.Str) {
@@ -310,7 +310,7 @@ fn closure_bits(params: I32, result: I32) I32 {
 /// Whether t crosses as a handle that is never null: a struct, array, enum,
 /// protocol, or closure (not a host value, Externref, or Str).
 fn js_handle(t: I32) Bool {
-    if ty_is(t, Ty.Nullable) or ty_is(t, Ty.Closure) { return ty_is(t, Ty.Closure) }
+    if ty_is(t, Ty.Nullable) or is_closure(t) { return is_closure(t) }
     let vt = repr(t)
     return vt_is_ref(vt) and vt != vt_externref and t != prelude(Prelude.Str)
 }
@@ -726,7 +726,7 @@ fn closure_param_kind(t: I32) Str {
 /// null (a struct, array, or enum), "?" null when undefined; "" anything wasm takes.
 fn js_param_kind(t: I32) Str {
     if t == prelude(Prelude.Bool) { return "Bool" }
-    if ty_is(t, Ty.Closure) {
+    if is_closure(t) {
         let k = closure_param_kind(t)
         if k.len() > 0 { return k }
     }
@@ -737,7 +737,7 @@ fn js_param_kind(t: I32) Str {
     if vt == vt_i32 { return "int" }
     if vt == vt_i64 { return "big" }
     if vt == vt_f32 or vt == vt_f64 { return "num" }
-    if ty_is(t, Ty.Closure) { return "cl" }
+    if is_closure(t) { return "cl" }
     if is_foreign(t) or t == prelude(Prelude.Externref) or not vt_is_ref(vt) { return "" }
     return "ref"
 }

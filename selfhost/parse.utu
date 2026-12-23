@@ -193,6 +193,7 @@ enum(U8) Kw:
     | Void
     | Fun
     | Cl
+    | Pm
     | From
     | Map
     | Filter
@@ -1438,9 +1439,9 @@ fn base_type(p: Parser) I32 {
         expect(p, Tok.RBrace)
         return node(p, Node.Tuple_type, at, first)
     }
-    // Where a type begins, `fun` and `cl` are always keywords.
-    if is_kw(p, Kw.Fun) or is_kw(p, Kw.Cl) {
-        let closure = is_kw(p, Kw.Cl)
+    // Where a type begins, `fun`, `cl` and `pm` are always keywords.
+    if is_kw(p, Kw.Fun) or is_kw(p, Kw.Cl) or is_kw(p, Kw.Pm) {
+        let closure = not is_kw(p, Kw.Fun)
         advance(p)
         expect(p, Tok.LParen)
         if not is(p, Tok.RParen) { type_list(p) }
@@ -1601,7 +1602,7 @@ fn build_parse_flags() Array[I32] {
         flags[Tok.count() + w.i32()] |= continues_to_line
     }
     for ([Kw.If, Kw.Match, Kw.Loop, Kw.Alt, Kw.Promote, Kw.Try, Kw.For, Kw.While, Kw.Break, Kw.Continue,
-            Kw.Defer, Kw.Errdefer, Kw.Yield, Kw.Return, Kw.Let, Kw.Cl, Kw.Fatal, Kw.Prune, Kw.New, Kw.Await,
+            Kw.Defer, Kw.Errdefer, Kw.Yield, Kw.Return, Kw.Let, Kw.Cl, Kw.Pm, Kw.Fatal, Kw.Prune, Kw.New, Kw.Await,
             Kw.Assert, Kw.Not, Kw.True, Kw.False, Kw.Null]) |w| {
         flags[Tok.count() + w.i32()] |= prefix_keyword
     }
@@ -2011,7 +2012,7 @@ fn keyword_expression(p: Parser) I32 {
     if w == Kw.Fatal.i32() { return leaf(p, Node.Fatal_expr) }
     if w == Kw.Prune.i32() { return leaf(p, Node.Prune_expr) }
     if w == Kw.Let.i32() { return bind_expr(p) }
-    if w == Kw.Cl.i32() { return closure_expr(p) }
+    if w == Kw.Cl.i32() or w == Kw.Pm.i32() { return closure_expr(p) }
     if w == Kw.If.i32() { return if_expr(p) }
     if w == Kw.Match.i32() {
         advance(p)

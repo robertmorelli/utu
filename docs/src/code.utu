@@ -28,7 +28,7 @@ mod code {
         let words = [
         "fn", "gn", "wn", "html", "let", "struct", "enum", "proto", "mod", "using", "from", "export", "main", "lib",
         "if", "else", "for", "while", "loop", "match", "alt", "promote", "orelse", "return",
-        "break", "continue", "cl", "fun", "await", "try", "catch", "not", "and", "or", "xor",
+        "break", "continue", "cl", "pm", "fun", "await", "try", "catch", "not", "and", "or", "xor",
         "true", "false", "null", "new", "test", "bench", "measure", "assert", "fatal", "tag",
         "rec", "type", "distinct", "mem", "void", "get", "set", "bind", "on", "key", "each",
         "map", "filter", "fold", "collect", "sort", "sum", "count", "count_where", "any",

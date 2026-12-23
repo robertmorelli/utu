@@ -57,6 +57,11 @@ export function awaitImports(promiseSpec, utu = {}) {
 
 /** One `await_*` import; `await_null_N`'s value is nullable, so undefined is null. */
 export function awaitImport(absent = false) {
+  return suspending(absent ? async (p) => (await p) ?? null : async (p) => await p);
+}
+
+/** An import whose promise the wasm stack waits for. */
+export function suspending(f) {
   if (typeof WebAssembly.Suspending !== 'function') {
     throw new Error(
       'utu: `await` needs JS Promise Integration (WebAssembly.Suspending), ' +
@@ -64,7 +69,7 @@ export function awaitImport(absent = false) {
       'JSPI-capable host (Chrome 126+, Safari 27+, Node 23+, Bun)',
     );
   }
-  return new WebAssembly.Suspending(absent ? async (p) => (await p) ?? null : async (p) => await p);
+  return new WebAssembly.Suspending(f);
 }
 
 /**
@@ -95,7 +100,7 @@ export function closureImports(closureSpec, utu = {}) {
   if (!closureSpec) return utu;
   if (closureSpec.new) utu.closure_new = closureSpec.sigs ? (a, b, c, d) => closureNew(a, b, c, d, closureSpec.sigs) : closureNew;
   utu.closure_rec = closureRec;
-  for (const field of closureSpec.calls ?? []) utu[field] = closureApply;
+  for (const field of closureSpec.calls ?? []) utu[field] = field.startsWith('closure_await_') ? suspending(closureApply) : closureApply;
   return utu;
 }
 
@@ -108,11 +113,12 @@ export function closureImports(closureSpec, utu = {}) {
 // JS function is async, and gives its result as a promise. A decayed `fun` is
 // one closure per function (a funcref is one JS function per wasm function),
 // so `removeEventListener` finds the one `addEventListener` was given.
-const DECAYED = new WeakMap();
+// (A fun given as a cl and as a pm is one of each.)
+const DECAYED = [new WeakMap(), new WeakMap()];
 const ASYNC = 1 << 30;
 export const closureNew = (fn, env, flags, record, sigs) => {
   const fun = env == null && !(flags & 2);
-  const known = fun && DECAYED.get(fn);
+  const known = fun && DECAYED[flags >>> 30].get(fn);
   if (known) return known;
   const body = flags & ASYNC ? promising(fn) : fn;
   const call = fun ? (...args) => body(...args) : (...args) => body(env, ...args);
@@ -137,7 +143,7 @@ export const closureNew = (fn, env, flags, record, sigs) => {
     try { return result = plain(...args); } finally { globalThis.__utuWutu?.touched?.(flags & ASYNC ? result : undefined); }
   };
   closure[CLOSURE_REC] = record;
-  if (fun) DECAYED.set(fn, closure);
+  if (fun) DECAYED[flags >>> 30].set(fn, closure);
   return closure;
 };
 export const closureRec = closure => closure?.[CLOSURE_REC] ?? null;

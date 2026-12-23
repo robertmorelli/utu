@@ -1089,10 +1089,10 @@ mod tour {
         \\    return first + second
         \\}
         \\
-        \\fn apply(f: cl(I32) I32, x: I32) I32 { return f(x) }
+        \\fn apply(f: pm(I32) I32, x: I32) I32 { return f(x) }
         \\
         \\main {
-        \\    let later = cl(n: I32) I32 { return await delay(n, 5) }   // a closure may await
+        \\    let later = pm(n: I32) I32 { return await delay(n, 5) }   // a pm may await
         \\    console.log(total(20, 22) + apply(later, 8))   // 50
         \\}
         \\using console from std:console
@@ -1545,7 +1545,11 @@ mod tour {
                 code {
                     "cl"
                 }
-                ", never the reverse."
+                ", never the reverse. A "
+                code {
+                    "pm"
+                }
+                " is a closure that may await: JavaScript that calls it gets a promise."
             }
             |> code.block(fun_sample())
             |> code.block(cl_sample())
@@ -1919,11 +1923,19 @@ mod tour {
                 code {
                     ".then"
                 }
-                " runs anywhere. A closure may await too, also one the host calls (a "
+                " runs anywhere. A closure that awaits is a "
+                code {
+                    "pm"
+                }
+                "; a "
+                code {
+                    "cl"
+                }
+                " never does. When the host calls a pm (a "
                 code {
                     ".then"
                 }
-                " callback, an event handler): the host gets a promise of its result. "
+                " callback, an event listener), it gets a promise of its result. "
                 code {
                     "await for"
                 }

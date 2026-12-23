@@ -6388,18 +6388,18 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/602_awaiting_fn_to_host.utu
- ERROR  A function the host calls cannot await
+ ERROR  A cl cannot await
         await-in-closure · examples/error_demo/platform/602_awaiting_fn_to_host.utu:11:22
 
  9 │
 10 │ main {
 11 │     console.log(call(waits));
    │                      ━━━━━
-   │                      ╰─ may suspend
+   │                      ╰─ may await
 12 │ }
 13 │ using console from std:console
 
-  note  The host cannot suspend a named function; pass a closure that calls it, as in cl() Void { f() }
+  note  A cl is wanted here, which never awaits: await before it, or take a pm(…) there
 --- exit 1
 
 === utu check examples/error_demo/platform/60_json_host_type.utu

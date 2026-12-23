@@ -53,8 +53,9 @@ fn reset_closures() Void {
     closure_new_func = -1
     closure_invokers.clear()
     closure_bodies.clear()
-    decl_awaits.clear()
-    param_to_host.clear()
+    made_call.clear()
+    made_node.clear()
+    made_kind.clear()
     closure_parts.resize(5)
     for (0 ..< 5) |k| { closure_parts[k] = -1 }
 }
@@ -498,7 +499,7 @@ fn env_type(vts: Array[I32]) I32 {
 
 fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     let exp = if expect >= 0 and ty_is(expect, Ty.Nullable) { ty_a[expect] } else { expect }
-    let expected = if exp >= 0 and (ty_is(exp, Ty.Closure) or ty_is(exp, Ty.Fun)) { exp } else { -1 }
+    let expected = if exp >= 0 and (is_closure(exp) or ty_is(exp, Ty.Fun)) { exp } else { -1 }
     // Parameters.
     let list = first_child(node)
     if not is_kind(list, Node.Closure_param_list) { list = -1 }
@@ -526,11 +527,11 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
                     q = next_sibling(q)
                 }
                 let r_node = child_of_kind(node, Node.Return_type)
-                mismatch(node, expect, ty(Ty.Closure, vl_end(mt), if r_node >= 0 { type_of(r_node, cx.inst) } else { ty_error() }))
+                mismatch(node, expect, ty(written_closure(node), vl_end(mt), if r_node >= 0 { type_of(r_node, cx.inst) } else { ty_error() }))
                 return error_value()
             }
             report(Diag.ClosureParamType, p, word_of(first_child(p)))
-            diag_label(`cl(${word_text(word_of(first_child(p)))}: T)`)
+            diag_label(`${if written_closure(node) == Ty.Pm { "pm" } else { "cl" }}(${word_text(word_of(first_child(p)))}: T)`)
             // Where a closure isn't wanted, that mismatch would only repeat this.
             if exp >= 0 and expected < 0 { return error_value() }
             t = ty_error()
@@ -545,7 +546,10 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
         p = next_sibling(p)
     }
     let ret_node = child_of_kind(node, Node.Return_type)
+    let kind = written_closure(node)
     let result = if ret_node >= 0 { type_of(ret_node, cx.inst) } else if expected >= 0 { ty_b[expected] } else { -1 }
+    // (Where the host takes a function that gives a promise, a pm gives its value.)
+    if ret_node < 0 and kind == Ty.Pm and expected >= 0 and ty_is(expected, Ty.Closure) { result = settled_type(result) }
     let body_node = last_child(node)
     // What it captures, and their types now.
     let caps = captures_of(node)
@@ -652,15 +656,18 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
         else { read_value(d, cap_types[k]) }
     }
     if not single { w_node(Op.StructNew, vt_ref(env, false), env, 0, me) }
-    let t = ty(Ty.Closure, types_list(ptypes, n), result)
-    w_i32((if single { 2 } else { 0 }) + closure_bits(ty_a[t], result))
+    let t = ty(kind, types_list(ptypes, n), result)
+    w_i32((if single { 2 } else { 0 }) + (if kind == Ty.Pm { 1 << 30 } else { 0 }) + closure_bits(ty_a[t], result))
+    let made = if is_handler(node) { Made.Either } else { Made.Cl }
     if opts {
         let js = js_wrapper(f, Wrap.Closure, ty_a[t], result)
         w_leaf(Op.RefFunc, vt_ref(func_type_of[js], false), js, 0)
-        w_node(Op.Call, vt_externref, closure_new_js(false), 0, m)
+        let wrapped = w_node(Op.Call, vt_externref, closure_new_js(false), 0, m)
+        if kind == Ty.Closure { note_made(wrapped, node, made) }
         return t
     }
-    w_node(Op.Call, vt_externref, closure_new(), 0, m)
+    let call = w_node(Op.Call, vt_externref, closure_new(), 0, m)
+    if kind == Ty.Closure { note_made(call, node, made) }
     return t
 }
 
@@ -706,7 +713,7 @@ fn closure_syntax_type(node: I32, inst: I32) I32 {
         vl_pending.resize(m)
         return ty_error()
     }
-    return ty(Ty.Closure, vl_end(m), result)
+    return ty(written_closure(node), vl_end(m), result)
 }
 
 /// `(fn: funcref, env: anyref, flags: i32) → externref`: a closure, made by
@@ -777,8 +784,8 @@ fn closure_new_js(decayed: Bool) I32 {
     return f
 }
 
-/// Whether function f is @closure_new, @closure_new_js, or the import (@lean_closures).
-fn makes_closure(f: I32) Bool => f >= 0 and (f == closure_new_func or f == closure_parts[2] or f == closure_parts[3] or f == closure_parts[4])
+/// Whether function f makes a closure, of the function given it first.
+fn makes_closure(f: I32) Bool => f >= 0 and (f == closure_parts[2] or f == closure_parts[3] or f == closure_parts[4])
 
 /// The struct a closure's record is: its funcref and its environment.
 fn closure_record() I32 {
@@ -790,6 +797,19 @@ fn closure_record() I32 {
     return h
 }
 
+/// In a key of @closure_calls and @closure_invokers: of a pm.
+let pm_key: I32 = 1 << 30
+
+/// Whether the program calls a pm.
+fn calls_pm() Bool {
+    let i = 0
+    while (i < closure_calls.len()) {
+        if closure_calls[i] & pm_key != 0 { return true }
+        i += 2
+    }
+    return false
+}
+
 /// The import that calls closures of a signature: (closure, params…) → result.
 fn closure_call(t: I32) I32 {
     let m = vl_begin()
@@ -797,13 +817,16 @@ fn closure_call(t: I32) I32 {
     let params = ty_a[t]
     for (0 ..< vl_len[params]) |i| { vl_add(js_repr(vl_item(params, i))) }
     let ft = func_type(vl_end(m), vl_of_result(js_repr(ty_b[t])))
+    // (A pm's suspends, for the promise its JS function gives.)
+    let awaits = ty_is(t, Ty.Pm)
+    let key = if awaits { ft | pm_key } else { ft }
     let i = 0
     while (i < closure_calls.len()) {
-        if closure_calls[i] == ft { return closure_calls[i + 1] }
+        if closure_calls[i] == key { return closure_calls[i + 1] }
         i += 2
     }
-    let f = add_import_func(name_add("utu"), name_add(`closure_call_${(closure_calls.len() / 2).str()}`), ft)
-    closure_calls.push(ft)
+    let f = add_import_func(name_add("utu"), name_add(`${if awaits { "closure_await_" } else { "closure_call_" }}${(closure_calls.len() / 2).str()}`), ft)
+    closure_calls.push(key)
     closure_calls.push(f)
     return f
 }
@@ -842,7 +865,7 @@ fn closure_invoker(t: I32) I32 {
     for (0 ..< np) |k| { vl_add(repr(vl_item(params, k))) }
     let ft = func_type(vl_end(mv), vl_of_result(rvt))
     // (Of one signature here, `?Bool` and `?E` differ in JS.)
-    let key = if has_opt_scalar(params, ty_b[t]) { -t - 1 } else { ft }
+    let key = if has_opt_scalar(params, ty_b[t]) { -t - 1 } else if ty_is(t, Ty.Pm) { ft | pm_key } else { ft }
     let i = 0
     while (i < closure_invokers.len()) {
         if closure_invokers[i] == key { return closure_invokers[i + 1] }
@@ -925,17 +948,21 @@ fn invoker_arm(sig: I32, params: I32, rvt: I32, env: Bool) Void {
 }
 
 /// A `fun` (on the stack since `m`) where a `cl` of the same signature is
-/// expected: a closure of it with no environment.
-fn decay_fun(fun_t: I32, m: I32) Void {
+/// expected: a closure of it with no environment, async for a pm.
+fn decay_fun(fun_t: I32, closure_t: I32, m: I32, at: I32) Void {
     w_leaf(Op.RefNull, vt_anyref, vt_anyref, 0)
-    w_i32(closure_bits(ty_a[fun_t], ty_b[fun_t]))
+    let pm_wanted = ty_is(closure_t, Ty.Pm)
+    w_i32((if pm_wanted { 1 << 30 } else { 0 }) + closure_bits(ty_a[fun_t], ty_b[fun_t]))
+    let kind = if ty_is(ty_b[fun_t], Ty.Void) and at_host(at) { Made.Either } else { Made.Decayed }
     if has_opt_scalar(ty_a[fun_t], ty_b[fun_t]) {
         let js = js_wrapper(-1, Wrap.Fun, ty_a[fun_t], ty_b[fun_t])
         w_leaf(Op.RefFunc, vt_ref(func_type_of[js], false), js, 0)
-        w_node(Op.Call, vt_externref, closure_new_js(true), 0, m)
+        let wrapped = w_node(Op.Call, vt_externref, closure_new_js(true), 0, m)
+        if not pm_wanted { note_made(wrapped, at, kind) }
         return
     }
-    w_node(Op.Call, vt_externref, closure_new(), 0, m)
+    let call = w_node(Op.Call, vt_externref, closure_new(), 0, m)
+    if not pm_wanted { note_made(call, at, kind) }
 }
 
 /// The closure imports the module has, for the host section.
@@ -977,133 +1004,138 @@ fn write_closure_json() Void {
     json_text("}")
 }
 
-//! = Closures the host calls
+//! = Closures that await
 //!
-//! The host calls a closure through its JS function. One whose body may
-//! await is given @closure_new's flag 1 << 30 (@mark_async_closures), and its JS function is
-//! then an async one (`WebAssembly.promising`): the host's call gives a
-//! promise of its result, and the body suspends under it. A named function
-//! given to the host is its funcref, a frame JSPI cannot suspend through:
-//! such a function may not await. Reported where it is given to the host: an
-//! `@es` or declared host function, or a utu function that hands the
-//! parameter on to one (`Promise.then`, `Stream.map`).
+//! A `cl` never awaits: its body reaches no await (an error otherwise), so
+//! the host gets its value. A `pm` may: it is given @closure_new's flag
+//! 1 << 30, and its JS function is an async one (`WebAssembly.promising`):
+//! the host's call gives a promise of its result, and the body suspends
+//! under it. A call of a pm in utu is a call that awaits; a pm that
+//! JavaScript made is called through a suspending import.
+//!
+//! What a body reaches is read from its code, once every function is
+//! checked (@check_awaits). A Wutu handler, and a function given to the host
+//! where it ignores the result, are whichever they need to be.
 
-/// By function declaration: 1 when its body may await (itself, or a function
-/// it calls by name), 2 when not, 3 while it is looked at.
-vec decl_awaits: U8
-/// By parameter declaration: 1 when its function hands it to the host, 2 when not.
-vec param_to_host: U8
+/// The closures made whose bodies matter, each @Made's row: the call that
+/// makes it, the syntax to report, and the kind.
+vec made_call: I32
+vec made_node: I32
+vec made_kind: U8
 
-/// Report a named function `arg` that awaits, given to the host.
-fn host_callback(arg: I32) Void {
-    let d = named_fn(arg)
-    if d < 0 or not fn_awaits(d) { return }
-    report(Diag.AwaitInClosure, arg, -1)
-    diag_label("may suspend")
-    diag_note("The host cannot suspend a named function; pass a closure that calls it, as in cl() Void { f() }")
+enum(U8) Made:
+    | Cl       // `cl(…) { … }`
+    | Either   // async when it awaits
+    | Decayed  // a `fun` given as a `cl`
+
+fn note_made(call: I32, node: I32, kind: Made) Void {
+    made_call.push(call)
+    made_node.push(node)
+    made_kind.push(kind.i32())
 }
 
-/// The function declaration an argument names (in parentheses, too); or -1.
-fn named_fn(written: I32) I32 {
-    let arg = written
-    while (is_kind(arg, Node.Paren_expr)) { arg = first_child(arg) }
-    if not is_kind(arg, Node.Identifier) { return -1 }
-    let d = node_decl[arg]
-    return if d >= 0 and decl_is(d, Decl.Fn) { d } else { -1 }
+/// Whether a closure is a Wutu handler (event_listener's).
+fn is_handler(node: I32) Bool {
+    let list = first_child(node)
+    return is_kind(list, Node.Closure_param_list) and word_text(word_of(first_child(first_child(list)))) == "__wutu_event"
 }
 
-/// The arguments of a call of function `decl` (-1: a host function's), from
-/// its parameter `first`: each named function the host is given, reported
-/// when it awaits.
-fn host_callbacks(decl: I32, args: I32, first: I32) Void {
-    if args < 0 { return }
-    // (The parameters, made at the first function: most calls pass none.)
-    let decls = -1
-    let i = first
-    let a = first_child(args)
-    while (a >= 0) {
-        if named_fn(a) >= 0 {
-            if decl >= 0 and decls < 0 { decls = param_decls(decl) }
-            if decl < 0 or (i < vl_len[decls] and to_host(decl, vl_item(decls, i))) { host_callback(a) }
+/// Whether `at` is an argument of a call of JavaScript: of an `@es` function,
+/// an intrinsic (`p.then`), or one of std:wutu's, which hand it on
+/// (`wutu.interval`).
+fn at_host(at: I32) Bool {
+    let n = at
+    while (n >= 0 and is_kind(parent_of(n), Node.Paren_expr)) { n = parent_of(n) }
+    let args = if n >= 0 { parent_of(n) } else { -1 }
+    if args < 0 or not is_kind(args, Node.Arg_list) { return false }
+    let callee = first_child(parent_of(args))
+    let d = node_decl[if is_kind(callee, Node.Field_expr) { last_child(callee) } else { callee }]
+    if d < 0 or decl_es[d] >= 0 { return d >= 0 }
+    let base = if is_kind(callee, Node.Field_expr) { first_child(callee) } else { -1 }
+    if is_kind(base, Node.Identifier) and decl_is(node_decl[base], Decl.Module) and word_text(word_of(base)) == "wutu" { return true }
+    return decl_is(d, Decl.Fn) and intrinsic_body(fn_body(d)) >= 0
+}
+
+/// What awaiting a value of type t gives: a promise's value, else t.
+fn settled_type(t: I32) I32 {
+    if t < 0 { return t }
+    if is_promise_type(t) { return inst_arg(ty_inst(t), 0) }
+    let host = host_promise_value(t)
+    return if host >= 0 { host } else { t }
+}
+
+/// Whether the host may be given a pm where it takes `target`, a cl: it
+/// ignores the result, or takes a promise of it.
+fn pm_fits(actual: I32, target: I32) Bool {
+    if ty_a[actual] != ty_a[target] { return false }
+    let r = ty_b[target]
+    if r < 0 { return true }
+    if ty_is(r, Ty.Void) { return ty_b[actual] == r }
+    let v = settled_type(r)
+    return v != r and (v == ty_b[actual] or is_dynamic(v))
+}
+
+/// Report each cl that awaits, and each global's initializer; make each
+/// that may be either and does (@Made) async.
+fn check_awaits() Void {
+    if not find_awaiting() { return }
+    for (0 ..< computed_init.len()) |k| {
+        let f = computed_init[k]
+        if awaiting[f] == 1 {
+            let site = await_site(func_body[f])
+            report(Diag.AwaitInGlobal, site_node(site, last_child(decl_node[gi_decl[computed_gi[k]]])), -1)
+            diag_label(if is_await(site) { "suspends" } else { "may suspend" })
+            diag_note("Globals are set as the module starts, before anything can suspend; await in a function")
         }
-        i += 1
-        a = next_sibling(a)
     }
-}
-
-/// Whether function `decl` hands its parameter `p` to the host: its body is
-/// `@ir` or `@es`, or it passes p to an `@es` function.
-fn to_host(decl: I32, p: I32) Bool {
-    if p < 0 { return false }
-    if param_to_host.len() < decl_kind.len() {
-        let n = param_to_host.len()
-        param_to_host.resize(decl_kind.len())
-        for (n ..< decl_kind.len()) |d| { param_to_host[d] = 0 }
-    }
-    if param_to_host[p] == 0 {
-        let body = fn_body(decl)
-        let only = first_child(body)
-        let dsl = only >= 0 and next_sibling(only) < 0 and is_kind(only, Node.Dsl_expr)
-        param_to_host[p] = if dsl or passes_to_es(body, p) { 1 } else { 2 }
-    }
-    return param_to_host[p] == 1
-}
-
-/// Whether, under `node`, an `@es` function is called with `p` as an argument.
-fn passes_to_es(node: I32, p: I32) Bool {
-    if is_kind(node, Node.Call_expr) {
-        let callee = first_child(node)
-        let d = if is_kind(callee, Node.Identifier) { node_decl[callee] } else { -1 }
-        if d >= 0 and decl_node[d] >= 0 and is_es(last_child(decl_node[d])) {
-            let args = next_sibling(callee)
-            let a = if args >= 0 { first_child(args) } else { -1 }
-            while (a >= 0) {
-                if is_kind(a, Node.Identifier) and node_decl[a] == p { return true }
-                a = next_sibling(a)
+    for (0 ..< made_call.len()) |k| {
+        let body = w_kid(made_call[k], 0)
+        let kind = Made(made_kind[k])
+        let node = made_node[k]
+        let named = w_op[body] == Op.RefFunc.i32()
+        let f = if named { w_a[body] } else { -1 }
+        if (named and awaiting[f] == 1) or (not named and kind != Made.Cl and type_awaits(fun_type_of(body))) {
+            if kind == Made.Either {
+                let flags = w_kid(made_call[k], 2)
+                w_a[flags] = w_a[flags] | (1 << 30)
+            } else if kind == Made.Cl {
+                let site = await_site(func_body[f])
+                report(Diag.AwaitInClosure, site_node(site, node), -1)
+                diag_label(if is_await(site) { "awaits" } else { "may await" })
+                diag_place(Extra.Related, node, "this cl")
+                diag_note("A cl never awaits. Write pm(…) for a closure that may: JavaScript that calls it gets a promise")
+            } else {
+                report(Diag.AwaitInClosure, node, -1)
+                diag_label("may await")
+                diag_note("A cl is wanted here, which never awaits: await before it, or take a pm(…) there")
             }
         }
     }
-    let c = first_child(node)
-    while (c >= 0) {
-        if passes_to_es(c, p) { return true }
-        c = next_sibling(c)
+}
+
+/// The type of the `fun` an expression of the code gives.
+fn fun_type_of(node: I32) I32 => (w_type[node] - vt_defined) / 2
+
+/// The first call in `node`, in the order of its code, that awaits; or -1.
+fn await_site(node: I32) I32 {
+    for (0 ..< w_count[node]) |i| {
+        let at = await_site(w_kid(node, i))
+        if at >= 0 { return at }
+    }
+    return if call_awaits(node) { node } else { -1 }
+}
+
+fn site_node(site: I32, otherwise: I32) I32 => if site >= 0 and w_src[site] >= 0 { w_src[site] } else { otherwise }
+
+/// Whether a call is an `await`'s own.
+fn is_await(call: I32) Bool {
+    if call < 0 or w_op[call] != Op.Call.i32() { return false }
+    let i = 1
+    while (i < await_types.len()) {
+        if await_types[i] == w_a[call] { return true }
+        i += 2
     }
     return false
-}
-
-/// The first `await` under `node`, or call of a function by name that may
-/// await; -1 when none. (A closure under it is a body of its own.)
-fn awaits_in(node: I32) I32 {
-    if is_kind(node, Node.Await_expr) { return node }
-    if is_kind(node, Node.Closure_expr) { return -1 }
-    if is_kind(node, Node.Call_expr) {
-        // (By name, or `mod.f()`; a method's type is not known yet.)
-        let callee = first_child(node)
-        let owner = if is_kind(callee, Node.Field_expr) and is_kind(first_child(callee), Node.Identifier) { node_decl[first_child(callee)] } else { -1 }
-        let d = if is_kind(callee, Node.Identifier) { node_decl[callee] } else if decl_is(owner, Decl.Module) { static_member(owner, word_of(last_child(callee))) } else { -1 }
-        if d >= 0 and decl_is(d, Decl.Fn) and fn_awaits(d) { return node }
-    }
-    let c = first_child(node)
-    while (c >= 0) {
-        let at = awaits_in(c)
-        if at >= 0 { return at }
-        c = next_sibling(c)
-    }
-    return -1
-}
-
-/// Whether function `decl` may await (see @decl_awaits).
-fn fn_awaits(decl: I32) Bool {
-    if decl_awaits.len() < decl_kind.len() {
-        let n = decl_awaits.len()
-        decl_awaits.resize(decl_kind.len())
-        for (n ..< decl_kind.len()) |d| { decl_awaits[d] = 0 }
-    }
-    if decl_awaits[decl] == 0 {
-        decl_awaits[decl] = 3
-        decl_awaits[decl] = if awaits_in(fn_body(decl)) >= 0 { 1 } else { 2 }
-    }
-    return decl_awaits[decl] == 1
 }
 
 //! = Small builds that never await
@@ -1116,7 +1148,7 @@ fn fn_awaits(decl: I32) Bool {
 /// helper are left out.
 fn lean_closures() Void {
     // (With no call of a closure in utu, nothing reads the records, at any level.)
-    if (optimize_level != 1 or await_types.len() > 0) and closure_invokers.len() > 0 { return }
+    if (optimize_level != 1 or await_types.len() > 0 or calls_pm()) and closure_invokers.len() > 0 { return }
     // (By function, once: a scan of the invokers at every call is slow.)
     lean_invoker.resize(func_kind.len())
     for (0 ..< func_kind.len()) |f| { lean_invoker[f] = 0 }

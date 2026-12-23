@@ -800,7 +800,7 @@ fn foreign_result(r: Ref, view: I32, expect: I32) I32 {
 //! instance of `any` arguments takes any instance; a declared interface
 //! takes a value with its required members; a union takes its members.
 
-fn is_host_value(t: I32) Bool => is_foreign(t) or t == prelude(Prelude.Str) or ty_is(t, Ty.Closure)
+fn is_host_value(t: I32) Bool => is_foreign(t) or t == prelude(Prelude.Str) or is_closure(t)
 
 /// Whether a value of type `actual` is one of type `expected`, by the rules
 /// above, where either is a host type.
@@ -813,16 +813,16 @@ fn host_assignable(actual: I32, expected: I32) Bool {
     let e = if ty_is(expected, Ty.Nullable) { ty_a[expected] } else { expected }
     if a == e or same_promise(a, e) or same_promise(e, a) { return true }
     // (a closure's result too: `cl(F64) Promise[F64]` for `(x: number) => Promise<number>`)
-    if ty_is(a, Ty.Closure) and ty_is(e, Ty.Closure) and ty_a[a] == ty_a[e] and ty_b[a] >= 0 and ty_b[e] >= 0 and (same_promise(ty_b[a], ty_b[e]) or same_promise(ty_b[e], ty_b[a])) { return true }
+    if is_closure(a) and is_closure(e) and ty_a[a] == ty_a[e] and ty_b[a] >= 0 and ty_b[e] >= 0 and (same_promise(ty_b[a], ty_b[e]) or same_promise(ty_b[e], ty_b[a])) { return true }
     if is_foreign(a) and is_foreign(e) and has_base(a, e, 0) { return true }
-    if is_foreign(a) and ty_is(e, Ty.Closure) and closure_fits(a, e) { return true }
-    if ty_is(a, Ty.Closure) and is_foreign(e) and closure_fits(e, a) { return true }
+    if is_foreign(a) and is_closure(e) and closure_fits(a, e) { return true }
+    if is_closure(a) and is_foreign(e) and closure_fits(e, a) { return true }
     if is_foreign(e) {
         let host = is_host_value(a)
         if host and (is_dynamic(e) or is_dynamic(a)) { return true }
         let name = decl_name_text(describe(ref_of(e)).at)
-        if name == "Function" and ty_is(a, Ty.Closure) { return true }
-        if (name == "Object" or name == "object" or name == "{}") and (is_foreign(a) or ty_is(a, Ty.Closure)) { return true }
+        if name == "Function" and is_closure(a) { return true }
+        if (name == "Object" or name == "object" or name == "{}") and (is_foreign(a) or is_closure(a)) { return true }
         if is_foreign(a) and same_template_any(a, e) { return true }
         if is_foreign(a) and structurally(a, e) { return true }
         if is_foreign(a) and calls_fit(a, e) { return true }
@@ -1355,7 +1355,7 @@ fn closure_node(written: I32) I32 {
 /// Whether an argument is a closure: written, bound by a `let`, or of a
 /// closure type.
 fn is_closure_arg(arg: I32, cx: Cx) Bool {
-    return closure_node(arg) >= 0 or (not is_kind(arg, Node.Literal) and ty_is(host_type(arg, cx), Ty.Closure))
+    return closure_node(arg) >= 0 or (not is_kind(arg, Node.Literal) and is_closure(host_type(arg, cx)))
 }
 
 fn is_record(arg: I32) Bool => is_kind(arg, Node.Implicit_struct_init)
@@ -1433,7 +1433,7 @@ fn accept(slot: Ref, arg: I32, view: I32, cx: Cx) I32 {
     if decl_name_text(d.at) == "Function" and is_closure_arg(arg, cx) {
         // (a parameter of no written type: checked as `Function`, which reports it)
         let t = host_type(arg, cx)
-        if ty_is(t, Ty.Closure) and not untyped_params(t) { return t }
+        if is_closure(t) and not untyped_params(t) { return t }
     }
     return foreign_type(s, view)
 }
@@ -1503,14 +1503,14 @@ fn accept_union(s: Ref, d: Ref, union: I32, arg: I32, view: I32, cx: Cx) I32 {
 
 /// Checks `arg` as the type it takes in `slot` (see @accept): that type.
 fn check_argument(slot: Ref, arg: I32, view: I32, cx: Cx) I32 {
-    host_callback(arg)
     host_literal(slot, arg, view, cx)
     literal_result(slot, arg, view, cx)
     let t = accept(slot, arg, view, cx)
     let actual = check_expr(arg, t, cx)
     // A callback whose result the host leaves to it (`any`, `void`, a type
     // parameter) and the closure does not write: the result its body has.
-    if ty_is(t, Ty.Closure) and ty_b[t] < 0 and ty_is(actual, Ty.Closure) and ty_a[actual] == ty_a[t] { return actual }
+    if is_closure(t) and ty_b[t] < 0 and is_closure(actual) and ty_a[actual] == ty_a[t] { return actual }
+    if ty_is(actual, Ty.Pm) and ty_is(t, Ty.Closure) and pm_fits(actual, t) { return actual }
     coerce(actual, t, arg)
     return t
 }
@@ -1725,8 +1725,8 @@ fn wrap_nullable(t: I32, nullable_: Bool, arg_type: I32) I32 {
 fn assignable_to(actual: I32, expected: I32) Bool {
     if actual == expected or ty_is(actual, Ty.Never) { return true }
     if ty_is(expected, Ty.Nullable) and (ty_a[expected] == actual or ty_is(actual, Ty.Null)) { return true }
-    if ty_is(actual, Ty.Fun) and ty_is(expected, Ty.Closure) and ty_a[actual] == ty_a[expected] and ty_b[actual] == ty_b[expected] { return true }
-    if ty_is(actual, Ty.Closure) and ty_is(expected, Ty.Closure) and vl_len[ty_a[actual]] == vl_len[ty_a[expected]] { return true }
+    if ty_is(actual, Ty.Fun) and is_closure(expected) and ty_a[actual] == ty_a[expected] and ty_b[actual] == ty_b[expected] { return true }
+    if is_closure(actual) and is_closure(expected) and vl_len[ty_a[actual]] == vl_len[ty_a[expected]] { return true }
     return host_assignable(actual, expected)
 }
 
@@ -1792,7 +1792,7 @@ fn callback_type(d: Ref, arg: I32, view: I32, cx: Cx) I32 {
         let t = host_type(arg, cx)
         // (its first parameter may be the receiver)
         let receiver = if jget(sig, "receiver") >= 0 { 1 } else { 0 }
-        if ty_is(t, Ty.Closure) { callback_arity(sig, vl_len[ty_a[t]] - receiver, arg) }
+        if is_closure(t) { callback_arity(sig, vl_len[ty_a[t]] - receiver, arg) }
         return t
     }
     let list = first_child(c)
@@ -2122,7 +2122,7 @@ fn unify_args(sig: I32, args: Array[I32], n: I32, d: Ref, cx: Cx) I32 {
                 if ret < 0 {
                     let expected = callback_type(describe(slot), args[k], view_of_doc(d.doc), cx)
                     let actual = type_only(c, expected, cx)
-                    if ty_is(actual, Ty.Closure) { ret = ty_b[actual] }
+                    if is_closure(actual) { ret = ty_b[actual] }
                 }
                 if ret >= 0 and ref_of_type(ret) {
                     vl_add(jstring_word(rp))
@@ -2395,7 +2395,7 @@ fn foreign_callable(t: I32) Bool => is_foreign(t) and jlen(desc_get(describe(ref
 /// (a parameter the host leaves out is undefined), through a wrapper (see
 /// @kept_callback); any other argument is `plain`.
 fn js_callback(name: Str, pt: I32, plain: Str) Str {
-    if not ty_is(pt, Ty.Closure) { return plain }
+    if not is_closure(pt) { return plain }
     let params = ty_a[pt]
     let absent = false
     for (0 ..< vl_len[params]) |k| { if ty_is(vl_item(params, k), Ty.Nullable) { absent = true } }

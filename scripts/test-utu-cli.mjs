@@ -417,7 +417,7 @@ test "ok" { assert two() == 2 and yes(true) and two() != 3 }
   await write('both.utu', `let tick: fun() Promise[I32] = @es/\\ () => Promise.resolve(1) \\/
 fn late(n: I32) Void { let x = await tick(); assert x == n }
 test "both" {
-    let f: cl(I32) Void = late
+    let f: pm(I32) Void = late
     f(5)
     f(6)
 }

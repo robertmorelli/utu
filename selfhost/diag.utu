@@ -81,8 +81,8 @@ fn type_text(t: I32) Str {
     }
     if kind == Ty.Tuple.i32() { return `.{${type_list_text(ty_a[t])}}` }
     if kind == Ty.Foreign.i32() { return foreign_text(t) }
-    if kind == Ty.Fun.i32() or kind == Ty.Closure.i32() {
-        return `${pick(kind == Ty.Fun.i32(), "fun(", "cl(")}${type_list_text(ty_a[t])}) ${type_text(ty_b[t])}`
+    if kind == Ty.Fun.i32() or closure_kind(kind) {
+        return `${if kind == Ty.Fun.i32() { "fun(" } else if kind == Ty.Pm.i32() { "pm(" } else { "cl(" }}${type_list_text(ty_a[t])}) ${type_text(ty_b[t])}`
     }
     let decl = ty_a[t]
     let inst = ty_b[t]
@@ -612,7 +612,7 @@ fn diag_text(i: I32) Str {
         Diag.ForeignRecordMissing => "Missing property {w}",
         Diag.DslError => "{w}",
         Diag.WatPlace => "@wat must be a function's whole body",
-        Diag.AwaitInClosure => "A function the host calls cannot await",
+        Diag.AwaitInClosure => "A cl cannot await",
         Diag.AwaitInGlobal => "A global's initializer cannot await",
         Diag.GenericGlobal => "A global of generic {na} cannot use {w}",
         Diag.InvalidEscape => match a {

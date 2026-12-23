@@ -236,12 +236,13 @@ function). `let .{…}` names every value.
 
 ## Function pointers and closures
 
-Two callable types, deliberately distinct — and the distinction is
+Three callable types, deliberately distinct — and the distinction is
 representational, not cosmetic:
 
 ```
 fun(T1, T2) R      // a wasm function — (ref $sig), called with call_ref
 cl(T1, T2) R       // a JS function — an externref, always a closure
+pm(T1, T2) R       // the same, and it may await: JS gets a promise of R
 ```
 
 A `fun` call never leaves wasm: there is no table, no indirection, and no host
@@ -298,7 +299,7 @@ inc()                     // c is 2
 ```
 
 **Closure decay.** A `fun` converts implicitly to a `cl` with an empty
-environment. The reverse is never allowed — it would have to discard the
+environment (or a `pm`). The reverse is never allowed — it would have to discard the
 environment.
 
 ```
@@ -308,6 +309,33 @@ on_each(show)          // fun(I32) Void decays to cl(I32) Void (same parameters 
 
 let bad: fun(I32) I32 = cl(x) { return x }   // error: cl does not decay to fun
 ```
+
+### cl and pm
+
+A `cl` never awaits, so JavaScript that calls it gets its value at once. A `pm`
+may await, so JavaScript that calls it always gets a promise of its result.
+You choose; both are written and called the same way in utu, where a call of
+either gives a plain `R` (a pm's suspends until it is there).
+
+```
+let half = cl(n: I32) I32 { return n / 2 }
+let load = pm(id: I32) Str { return await fetch_name(id) }
+
+names.sort(cl(a, b) { return a.localeCompare(b) })     // needs its answer now
+let name = load(3)                                     // a Str
+```
+
+- A `cl` that can reach an `await` is an error, however it gets there: in its
+  body, through a function or method it calls, or by calling a `pm`. (A call
+  through a `fun` counts when any function of that type used as a value awaits.)
+- A `cl`, or a `fun`, passes where a `pm` is wanted. A `pm` does not pass where
+  a `cl` is wanted, except to JavaScript where it changes nothing: a callback
+  whose result is ignored (`addEventListener`, `setTimeout`, `.then`), or one
+  that gives a promise (`cl(T) Promise[R]` takes a `pm(T) R`).
+- A `fun` that awaits goes to such a callback as it is; as any other `cl` it is
+  an error.
+- A JS function typed `pm(T) R` may give a promise or a plain value.
+- `cl` and `pm` are keywords: neither can name a value.
 
 Decay and nullable widening are the only two implicit conversions in the
 language.
@@ -364,17 +392,10 @@ operator, so `await a + b` is `(await a) + b`, as in JS.
 > One `await` anywhere in a module makes this a requirement of the whole module:
 > on an older host it fails to load, with an error that says so.
 >
-> A closure (`cl`) may await too. Called from utu, it suspends as a function
-> does. Called by the host (a callback given to `.then`, an `@es` function, a
-> Wutu handler), it is an async JS function, so the host's call gets a promise
-> of its result: `cl(v) { let w = await later(v); … }` works as a `.then`
-> callback, and a Wutu handler that awaits redraws its view when it settles.
-> The `await` may be anywhere it calls: a function, a method, another closure.
-> (One that gives the host a value and may await only through a closure it calls
-> stays a plain function, and throws if that closure does: await in it instead.)
-> A named function given to the host as a value is its funcref, which JSPI
-> cannot suspend through: one that awaits is an error there; pass a closure
-> that calls it instead.
+> Closures say it, since JavaScript sees the difference: a `pm` may await, a
+> `cl` never does ([cl and pm](#cl-and-pm)). A Wutu handler (`on click { … }`)
+> is whichever it needs to be, and one that awaits redraws its view when it
+> settles.
 
 **Which to use.** `await` by default. `.then` is for work the next lines do not
 wait for, and for a module that must load on a host without JSPI.
@@ -638,7 +659,7 @@ Float `min`/`max` give NaN when either lane is NaN, and order -0 below +0;
 that is not a constant in range, or a shuffle's lanes, are reported where
 they are written.
 
-Reference types: `Externref`, `I31`, `Array[T]`, `Str`, structs and enums, function pointers `fun(T1, T2) R`, closures `cl(T1, T2) R`.
+Reference types: `Externref`, `I31`, `Array[T]`, `Str`, structs and enums, function pointers `fun(T1, T2) R`, closures `cl(T1, T2) R` and `pm(T1, T2) R`.
 
 Nullable: prefix with `?` — e.g. `?T1`, `?Str`, `?I32`. A `?T` is as a `T` is, or null: a `?Point` is the same Point, a `?I32` a value,
 copied (`let b = a` then `b = null` leaves `a`), and changed only by assigning it. `??T` is `?T`. In wasm a scalar's `?` is a reference to

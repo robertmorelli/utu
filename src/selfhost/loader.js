@@ -74,6 +74,7 @@ export function loaderSource(spec, wasmBytes, { runtime, glue, wasm, streaming =
     if (name === 'closure_new') utu.push(spec.closures?.sigs ? `closure_new:(a,b,c,d)=>${use('closureNew')}(a,b,c,d,${JSON.stringify(spec.closures.sigs)})` : `closure_new: ${use('closureNew')}`);
     else if (name === 'closure_rec') utu.push(`closure_rec: ${use('closureRec')}`);
     else if (name.startsWith('closure_call_')) utu.push(`${name}: ${use('closureApply')}`);
+    else if (name.startsWith('closure_await_')) utu.push(`${name}: ${use('suspending')}(${use('closureApply')})`);
     else if (name === 'promise_then') utu.push(`promise_then: ${use('promiseThen')}`);
     else if (name === 'promise_catch') utu.push(`promise_catch: ${use('promiseCatch')}`);
     else if (name.startsWith('await_')) utu.push(`${name}: ${use('awaitImport')}(${name.startsWith('await_null_') ? 'true' : ''})`);

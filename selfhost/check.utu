@@ -564,10 +564,13 @@ fn coerce(actual: I32, expected: I32, at: I32) I32 {
     if converts_to_proto(actual, expected) { return note_coercion(at, actual, expected, 3) }
     if ty_is(expected, Ty.Nullable) and converts_to_proto(actual, ty_a[expected]) { return note_coercion(at, actual, expected, 3) }
     let target = if ty_is(expected, Ty.Nullable) { ty_a[expected] } else { expected }
-    if ty_is(actual, Ty.Fun) and ty_is(target, Ty.Closure) and ty_a[actual] == ty_a[target] and ty_b[actual] == ty_b[target] {
-        decay_fun(actual, w_mark() - 1)
+    if ty_is(actual, Ty.Fun) and is_closure(target) and ty_a[actual] == ty_a[target] and ty_b[actual] == ty_b[target] {
+        decay_fun(actual, target, w_mark() - 1, at)
         return note_coercion(at, actual, expected, 4)
     }
+    // A cl is a pm that never awaits; the host takes a pm where it takes its promise.
+    if ty_is(target, Ty.Pm) and ty_is(actual, Ty.Closure) and ty_a[actual] == ty_a[target] and ty_b[actual] == ty_b[target] { return note_coercion(at, actual, expected, 4) }
+    if ty_is(actual, Ty.Pm) and ty_is(target, Ty.Closure) and at_host(at) and pm_fits(actual, target) { return note_coercion(at, actual, expected, 4) }
     if ty_is(expected, Ty.Nullable) and is_variant_of(actual, ty_a[expected]) { return note_coercion(at, actual, expected, 2) }
     // ?V to ?E, ?T to ?P: the same reference, as V to E and T to P.
     if ty_is(expected, Ty.Nullable) and ty_is(actual, Ty.Nullable) and (is_variant_of(ty_a[actual], ty_a[expected]) or converts_to_proto(ty_a[actual], ty_a[expected])) { return note_coercion(at, actual, expected, 1) }
@@ -616,6 +619,8 @@ fn mismatch(at: I32, expected: I32, actual: I32) Void {
     if k >= 0 { report_wanted(k, site, expected, actual) } else { report2(Diag.TypeMismatch, site, -1, expected, actual) }
     float_let_hint(site, expected, actual)
     record_hint(expected, actual)
+    let target = if expected >= 0 and ty_is(expected, Ty.Nullable) { ty_a[expected] } else { expected }
+    if target >= 0 and actual >= 0 and ty_is(target, Ty.Closure) and ty_is(actual, Ty.Pm) { diag_note("a pm may await, and a cl never does: write cl(…) if this one doesn't, or take a pm(…) there") }
 }
 
 /// A struct where a host object is wanted (`opts(O { a: 1.0 })`): a host object is a record.
@@ -1987,13 +1992,6 @@ fn computed_global(gi: I32, t: I32, init: I32) I32 {
     mark_boxes(init)
     let m = w_mark()
     let cx = Cx { inst: gi_inst[gi], fi: -1, result: t }
-    // The start function sets it, and a start function cannot suspend.
-    let at = awaits_in(init)
-    if at >= 0 {
-        report(Diag.AwaitInGlobal, at, -1)
-        diag_label(if is_kind(at, Node.Await_expr) { "suspends" } else { "may suspend" })
-        diag_note("Globals are set as the module starts, before anything can suspend; await in a function")
-    }
     want(init, t, Why.Annotation, next_sibling(first_child(decl_node[decl])), decl_name[decl])
     global_value(decl, check_expr(init, t, cx), t)
     unwant()
@@ -2598,7 +2596,7 @@ fn bind_type(tn: I32, t: I32, decl: I32, bound: Array[I32]) Void {
     // `?T` from a ?X binds X; from an X (made nullable), X.
     if k == Node.Nullable_type.i32() { return bind_type(first_child(tn), if ty_is(t, Ty.Nullable) { ty_a[t] } else { t }, decl, bound) }
     if k == Node.Tuple_type.i32() and ty_is(t, Ty.Tuple) { return bind_list(first_child(tn), ty_a[t], decl, bound) }
-    if (k == Node.Func_type.i32() or k == Node.Closure_type.i32()) and (ty_is(t, Ty.Fun) or ty_is(t, Ty.Closure)) {
+    if (k == Node.Func_type.i32() or k == Node.Closure_type.i32()) and (ty_is(t, Ty.Fun) or is_closure(t)) {
         let c = first_child(tn)
         while (c >= 0) {
             if is_kind(c, Node.Type_list) { bind_list(first_child(c), ty_a[t], decl, bound) }
@@ -2742,11 +2740,11 @@ fn call_name(node: I32, callee: I32, args: I32, m: I32, cx: Cx) I32 {
         es_import(decl, last_child(decl_node[decl]), global_type_in(decl, cx.inst))
     }
     // A `cl` binding is a value: called as any closure is.
-    if decl_es[decl] >= 0 and not ty_is(decl_ty[decl], Ty.Closure) { return call_es(decl, args, m, node, cx) }
+    if decl_es[decl] >= 0 and not is_closure(decl_ty[decl]) { return call_es(decl, args, m, node, cx) }
     if not decl_is(decl, Decl.Fn) {
         let t = if decl_is(decl, Decl.Global) { global_type_in(decl, global_inst(decl, cx.inst)) } else { decl_ty[decl] }
         if ty_is(t, Ty.Fun) { return call_ref(callee, t, args, m, node, cx) }
-        if ty_is(t, Ty.Closure) { return call_closure(callee, t, args, m, node, cx) }
+        if is_closure(t) { return call_closure(callee, t, args, m, node, cx) }
         if foreign_callable(t) { return check_foreign_value_call(node, callee, t, args, m, -1, cx) }
         if ty_is(t, Ty.Error) { return finish_error(args, m, cx) }
         report2(Diag.NotCallable, node, word_of(callee), t, -1)
@@ -2881,7 +2879,7 @@ fn call_method(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I
         let field = member(ty_decl(rt), word_of(name), Space.Member)
         if decl_is(field, Decl.Field) and (decl_is(ty_decl(rt), Decl.Struct) or decl_is(ty_decl(rt), Decl.Variant)) {
             let ft = field_type(field, ty_inst(rt))
-            if ty_is(ft, Ty.Closure) or ty_is(ft, Ty.Fun) {
+            if is_closure(ft) or ty_is(ft, Ty.Fun) {
                 // (The receiver is read again, as the callee's base.)
                 while (w_mark() > m) { w_pop() }
                 return call_value(callee, args, m, node, cx)
@@ -3069,7 +3067,7 @@ fn module_instance(module: I32, alias: I32, at: I32, cx: Cx) I32 {
 fn call_value(callee: I32, args: I32, m: I32, at: I32, cx: Cx) I32 {
     let t = type_only(callee, -1, cx)
     if ty_is(t, Ty.Fun) { return call_ref(callee, t, args, m, at, cx) }
-    if ty_is(t, Ty.Closure) { return call_closure(callee, t, args, m, at, cx) }
+    if is_closure(t) { return call_closure(callee, t, args, m, at, cx) }
     if foreign_callable(t) { return check_foreign_value_call(at, callee, t, args, m, -1, cx) }
     if ty_is(t, Ty.Error) { return follow_on(callee, args, m, at, cx) }
     report2(Diag.NotCallable, at, -1, t, -1)
@@ -3101,7 +3099,6 @@ fn call_with(fi: I32, args: I32, first_param: I32, m: I32, at: I32, cx: Cx) I32 
     }
     call_site.resize(1)
     call_site[0] = at
-    host_callbacks(fi_decl[fi], args, first_param)
     if fi_site[fi] < 0 { fi_site[fi] = at }
     let params = fi_params[fi]
     let i = first_param
@@ -3134,7 +3131,6 @@ fn call_es(decl: I32, args: I32, m: I32, at: I32, cx: Cx) I32 {
         report2(Diag.NotCallable, at, decl_name[decl], t, -1)
         return finish_error(args, m, cx)
     }
-    host_callbacks(-1, args, 0)
     if not check_args(ty_a[t], args, 0, at, cx) {
         return error_since(m)
     }
@@ -4922,6 +4918,7 @@ fn compile(target: Target) I32 {
     check_own_ir()
     check_ir_types()
     start_globals()
+    check_awaits()
     drop_located_repeats()
     if diag_kind.len() > 0 { return -1 }
     if target != Target.Comptime { find_unchecked() }

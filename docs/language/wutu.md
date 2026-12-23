@@ -78,7 +78,7 @@ children directly, without a wrapper element.
 | `for items \|item, i\| key item.id { … }` | Repeated children (keys may be any scalar or Str) |
 | `on click { … }` | An event handler, with no event variable |
 | `on click \|e\| { … }` | The same, with the event as `e`, typed as the DOM types it (`MouseEvent`) |
-| `on click = handler` | A handler value: a `cl(Browser.Event) Void` |
+| `on click = handler` | A handler value: a `cl(Browser.Event) Void`, or a `pm` when it awaits |
 | `bind:value = state.text` | Two-way bindings: `value`, `checked`, `number`, `group`, `values`, `files` |
 | `// comment` | A comment, first on a line or after a blank; `/* … */` also works. `#` is always text, so `color: #1f2535` is a color |
 
@@ -860,7 +860,8 @@ button {
 }
 ```
 
-A closure is `cl(params) Type { … }`: `wutu.after_render(cl() Void { s.ready = true; })`.
+A closure is `cl(params) Type { … }`: `wutu.after_render(cl() Void { s.ready = true; })`; `pm(params) Type { … }` for
+one that awaits (`on click { … }` needs neither).
 In a function body, a plain Utu `if`, `for` or `while` is a statement like any
 other (`if s.busy { return }`); Wutu's own `if` and `for` are among elements. `wutu.number`, `wutu.money` (integer USD cents: `-$1.23`), and `wutu.decimal` cover
 simple display without shipping a formatting library.

@@ -32,12 +32,12 @@ exports.buildTypeRules = function buildTypeRules() {
     // inline; a `fun` value is produced by naming a declared `fn`, or by an
     // @es import declaration.
     func_type: ($) => seq('fun', '(', optional($.type_list), ')', $.return_type),
-    // cl(...) — closure.  Always an externref to a JS function so that any
+    // cl(...), or pm(...) for one that may await — closure.  Always an externref to a JS function so that any
     // closure can be handed to any JS callback with no marshalling.  Written
     // inline as `cl(x) { ... }`; see closure_expr.  A `fun` decays to a `cl`
     // implicitly (the only two coercions in the language are this and nullable
     // widening).
-    closure_type: ($) => seq('cl', '(', optional($.type_list), ')', $.return_type),
+    closure_type: ($) => seq(choice('cl', 'pm'), '(', optional($.type_list), ')', $.return_type),
     paren_type: ($) => seq('(', $._type, ')'),
   };
 };

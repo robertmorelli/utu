@@ -810,7 +810,7 @@ fn translate_data(x: I32, decls: I32, args: Array[I32], locals: Array[I32], dire
 /// reference; not Str, I31, a closure or a tuple, which are never null): `array.new_default` fills arrays of those.
 fn defaultable(t: I32) Bool {
     if ty_is(t, Ty.Nullable) or ty_is(t, Ty.Error) { return true }
-    if ty_is(t, Ty.Closure) or ty_is(t, Ty.Tuple) or t == prelude(Prelude.Str) or t == prelude(Prelude.I31) { return false }
+    if is_closure(t) or ty_is(t, Ty.Tuple) or t == prelude(Prelude.Str) or t == prelude(Prelude.I31) { return false }
     let decl = ty_decl(t)
     if decl_is(decl, Decl.Struct) or decl_is(decl, Decl.Enum) or decl_is(decl, Decl.Variant) or decl_is(decl, Decl.Proto) { return false }
     return not is_array_type(t)

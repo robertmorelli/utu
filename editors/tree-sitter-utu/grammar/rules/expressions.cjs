@@ -91,6 +91,7 @@ exports.buildExpressionRules = function buildExpressionRules() {
     // matching JS.
     await_expr: ($) => prec.right(13, seq('await', $._expr)),
 
+    // pm(x) { ... }            — one that may await
     // cl(x, y) { ... }         — parameter types come from the expectation
     // cl(x: I32) I32 { ... }   — annotated when there is no expectation to read
     //
@@ -102,7 +103,7 @@ exports.buildExpressionRules = function buildExpressionRules() {
     // No return type means the next token after `)` is `{`, so one token of
     // lookahead separates "block" from "return type then block".
     closure_expr: ($) =>
-      seq('cl', '(', optional($.closure_param_list), ')', optional($.return_type), $.block),
+      seq(choice('cl', 'pm'), '(', optional($.closure_param_list), ')', optional($.return_type), $.block),
     closure_param_list: ($) =>
       seq($.closure_param, repeat(seq(',', $.closure_param)), optional(',')),
     closure_param: ($) => seq($.identifier, optional(seq(':', $._type))),

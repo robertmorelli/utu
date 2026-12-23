@@ -21,7 +21,8 @@ enum(U8) Ty:
     | Nullable  // a: the type
     | Tuple     // a: list of types
     | Fun       // a: list of parameter types, b: result type
-    | Closure   // a: list of parameter types, b: result type
+    | Closure   // cl, which never awaits; a: list of parameter types, b: result type
+    | Pm        // pm, a closure that may await; as Closure
     | Foreign   // a host value (foreign.utu); a: its canonical spelling, a word
 
 /// By type: its @Ty, then its operands in @ty_a and @ty_b. One id per triple.
@@ -79,12 +80,20 @@ fn nullable(t: I32) I32 => if ty_is(t, Ty.Nullable) or ty_is(t, Ty.Error) { t } 
 
 fn ty_error() I32 => ty(Ty.Error, 0, 0)
 
+/// Whether t is a closure's type, `cl(…) R` or `pm(…) R`.
+fn is_closure(t: I32) Bool => t >= 0 and closure_kind(ty_kind[t])
+
+fn closure_kind(kind: I32) Bool => kind == Ty.Closure.i32() or kind == Ty.Pm.i32()
+
+/// The closure kind a closure or a closure type is written as.
+fn written_closure(node: I32) Ty => if tok_word[node_first[node]] == Kw.Pm.i32() { Ty.Pm } else { Ty.Closure }
+
 /// Whether a type is, or is made of, the error type (`Array[I32Z]`): a mistake already reported.
 fn ty_has_error(t: I32) Bool {
     if t < 0 { return false }
     if ty_is(t, Ty.Error) { return true }
     if ty_is(t, Ty.Nullable) { return ty_has_error(ty_a[t]) }
-    if ty_is(t, Ty.Tuple) or ty_is(t, Ty.Fun) or ty_is(t, Ty.Closure) {
+    if ty_is(t, Ty.Tuple) or ty_is(t, Ty.Fun) or is_closure(t) {
         let list = ty_a[t]
         for (0 ..< vl_len[list]) |i| { if ty_has_error(vl_item(list, i)) { return true } }
         return if ty_is(t, Ty.Tuple) { false } else { ty_has_error(ty_b[t]) }
@@ -164,10 +173,10 @@ fn type_depth(t: I32) I32 {
     if kind == Ty.Named.i32() { return if ty_b[t] > 0 { inst_depth[ty_b[t]] } else { 0 } }
     if kind == Ty.Nullable.i32() { return type_depth(ty_a[t]) }
     let depth = 0
-    if kind == Ty.Tuple.i32() or kind == Ty.Fun.i32() or kind == Ty.Closure.i32() {
+    if kind == Ty.Tuple.i32() or kind == Ty.Fun.i32() or closure_kind(kind) {
         for (0 ..< vl_len[ty_a[t]]) |i| { depth = max_i32(depth, type_depth(vl_item(ty_a[t], i))) }
     }
-    if kind == Ty.Fun.i32() or kind == Ty.Closure.i32() { depth = max_i32(depth, type_depth(ty_b[t])) }
+    if kind == Ty.Fun.i32() or closure_kind(kind) { depth = max_i32(depth, type_depth(ty_b[t])) }
     return depth
 }
 
@@ -320,7 +329,7 @@ fn type_of(node: I32, inst: I32) I32 {
             c = next_sibling(c)
         }
         let params = vl_end(m)
-        return ty(if kind == Node.Func_type.i32() { Ty.Fun } else { Ty.Closure }, params, result)
+        return ty(if kind == Node.Func_type.i32() { Ty.Fun } else { written_closure(node) }, params, result)
     }
     if is_kind(node, Node.Yield_type) {
         if not reported_within(node) { report(Diag.YieldPlace, node, -1) }
@@ -602,7 +611,7 @@ fn repr_of(t: I32) I32 {
     if kind == Ty.Never.i32() { return vt_unreachable }
     if kind == Ty.Nullable.i32() { return nullable_repr(ty_a[t]) }
     if kind == Ty.Fun.i32() { return vt_ref(fun_heap(t), true) }
-    if kind == Ty.Closure.i32() or kind == Ty.Foreign.i32() { return vt_externref }
+    if closure_kind(kind) or kind == Ty.Foreign.i32() { return vt_externref }
     if kind == Ty.Tuple.i32() {
         let m = vl_begin()
         let list = ty_a[t]

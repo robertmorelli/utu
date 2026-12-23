@@ -2273,10 +2273,10 @@ fn tierup_loops() Bool {
             if tl_bad != 0 or tl_params.len() > 14 { continue }
 
             // Build helper signature: (params..., next: i32) -> (outs...)
-            let pm = vl_begin()
+            let pmem = vl_begin()
             for (0 ..< tl_params.len()) |i| { vl_add(tl_local_type(f, tl_params[i])) }
             vl_add(vt_i32)
-            let pvl = vl_end(pm)
+            let pvl = vl_end(pmem)
             let rm = vl_begin()
             for (0 ..< tl_outs.len()) |i| { vl_add(tl_local_type(f, tl_outs[i])) }
             let rvl = vl_end(rm)

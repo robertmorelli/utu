@@ -2292,8 +2292,17 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "STRING",
-          "value": "cl"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "cl"
+            },
+            {
+              "type": "STRING",
+              "value": "pm"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -3215,8 +3224,17 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "STRING",
-          "value": "cl"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "cl"
+            },
+            {
+              "type": "STRING",
+              "value": "pm"
+            }
+          ]
         },
         {
           "type": "STRING",

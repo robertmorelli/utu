@@ -733,30 +733,31 @@ lib {
 let same: fun(cl(I32) I32, cl(I32) I32) Bool = @es/\\ (a, b) => a === b \\/;
 let js_double: fun() cl(I32) I32 = @es/\\ () => (x) => x * 2 \\/;
 let js_call: fun(cl(I32) I32, I32) I32 = @es/\\ (f, x) => f(x) \\/;
+let js_async: fun() pm(I32) I32 = @es/\\ () => async (x) => x * 3 \\/;
 struct Box:
-    | f: cl(I32) I32
+    | f: pm(I32) I32
 fn slow(n: I32) I32 { return await delay(n, 1) + 1; }
-fn apply(f: cl(I32) I32, x: I32) I32 { return f(x); }
+fn apply(f: pm(I32) I32, x: I32) I32 { return f(x); }
 gn ticks(n: I32) I32 { for (0 ..< n) |i| { yield await delay(i, 1); }; }
 lib {
-    fn through() I32 { return apply(cl(n) { return slow(n); }, 41); }
+    fn through() I32 { return apply(pm(n) { return slow(n); }, 41); }
     fn nested() I32 {
         let k = 10;
-        let outer = cl(n: I32) I32 { let inner = cl(m: I32) I32 { return await delay(m + k, 1); }; return inner(n) + await delay(1, 1); };
+        let outer = pm(n: I32) I32 { let inner = pm(m: I32) I32 { return await delay(m + k, 1); }; return inner(n) + await delay(1, 1); };
         return outer(5);
     }
     fn stored() I32 {
-        let b = Box { f: cl(n) { return await delay(n * 3, 1); } };
-        let fs = [cl(n: I32) I32 { return slow(n); }, cl(n: I32) I32 { return n; }];
+        let b = Box { f: pm(n) { return await delay(n * 3, 1); } };
+        let fs = [pm(n: I32) I32 { return slow(n); }, pm(n: I32) I32 { return n; }];
         return b.f(7) * 100 + fs[0](1) + fs[1](2);
     }
-    fn generator() I32 { let total = cl() I32 { let t = 0; for (ticks(4)) |v| { t += v; }; return t; }; return total(); }
+    fn generator() I32 { let total = pm() I32 { let t = 0; for (ticks(4)) |v| { t += v; }; return t; }; return total(); }
     fn pipeline() I32 {
-        let piped = cl(xs: Array[I32]) I32 { return xs filter |x| { await delay(x, 1) > 1; } fold(0) |s, x| { s + await delay(x, 1); }; };
+        let piped = pm(xs: Array[I32]) I32 { return xs filter |x| { await delay(x, 1) > 1; } fold(0) |s, x| { s + await delay(x, 1); }; };
         return piped([1, 2, 3]);
     }
     fn identity() I32 { let f = cl(n: I32) I32 { return n + 1; }; return if same(f, f) { js_call(f, 1); } else { 0; }; }
-    fn js_function() I32 { return apply(js_double(), 21); }
+    fn js_function() I32 { return apply(js_double(), 21) + apply(js_async(), 4); }
     fn calls() I32 {
         let k = 3;
         let s = 0;
@@ -765,7 +766,7 @@ lib {
     }
 }
 `);
-  const awaited = { through: 42, nested: 16, stored: 2104, generator: 6, pipeline: 5, identity: 2, js_function: 42, calls: 5999997 };
+  const awaited = { through: 42, nested: 16, stored: 2104, generator: 6, pipeline: 5, identity: 2, js_function: 54, calls: 5999997 };
   for (const [mode, options] of Object.entries(MODES)) {
     const built = await compileFile(utu, awaiting, options);
     assert.ok(built.wasm, `${mode}: ${built.diagnostics?.map(d => d.message).join('\n')}`);
@@ -774,14 +775,11 @@ lib {
     checked++;
   }
 
-  // A closure the host calls is async when what it calls awaits, however it
-  // is reached: a mod's function, a method, a protocol's, another closure
-  // (once only a function called by its plain name, or an `await` in the
-  // closure itself). One that only shares a signature with such a one, and
-  // gives a value, stays a plain function.
+  // A pm the host calls is async, however it reaches an await: a mod's
+  // function, a method, a protocol's, another pm. A cl stays a plain function.
   const reaching = await write(`let later: fun(I32) Promise[I32] = @es/\\ v => new Promise(r => setTimeout(() => r(v), 1)) \\/
-let call: fun(cl() Void) Promise[I32] = @es/\\ async f => { await f(); return 0; } \\/
-let give: fun(cl(I32) I32) Promise[I32] = @es/\\ async f => await f(5) \\/
+let call: fun(pm() Void) Promise[I32] = @es/\\ async f => { await f(); return 0; } \\/
+let give: fun(pm(I32) I32) Promise[I32] = @es/\\ async f => await f(5) \\/
 let kind: fun(cl(I32) I32) Bool = @es/\\ f => typeof f(1) === "number" \\/
 let quiet: fun(cl(F64) Void) Bool = @es/\\ f => f(1) === undefined \\/
 proto Loads:
@@ -791,7 +789,7 @@ struct Box[Loads]:
 struct Other[Loads]:
     | n: I32
 struct Keep:
-    | f: cl() Void
+    | f: pm() Void
 let got: I32 = 0
 fn Loads[Box].load |b| () Void { got = await later(b.n) }
 fn Loads[Other].load |b| () Void { got = b.n }
@@ -800,29 +798,29 @@ mod other {
     fn wait(n: I32) I32 => await later(n)
     fn go(n: I32) Void { got = wait(n) }
 }
-fn wrap(f: cl() Void) Void { f() }
-fn after(f: cl() Void) I32 {
+fn wrap(f: pm() Void) Void { f() }
+fn after(f: pm() Void) I32 {
     got = 0
     await call(f)
     return got
 }
 lib {
-    fn module() I32 => after(cl() Void { other.go(1) })
-    fn method() I32 { let b = Box { n: 2 }; return after(cl() Void { b.own() }) }
-    fn protocol() I32 { let all: Array[Loads] = [Other { n: 9 }, Box { n: 3 }]; return after(cl() Void { for (all) |x| { x.load() } }) }
-    fn held() I32 { let f = cl() Void { other.go(4) }; return after(cl() Void { f() }) }
-    fn field() I32 { let k = Keep { f: cl() Void { other.go(5) } }; return after(cl() Void { k.f() }) }
-    fn passed() I32 => after(cl() Void { wrap(cl() Void { got = await later(6) }) })
-    fn value() I32 => await give(cl(n: I32) I32 { return other.wait(n) + 2 })
+    fn module() I32 => after(pm() Void { other.go(1) })
+    fn method() I32 { let b = Box { n: 2 }; return after(pm() Void { b.own() }) }
+    fn protocol() I32 { let all: Array[Loads] = [Other { n: 9 }, Box { n: 3 }]; return after(pm() Void { for (all) |x| { x.load() } }) }
+    fn held() I32 { let f = pm() Void { other.go(4) }; return after(pm() Void { f() }) }
+    fn field() I32 { let k = Keep { f: pm() Void { other.go(5) } }; return after(pm() Void { k.f() }) }
+    fn passed() I32 => after(pm() Void { wrap(pm() Void { got = await later(6) }) })
+    fn value() I32 => await give(pm(n: I32) I32 { return other.wait(n) + 2 })
     fn plain() Bool { let f = cl(n: I32) I32 { return n + 1 }; return kind(cl(n: I32) I32 { return f(n) }) and quiet(cl(x: F64) Void { got = x.i32() }) }
 }
 `);
   // (And in a module that calls no closure itself, which makes them without records.)
   const lean = await write(`let later: fun(I32) Promise[I32] = @es/\\ v => new Promise(r => setTimeout(() => r(v), 1)) \\/
-let call: fun(cl() Void) Promise[I32] = @es/\\ async f => { await f(); return 0; } \\/
+let call: fun(pm() Void) Promise[I32] = @es/\\ async f => { await f(); return 0; } \\/
 let got: I32 = 0
 mod other { fn go(n: I32) Void { got = await later(n) } }
-lib { fn run() I32 { await call(cl() Void { other.go(8) }); return got } }
+lib { fn run() I32 { await call(pm() Void { other.go(8) }); return got } }
 `);
   for (const [mode, options] of Object.entries(MODES)) {
     const built = await compileFile(utu, lean, options);
@@ -837,6 +835,27 @@ lib { fn run() I32 { await call(cl() Void { other.go(8) }); return got } }
     const { exports } = await instantiateNode(built.wasm, built.spec);
     for (const [name, value] of Object.entries(reached)) assert.equal(await exports[name](), value, `${mode}: ${name}`);
     checked++;
+  }
+
+  // A cl that can reach an await is a mistake where it does, however; a pm
+  // does not pass for a cl, except where the host ignores the result or takes
+  // a promise of it.
+  {
+    const head = 'let later: fun(I32) Promise[I32] = @es/\\ v => Promise.resolve(v) \\/\nlet value: fun(cl(I32) I32) I32 = @es/\\ f => f(1) \\/\nlet drop: fun(cl() Void) Void = @es/\\ f => { f() } \\/\nlet settle: fun(cl(I32) Promise[I32]) Promise[I32] = @es/\\ f => f(1) \\/\n'
+      + 'proto Loads:\n    | load() Void\nstruct Box[Loads]:\n    | n: I32\nfn Loads[Box].load |b| () Void { let _ = await later(b.n) }\nfn Box.own |b| () I32 => await later(b.n)\nmod other { fn wait(n: I32) I32 => await later(n) }\nfn wait(n: I32) I32 => await later(n)\nfn quiet(n: I32) I32 => n\nfn takes(f: cl() Void) Void { f() }\nfn either(f: pm(I32) I32) I32 => f(1)\n';
+    for (const [body, message] of [
+      ['let f = cl() I32 { return await later(1) }', 'A cl cannot await'], ['let f = cl() I32 { return wait(1) }', 'A cl cannot await'],
+      ['let f = cl() I32 { return other.wait(1) }', 'A cl cannot await'], ['let b = Box { n: 1 }\nlet f = cl() I32 { return b.own() }', 'A cl cannot await'],
+      ['let b: Loads = Box { n: 1 }\nlet f = cl() Void { b.load() }', 'A cl cannot await'], ['let g = pm() I32 { return 1 }\nlet f = cl() I32 { return g() }', 'A cl cannot await'],
+      ['let g: fun(I32) I32 = wait\nlet f = cl() I32 { return g(1) }', 'A cl cannot await'], ['let _ = value(wait)', 'A cl cannot await'],
+      ['let f: cl(I32) I32 = pm(n) { return n }', 'f is cl(I32) I32, got pm(I32) I32'], ['let _ = value(pm(n) { return n })', 'Expected cl(I32) I32, got pm(I32) I32'],
+      ['takes(pm() Void { })', 'takes takes cl() Void, got pm() Void'], ['drop(cl() Void { let _ = wait(1) })', 'A cl cannot await'],
+      ['let g = cl(n: I32) I32 { return n }\nlet f = cl() I32 { return g(1) + quiet(1) }\nlet _ = either(g) + either(wait) + either(cl(n) { return n })\ndrop(pm() Void { let _ = wait(1) })\nlet _ = settle(pm(n) { return wait(n) })\nlet _ = value(quiet)', null],
+    ]) {
+      const { diagnostics } = await compileFile(utu, await write(`${head}main {\n${body}\n}\n`));
+      assert.deepEqual((diagnostics ?? []).map(d => d.message), message ? [message] : [], body);
+      checked++;
+    }
   }
 
   // Literals read as 64 unsigned bits and rounded once, in every mode: into
@@ -2019,23 +2038,23 @@ lib {
     await fs.writeFile(file, `using console from std:console
 let delay: fun(I32, I32) Promise[I32] =
     @es/\\ (v, ms) => new Promise(r => setTimeout(() => r(v), ms)) \\/
-let host_call: fun(cl(I32) I32) Promise[I32] = @es/\\ (f) => Promise.resolve(f(5)) \\/
-let host_bool: fun(cl() Bool) Promise[Bool] = @es/\\ (f) => f().then(b => b === true) \\/
-let host_u32: fun(cl() U32) Promise[F64] = @es/\\ (f) => f() \\/
+let host_call: fun(pm(I32) I32) Promise[I32] = @es/\\ (f) => Promise.resolve(f(5)) \\/
+let host_bool: fun(pm() Bool) Promise[Bool] = @es/\\ (f) => f().then(b => b === true) \\/
+let host_u32: fun(pm() U32) Promise[F64] = @es/\\ (f) => f() \\/
 
 fn slow(n: I32) I32 { return await delay(n, 1) + 1 }
 
-fn twice(f: cl(I32) I32, x: I32) I32 => f(f(x))
+fn twice(f: pm(I32) I32, x: I32) I32 => f(f(x))
 
 main {
-    let add = cl(n: I32) I32 { return await delay(n + 10, 1) }
+    let add = pm(n: I32) I32 { return await delay(n + 10, 1) }
     console.log(twice(add, 0))
     console.log(await host_call(add))
-    console.log(await host_bool(cl() Bool { return await delay(1, 1) == 1 }))
-    console.log(await host_u32(cl() U32 { let v = await delay(-1, 1); return v.u32() }))
-    delay(3, 1).then(cl(v) { console.log(slow(v)) })
+    console.log(await host_bool(pm() Bool { return await delay(1, 1) == 1 }))
+    console.log(await host_u32(pm() U32 { let v = await delay(-1, 1); return v.u32() }))
+    delay(3, 1).then(pm(v) { console.log(slow(v)) })
     let n = 7
-    delay(0, 1).then(cl(v) { console.log(await delay(n, 50) + v) })
+    delay(0, 1).then(pm(v) { console.log(await delay(n, 50) + v) })
 }
 `);
     const run = spawnSync(process.execPath, [path.join(ROOT, 'cli/utu.mjs'), 'run', file], { encoding: 'utf8', timeout: 60000 });
@@ -2345,7 +2364,7 @@ lib { fn run() I32 { return f(Many.V1); } }
     // await where the module's start runs it, or where the host calls a named function.
     ['let d: fun(I32) Promise[I32] = @es/\\ (v) => Promise.resolve(v) \\/;\nlet later: I32 = await d(4);\nlib { fn run() I32 { return later; } }\n', "A global's initializer cannot await"],
     ['let d: fun(I32) Promise[I32] = @es/\\ (v) => Promise.resolve(v) \\/;\nlet later: I32 = helper();\nfn helper() I32 { return await d(3); }\nlib { fn run() I32 { return later; } }\n', "A global's initializer cannot await"],
-    ['let d: fun(I32) Promise[I32] = @es/\\ (v) => Promise.resolve(v) \\/;\nlet call: fun(fun() I32) I32 = @es/\\ (f) => f() \\/;\nfn waits() I32 { return await d(3); }\nlib { fn run() I32 { return call(waits); } }\n', 'A function the host calls cannot await'],
+    ['let d: fun(I32) Promise[I32] = @es/\\ (v) => Promise.resolve(v) \\/;\nlet call: fun(fun() I32) I32 = @es/\\ (f) => f() \\/;\nfn waits() I32 { return await d(3); }\nlib { fn run() I32 { return call(waits); } }\n', 'A cl cannot await'],
     // A generic mod's globals, one per instance: a cycle in one, or across two.
     ['mod C[T] {\n    let a: I32 = b + 1;\n    let b: I32 = a + 1;\n    fn get() I32 { return a; }\n}\nlib { fn run() I32 { return C[I32].get() + C[Str].get(); } }\n', 'Globals b and a each need the other set first'],
     ['mod P[T] {\n    let x: I32 = Q[Str].y() + 1;\n    fn get() I32 { return x; }\n}\nmod Q[T] {\n    let y0: I32 = P[I32].get() + 1;\n    fn y() I32 { return y0; }\n}\nlib { fn run() I32 { return P[I32].get(); } }\n', 'Globals y0 and x each need the other set first'],

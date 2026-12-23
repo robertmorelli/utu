@@ -72,8 +72,8 @@ fn implementers(proto: I32) I32 {
 /// order, as pairs (function, the type T's declaration).
 fn method_impls(proto: I32, word: I32) I32 {
     proto_index()
-    let pm = protocol_member(proto, word)
-    return if pm >= 0 and px_list[pm] >= 0 { px_list[pm] } else { vl_empty() }
+    let pmem = protocol_member(proto, word)
+    return if pmem >= 0 and px_list[pmem] >= 0 { px_list[pmem] } else { vl_empty() }
 }
 
 /// By protocol, its implementers; by method, its implementations (see
@@ -159,29 +159,29 @@ fn protocol_member(proto: I32, word: I32) I32 {
 }
 
 /// The type of a protocol getter or setter, or a method's result.
-fn proto_member_type(pm: I32) I32 => type_of(last_child(decl_node[pm]), 0)
+fn proto_member_type(pmem: I32) I32 => type_of(last_child(decl_node[pmem]), 0)
 
 /// `p.x`: the field x of whichever implementing type p is.
 fn proto_field_get(t: I32, name: I32, m: I32) I32 {
     let proto = ty_decl(t)
-    let pm = protocol_member(proto, word_of(name))
-    if pm < 0 or is_kind(decl_node[pm], Node.Proto_method) {
+    let pmem = protocol_member(proto, word_of(name))
+    if pmem < 0 or is_kind(decl_node[pmem], Node.Proto_method) {
         report2(Diag.UnknownField, parent_of(name), word_of(name), proto, -1)
         w_node(Op.Unreachable, vt_unreachable, 0, 0, m)
         return ty_error()
     }
     // What the name means, for an editor (as a field's is recorded).
-    node_decl[name] = pm
+    node_decl[name] = pmem
     if not proto_reads(proto, word_of(name)) {
         report2(Diag.ProtoAccess, parent_of(name), word_of(name), 1, proto)
         w_node(Op.Unreachable, vt_unreachable, 0, 0, m)
         return ty_error()
     }
-    if mentions_self(decl_node[pm]) { return proto_self_dynamic(t, name, m) }
-    let ft = proto_member_type(pm)
+    if mentions_self(decl_node[pmem]) { return proto_self_dynamic(t, name, m) }
+    let ft = proto_member_type(pmem)
     let r = new_local(vt_anyref)
     w_node(Op.LocalSet, vt_none, r, 0, m)
-    proto_field_site(proto, pm, r, ft, -1)
+    proto_field_site(proto, pmem, r, ft, -1)
     w_node(Op.Seq, repr(ft), 0, 0, m)
     return ft
 }
@@ -190,13 +190,13 @@ fn proto_field_get(t: I32, name: I32, m: I32) I32 {
 /// of whichever implementing type p is.
 fn proto_field_set(t: I32, name: I32, value: I32, op: I32, at: I32, m: I32, cx: Cx) I32 {
     let proto = ty_decl(t)
-    let pm = protocol_member(proto, word_of(name))
-    if pm < 0 or is_kind(decl_node[pm], Node.Proto_method) {
+    let pmem = protocol_member(proto, word_of(name))
+    if pmem < 0 or is_kind(decl_node[pmem], Node.Proto_method) {
         report2(Diag.UnknownField, parent_of(name), word_of(name), proto, -1)
         w_node(Op.Unreachable, vt_unreachable, 0, 0, m)
         return ty_error()
     }
-    node_decl[name] = pm
+    node_decl[name] = pmem
     // `get x` is not written; `set x` is not read, so takes no `op=`.
     let reads = proto_reads(proto, word_of(name))
     if not proto_writes(proto, word_of(name)) or (op >= 0 and not reads) {
@@ -205,19 +205,19 @@ fn proto_field_set(t: I32, name: I32, value: I32, op: I32, at: I32, m: I32, cx: 
         w_node(Op.Unreachable, vt_unreachable, 0, 0, m)
         return ty_error()
     }
-    if mentions_self(decl_node[pm]) { return proto_self_dynamic(t, name, m) }
-    let ft = proto_member_type(pm)
+    if mentions_self(decl_node[pmem]) { return proto_self_dynamic(t, name, m) }
+    let ft = proto_member_type(pmem)
     let r = new_local(vt_anyref)
     w_node(Op.LocalSet, vt_none, r, 0, m)
     let v = new_local(repr(ft))
     let mv = w_mark()
     if op < 0 { coerce(check_expr(value, ft, cx), ft, value) }
     else {
-        proto_field_site(proto, pm, r, ft, -1)
+        proto_field_site(proto, pmem, r, ft, -1)
         apply_operator(op, ft, value, at, cx, mv)
     }
     w_node(Op.LocalSet, vt_none, v, 0, mv)
-    proto_field_site(proto, pm, r, ft, v)
+    proto_field_site(proto, pmem, r, ft, v)
     w_node(Op.Seq, vt_none, 0, 0, m)
     return ty_void()
 }
@@ -328,13 +328,13 @@ fn reset_protocols() Void {
 /// Whether a member's dispatch can be a function, of parameters `params`
 /// (value types) and result `rt`: not where a lazy module's function may be
 /// its stub instead (finish_call decides that by caller).
-fn dispatch_ok(pm: I32, params: I32, rt: I32) Bool {
+fn dispatch_ok(pmem: I32, params: I32, rt: I32) Bool {
     if lazy_module.len() > 0 or rt == vt_unreachable or rt >= vt_tuple { return false }
     for (0 ..< vl_len[params]) |i| {
         let vt = vl_item(params, i)
         if vt == vt_none or vt == vt_unreachable or vt >= vt_tuple { return false }
     }
-    while (pd_read.len() <= pm) {
+    while (pd_read.len() <= pmem) {
         pd_read.push(-1)
         pd_write.push(-1)
         pd_from.push(-1)
@@ -343,29 +343,29 @@ fn dispatch_ok(pm: I32, params: I32, rt: I32) Bool {
 }
 
 /// A dispatch function of `params` and result `rt`, named `P.word`.
-fn dispatch_fn(proto: I32, pm: I32, params: I32, rt: I32) I32 {
-    return helper(params, vl_of_result(rt), vl_empty(), `${word_text(decl_name[proto])}.${word_text(decl_name[pm])}`)
+fn dispatch_fn(proto: I32, pmem: I32, params: I32, rt: I32) I32 {
+    return helper(params, vl_of_result(rt), vl_empty(), `${word_text(decl_name[proto])}.${word_text(decl_name[pmem])}`)
 }
 
-/// Field `pm` of receiver local `r` read (or, when `v` is a local, `v`
+/// Field `pmem` of receiver local `r` read (or, when `v` is a local, `v`
 /// written to it), by its dispatch function.
-fn proto_field_site(proto: I32, pm: I32, r: I32, ft: I32, v: I32) Void {
+fn proto_field_site(proto: I32, pmem: I32, r: I32, ft: I32, v: I32) Void {
     let vt = repr(ft)
     let mp = vl_begin()
     vl_add(vt_anyref)
     if v >= 0 { vl_add(vt) }
     let params = vl_end(mp)
-    let word = decl_name[pm]
-    if not dispatch_ok(pm, params, vt) {
+    let word = decl_name[pmem]
+    if not dispatch_ok(pmem, params, vt) {
         proto_field_chain(implementers(proto), 0, r, word, ft, v)
         return
     }
-    let f = if v >= 0 { pd_write[pm] } else { pd_read[pm] }
+    let f = if v >= 0 { pd_write[pmem] } else { pd_read[pmem] }
     if f < 0 {
-        f = dispatch_fn(proto, pm, params, if v >= 0 { vt_none } else { vt })
+        f = dispatch_fn(proto, pmem, params, if v >= 0 { vt_none } else { vt })
         proto_field_chain(implementers(proto), 0, 0, word, ft, if v >= 0 { 1 } else { -1 })
         func_body[f] = w_pop()
-        if v >= 0 { pd_write[pm] = f } else { pd_read[pm] = f }
+        if v >= 0 { pd_write[pmem] = f } else { pd_read[pmem] = f }
     }
     let m = w_mark()
     w_get(vt_anyref, r)
@@ -373,30 +373,30 @@ fn proto_field_site(proto: I32, pm: I32, r: I32, ft: I32, v: I32) Void {
     w_node(Op.Call, if v >= 0 { vt_none } else { vt }, f, 0, m)
 }
 
-/// Method `pm` called on receiver local `r` with the `n` arguments in
+/// Method `pmem` called on receiver local `r` with the `n` arguments in
 /// `locals`, by its dispatch function.
-fn proto_call_site(proto: I32, pm: I32, r: I32, locals: Array[I32], types: Array[I32], n: I32, rt: I32, cx: Cx) Void {
-    let impls = method_impls(proto, decl_name[pm])
+fn proto_call_site(proto: I32, pmem: I32, r: I32, locals: Array[I32], types: Array[I32], n: I32, rt: I32, cx: Cx) Void {
+    let impls = method_impls(proto, decl_name[pmem])
     let mp = vl_begin()
     vl_add(vt_anyref)
     for (0 ..< n) |k| { vl_add(repr(types[k])) }
     let params = vl_end(mp)
-    if not dispatch_ok(pm, params, repr(rt)) {
+    if not dispatch_ok(pmem, params, repr(rt)) {
         proto_call_chain(impls, 0, r, locals, types, n, rt, cx)
         return
     }
-    let f = pd_read[pm]
+    let f = pd_read[pmem]
     if f < 0 {
-        f = dispatch_fn(proto, pm, params, repr(rt))
-        pd_read[pm] = f
-        pd_from[pm] = cur_fn
+        f = dispatch_fn(proto, pmem, params, repr(rt))
+        pd_read[pmem] = f
+        pd_from[pmem] = cur_fn
         let args = Array[I32].new(n + 1, 0)
         for (0 ..< n) |k| { args[k] = k + 1 }
         proto_call_chain(impls, 0, 0, args, types, n, rt, cx)
         func_body[f] = w_pop()
-    } else if pd_from[pm] != cur_fn {
+    } else if pd_from[pmem] != cur_fn {
         // What this function calls, through it.
-        pd_from[pm] = cur_fn
+        pd_from[pmem] = cur_fn
         let i = 0
         while (i < vl_len[impls]) {
             note_edge(fn_instance(vl_item(impls, i), 0), -1)
@@ -467,22 +467,22 @@ fn proto_call(t: I32, name: I32, args: I32, first: I32, m: I32, at: I32, cx: Cx)
 /// Invoke a protocol method whose name is known without borrowing a source token.
 fn proto_call_named(t: I32, word: I32, name: I32, args: I32, first: I32, m: I32, at: I32, cx: Cx) I32 {
     let proto = ty_decl(t)
-    let pm = protocol_member(proto, word)
-    if pm < 0 or not is_kind(decl_node[pm], Node.Proto_method) {
+    let pmem = protocol_member(proto, word)
+    if pmem < 0 or not is_kind(decl_node[pmem], Node.Proto_method) {
         report2(Diag.UnknownMethod, at, word, t, -1)
         return finish_error(args, m, cx)
     }
-    if name >= 0 { node_decl[name] = pm }
-    if mentions_self(decl_node[pm]) {
+    if name >= 0 { node_decl[name] = pmem }
+    if mentions_self(decl_node[pmem]) {
         report2(Diag.ProtoSelfDynamic, at, word, t, -1)
         diag_label(`any ${type_text(t)}`)
         return finish_error(args, m, cx)
     }
-    let rt = proto_member_type(pm)
+    let rt = proto_member_type(pmem)
     let r = new_local(vt_anyref)
     w_node(Op.LocalSet, vt_none, r, 0, m)
     // The arguments, against the protocol's parameter types, into locals.
-    let list = next_sibling(first_child(decl_node[pm]))
+    let list = next_sibling(first_child(decl_node[pmem]))
     let n = 0
     let a = if args >= 0 { first_child(args) } else { -1 }
     if first > 0 { a = next_sibling(a) }
@@ -508,7 +508,7 @@ fn proto_call_named(t: I32, word: I32, name: I32, args: I32, first: I32, m: I32,
         w_node(Op.Unreachable, vt_unreachable, 0, 0, m)
         return ty_error()
     }
-    proto_call_site(proto, pm, r, locals, types, n, rt, cx)
+    proto_call_site(proto, pmem, r, locals, types, n, rt, cx)
     w_node(Op.Seq, repr(rt), 0, 0, m)
     return rt
 }
@@ -983,8 +983,8 @@ fn proto_default(proto: I32, word: I32) I32 {
 fn proto_with_method(word: I32) I32 {
     for (0 ..< decl_kind.len()) |d| {
         if decl_is(d, Decl.Proto) {
-            let pm = protocol_member(d, word)
-            if pm >= 0 and is_kind(decl_node[pm], Node.Proto_method) { return d }
+            let pmem = protocol_member(d, word)
+            if pmem >= 0 and is_kind(decl_node[pmem], Node.Proto_method) { return d }
         }
     }
     return -1

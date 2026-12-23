@@ -1,5 +1,5 @@
-// What: hands the host a named function that awaits.
-// Expect: A function the host calls cannot await
+// What: hands the host, which uses its result, a named function that awaits.
+// Expect: A cl cannot await
 let fetch_n: fun(I32) Promise[I32] = @es/\ (v) => Promise.resolve(v) \/;
 let call: fun(fun() I32) I32 = @es/\ (f) => f() \/;
 

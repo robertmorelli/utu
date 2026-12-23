@@ -192,6 +192,9 @@ taking an array) rather than one call per item.
 
 A `cl` is a plain JS function (a utu closure the host can call): `.then`,
 `addEventListener`, `setTimeout`, observers and subscriptions take it as it is.
+One that awaits is a `pm`: JS gets a promise, so it goes where the result is
+ignored or a promise is taken (`.then(pm(r) { return await r.text() })`), and is
+an error where JS needs the value (`xs.sort`).
 
 - **Who keeps it:** whatever JS holds it, for as long as it holds it, as for
   any JS function. Its captures live as long as it does. Nothing on utu's side
