@@ -245,8 +245,20 @@ fn is_generic(module: I32) Bool {
 /// the module is not generic, else an instance opened by `using M[A];`.
 fn instance_for(module: I32, inst: I32) I32 {
     if not is_generic(module) { return 0 }
-    if inst > 0 and inst_module[inst] == module { return inst }
+    let outer = outer_instance(inst)
+    if outer > 0 and inst_module[outer] == module { return outer }
     return open_instance(module)
+}
+
+/// The module instance that instance `inst` of a `$T` function is in: the
+/// function's own type arguments follow its module's. Another's is itself.
+fn outer_instance(inst: I32) I32 {
+    if inst <= 0 or not decl_is(inst_module[inst], Decl.Fn) { return inst }
+    let module = module_of(inst_module[inst])
+    if not is_generic(module) { return 0 }
+    let list = vl_begin()
+    for (0 ..< module_arity(module)) |i| { vl_add(inst_arg(inst, i)) }
+    return instance(module, vl_end(list))
 }
 
 //! = Prelude types

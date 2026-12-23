@@ -463,8 +463,10 @@ fn check_block(block: I32, expect: I32, cx: Cx) I32 {
         let noted = defer_node.len()
         if next < 0 and not discard_tail and not exits {
             t = check_statement(c, expect, cx)
+            if expect >= 0 and ty_is(expect, Ty.Void) { check_unused(c, t) }
         } else {
             let statement = check_statement(c, ty_void(), cx)
+            check_unused(c, statement)
             drop_value(statement)
             if ty_is(statement, Ty.Never) { exits = true }
             else if ty_is(statement, Ty.Error) and next < 0 { t = statement }
@@ -489,6 +491,83 @@ fn check_block(block: I32, expect: I32, cx: Cx) I32 {
     defer_marks.resize(defer_marks.len() - 1)
     w_node(Op.Seq, repr(t), 0, 0, m)
     return t
+}
+
+/// Statements whose value nothing uses, as pairs (node, its @Diag), found as
+/// they are checked and reported once all is (@report_unused).
+vec unused: I32
+
+/// Note statement `node`, of type `t`, when nothing uses its value: a
+/// Result (which may be an error), or one that does nothing but make it.
+fn check_unused(node: I32, t: I32) Void {
+    if speculating > 0 or ty_is(t, Ty.Void) or ty_is(t, Ty.Never) or ty_has_error(t) or not is_own_node(node) { return }
+    let result = is_result_type(t)
+    if not result and not only_value(node) { return }
+    unused.push(node)
+    unused.push(if result { Diag.UnusedResult.i32() } else { Diag.UnusedValue.i32() })
+}
+
+/// Report what @check_unused noted, but in an expression with a mistake of its
+/// own (`let s: I32 = if x < 0 { -1 }`: that it has no else says it).
+fn report_unused() Void {
+    let known = diag_kind.len()
+    for (0 ..< unused.len() / 2) |i| {
+        let node = unused[i * 2]
+        let said = false
+        let p = node
+        while (p >= 0 and not is_kind(p, Node.Fn_decl)) {
+            for (0 ..< known) |k| { if diag_node[k] == p { said = true } }
+            p = parent_of(p)
+        }
+        if not said { say_unused(node, Diag(unused[i * 2 + 1])) }
+    }
+    unused.clear()
+}
+
+fn say_unused(node: I32, kind: Diag) Void {
+    if kind == Diag.UnusedResult {
+        let callee = if is_kind(node, Node.Call_expr) { first_child(node) } else { -1 }
+        report(kind, node, if callee >= 0 { tok_word[node_last[callee] - 1] } else { -1 })
+        diag_note("It may be an error: read it (try, .value_or(d), .is_ok()), or write let _ = … to ignore it")
+        return
+    }
+    report(kind, node, -1)
+    let first = node_first[node]
+    let before = if first > 0 { tok_end[first - 1] } else { -1 }
+    if is_kind(node, Node.Unary_expr) and tok_is(first, Tok.Minus) and parent_of(node) >= 0 and first_child(parent_of(node)) != node {
+        let gap = bytes_text(before, tok_start[first])
+        if trim_text(gap).len() == 0 and gap.index_of("\n", 0) >= 0 {
+            diag_note("A line that starts with - is a statement of its own: end the line before with the -")
+            if not tok_is(first - 1, Tok.Comment) { diag_fix(before, tok_start[first + 1], ` -${gap}`, "End the line before with -") }
+            return
+        }
+    }
+    if is_kind(node, Node.Binary_expr) and tok_is(node_last[first_child(node)], Tok.EqEq) {
+        diag_note("== compares: write = to assign")
+        return
+    }
+    diag_note("Use it, or take the line out")
+}
+
+/// Whether node is in the program's own source (not std's, nor what a DSL wrote).
+fn is_own_node(node: I32) Bool {
+    let file = file_of_token(node_first[node])
+    return file >= 0 and is_own_file(file) and file_std[file] != 1 and tok_end[node_last[node] - 1] > tok_start[node_first[node]]
+}
+
+/// Whether an expression only makes a value: an operator's (whatever its
+/// operands do), a name, a literal, a field, a closure.
+fn only_value(node: I32) Bool {
+    if is_kind(node, Node.Paren_expr) { return only_value(first_child(node)) }
+    if is_kind(node, Node.Field_expr) or is_kind(node, Node.Index_expr) { return only_value(first_child(node)) }
+    if is_kind(node, Node.Binary_expr) {
+        let op = node_last[first_child(node)]
+        // (`ready and start()` runs start or not.)
+        if tok_word[op] == Kw.And.i32() or tok_word[op] == Kw.Or.i32() { return only_value(last_child(node)) }
+        return true
+    }
+    return is_kind(node, Node.Unary_expr) or is_kind(node, Node.Identifier) or is_kind(node, Node.Literal) or is_kind(node, Node.Closure_expr)
+        or is_kind(node, Node.Array_expr) or is_kind(node, Node.Struct_init) or is_kind(node, Node.Template_string) or is_kind(node, Node.Null_expr)
 }
 
 /// Run the defers pending since `from` after a value (of value type `vt`,
@@ -787,7 +866,7 @@ fn scalar_wanted(expect: I32) I32 => if is_opt_scalar(expect) { ty_a[expect] } e
 /// @check_expr's work, by the node's kind.
 fn check_node(node: I32, expect: I32, cx: Cx) I32 {
     return match Node(node_kind[node]) {
-        Node.Identifier => if binder_count(node_decl[node]) > 0 { binder_fn_value(node_decl[node], node, expect) } else { check_ident(node, cx) },
+        Node.Identifier => if binder_count(node_decl[node]) > 0 { binder_fn_value(node_decl[node], node, expect, cx) } else { check_ident(node, cx) },
         Node.Literal => check_literal(node, expect, cx),
         Node.Template_string => check_template(node, cx),
         Node.Paren_expr => check_expr(first_child(node), expect, cx),
@@ -1038,6 +1117,7 @@ fn check_wutu_show_block(block: I32, call_node: I32, cx: Cx) I32 {
             }
         } else {
             let statement = check_statement(c, ty_void(), cx)
+            check_unused(c, statement)
             drop_value(statement)
             if ty_is(statement, Ty.Never) { exits = true }
             else if ty_is(statement, Ty.Error) and next < 0 { t = statement }
@@ -2568,8 +2648,11 @@ fn var_of(tn: I32, decl: I32) I32 {
     if is_kind(n, Node.Type_binder) or is_kind(n, Node.Ref_type) { n = first_child(n) }
     if not is_kind(n, Node.Type_ident) { return -1 }
     let v = node_decl[n]
-    return if decl_is(v, Decl.ModuleParam) and decl_owner[v] == decl { decl_a[v] } else { -1 }
+    return if decl_is(v, Decl.ModuleParam) and decl_owner[v] == decl { decl_a[v] - binder_first(decl) } else { -1 }
 }
+
+/// How many type arguments an instance of template `decl` has before its own: its module's.
+fn binder_first(decl: I32) I32 => if module_of(decl) >= 0 { module_arity(module_of(decl)) } else { 0 }
 
 /// Whether type node `tn` names a type parameter of template `decl`.
 fn mentions_var(tn: I32, decl: I32) Bool {
@@ -2639,7 +2722,7 @@ fn wider_literal(a: I32, b: I32) I32 {
 
 /// Template `decl` named as a value: its instance for the `fun(…)` expected
 /// (`let g: fun(I32) Str = show;`). With none, its types are unknown.
-fn binder_fn_value(decl: I32, node: I32, expect: I32) I32 {
+fn binder_fn_value(decl: I32, node: I32, expect: I32, cx: Cx) I32 {
     let n = binder_count(decl)
     if expect >= 0 and ty_is(expect, Ty.Fun) {
         let bound = Array[I32].new(n, -1)
@@ -2651,41 +2734,96 @@ fn binder_fn_value(decl: I32, node: I32, expect: I32) I32 {
             i += 1
         }
         let complete = true
-        let list = vl_begin()
-        for (0 ..< n) |i| {
-            if bound[i] < 0 { complete = false }
-            vl_add(if bound[i] >= 0 { bound[i] } else { ty_error() })
-        }
-        let types = vl_end(list)
-        if complete { return fn_value_in(decl, instance(decl, types)) }
+        for (0 ..< n) |i| { if bound[i] < 0 { complete = false } }
+        if complete { return fn_value_in(decl, instance(decl, template_args(decl, instance_for(module_of(decl), cx.inst), bound, bound))) }
     }
     report(Diag.TemplateValue, node, decl_name[decl])
     return error_value()
 }
 
-/// A call of template `decl`: its instance for the arguments' types, called.
-fn call_template(decl: I32, args: I32, m: I32, at: I32, cx: Cx) I32 {
-    if is_generic(module_of(decl)) { return unsupported(at) }
+/// The type arguments of template `decl` in module instance `outer`: the
+/// module's, then its own as far as they are known (else an error type).
+fn template_args(decl: I32, outer: I32, bound: Array[I32], literal: Array[I32]) I32 {
+    let list = vl_begin()
+    for (0 ..< binder_first(decl)) |i| { vl_add(if outer > 0 { inst_arg(outer, i) } else { ty_error() }) }
+    for (0 ..< bound.len()) |i| { vl_add(if bound[i] >= 0 { bound[i] } else if literal[i] >= 0 { literal[i] } else { ty_error() }) }
+    return vl_end(list)
+}
+
+/// A call of function `decl` of module instance `inst`: a template's
+/// instance for the arguments' types, or the function.
+fn call_fn(decl: I32, inst: I32, args: I32, m: I32, at: I32, cx: Cx) I32 {
+    if binder_count(decl) > 0 { return call_template(decl, inst, args, -1, -1, m, at, cx) }
+    return call_with(fn_instance(decl, inst), args, 0, m, at, cx)
+}
+
+/// A call of template `decl`, in module instance `outer` (0: none): its
+/// instance for the arguments' types, called. A method's receiver, at node
+/// `recv_at`, is on the stack already, of type `recv` (else -1).
+///
+/// The closures are read last, their parameters as the others bound them: in
+/// `apply(3, cl(x) { … })`, x is an I32, and R what the closure gives.
+fn call_template(decl: I32, outer: I32, args: I32, recv: I32, recv_at: I32, m: I32, at: I32, cx: Cx) I32 {
     let n = binder_count(decl)
     let bound = Array[I32].new(n, -1)
     let literal = Array[I32].new(n, -1)
-    let p = first_child(child_of_kind(decl_node[decl], Node.Param_list))
-    let a = if args >= 0 { first_child(args) } else { -1 }
-    while (p >= 0 and a >= 0) {
-        let tn = next_sibling(first_child(p))
-        let v = var_of(tn, decl)
-        if v >= 0 and is_number_literal(a) {
-            literal[v] = wider_literal(literal[v], type_only(a, -1, cx))
-        } else if mentions_var(tn, decl) {
-            bind_type(tn, type_only(a, -1, cx), decl, bound)
+    let params = first_child(child_of_kind(decl_node[decl], Node.Param_list))
+    let given = if args >= 0 { first_child(args) } else { -1 }
+    for (0 ..< 2) |pass| {
+        let p = params
+        let a = given
+        while (p >= 0 and a >= 0) {
+            let tn = next_sibling(first_child(p))
+            let v = var_of(tn, decl)
+            if is_kind(a, Node.Closure_expr) != (pass == 1) or not mentions_var(tn, decl) {}
+            else if v >= 0 and is_number_literal(a) { literal[v] = wider_literal(literal[v], type_only(a, -1, cx)) }
+            else { bind_type(tn, type_only(a, template_expect(tn, a, decl, outer, bound, literal), cx), decl, bound) }
+            p = next_sibling(p)
+            a = next_sibling(a)
         }
-        p = next_sibling(p)
-        a = next_sibling(a)
     }
-    let list = vl_begin()
-    for (0 ..< n) |i| { vl_add(if bound[i] >= 0 { bound[i] } else if literal[i] >= 0 { literal[i] } else { ty_error() }) }
-    let inst = instance(decl, vl_end(list))
-    return call_with(fn_instance(decl, inst), args, 0, m, at, cx)
+    let unknown = -1
+    for (0 ..< n) |i| { if unknown < 0 and bound[i] < 0 and literal[i] < 0 { unknown = i } }
+    // What is wrong with the arguments, or that they do not say what a type is.
+    if unknown >= 0 and child_count(args) == child_count(child_of_kind(decl_node[decl], Node.Param_list)) {
+        let p = params
+        let a = given
+        while (p >= 0 and a >= 0) {
+            let tn = next_sibling(first_child(p))
+            if is_kind(a, Node.Closure_expr) and mentions_var(tn, decl) { drop_value(check_expr(a, template_expect(tn, a, decl, outer, bound, literal), cx)) }
+            p = next_sibling(p)
+            a = next_sibling(a)
+        }
+        let failed = finish_error(args, m, cx)
+        if diag_kind.len() == 0 { report(Diag.UnboundTypeParam, at, binder_word(child_of_kind(decl_node[decl], Node.Param_list), decl, unknown)) }
+        return failed
+    }
+    let fi = fn_instance(decl, instance(decl, template_args(decl, outer, bound, literal)))
+    if recv >= 0 { coerce(recv, vl_item(fi_params[fi], 0), recv_at) }
+    return call_with(fi, args, if recv >= 0 { 1 } else { 0 }, m, at, cx)
+}
+
+/// What argument `a` of a template is read as, for its parameter's type `tn`:
+/// a closure, as that type with what is bound so far; another, as itself (-1).
+fn template_expect(tn: I32, a: I32, decl: I32, outer: I32, bound: Array[I32], literal: Array[I32]) I32 {
+    if not is_kind(a, Node.Closure_expr) { return -1 }
+    let args = template_args(decl, outer, bound, literal)
+    let before = diag_kind.len()
+    let t = type_of(tn, instance(decl, args))
+    if diag_kind.len() > before { diag_truncate(before) }
+    return t
+}
+
+/// The name of template `decl`'s type parameter `i`, bound within `node`, or -1.
+fn binder_word(node: I32, decl: I32, i: I32) I32 {
+    if is_kind(node, Node.Type_binder) and var_of(node, decl) == i { return word_of(first_child(node)) }
+    let c = first_child(node)
+    while (c >= 0) {
+        let w = binder_word(c, decl, i)
+        if w >= 0 { return w }
+        c = next_sibling(c)
+    }
+    return -1
 }
 
 /// `F64(x)`, `I64(n)`: a number as number type `t`. A literal is read as
@@ -2750,8 +2888,7 @@ fn call_name(node: I32, callee: I32, args: I32, m: I32, cx: Cx) I32 {
         report2(Diag.NotCallable, node, word_of(callee), t, -1)
         return finish_error(args, m, cx)
     }
-    if binder_count(decl) > 0 { return call_template(decl, args, m, node, cx) }
-    return call_with(fn_instance(decl, instance_for(module_of(decl), cx.inst)), args, 0, m, node, cx)
+    return call_fn(decl, instance_for(module_of(decl), cx.inst), args, m, node, cx)
 }
 
 /// `x.f(…)`: a function of a module, alias, or module's type (`m.T.f`), a
@@ -2779,7 +2916,7 @@ fn call_field(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I3
         node_decl[name] = target
         let inst = module_instance(decl_a[module], module, callee, cx)
         if inst < 0 { return finish_error(args, m, cx) }
-        return call_with(fn_instance(target, inst), args, 0, m, node, cx)
+        return call_fn(target, inst, args, m, node, cx)
     }
     if is_kind(base, Node.Identifier) and decl_is(module, Decl.Module) {
         // A function, or a method of its promoted type (`sm.new(…)`).
@@ -2802,10 +2939,9 @@ fn call_field(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I3
             return unsupported(node)
         }
         node_decl[name] = decl
-        if binder_count(decl) > 0 { return call_template(decl, args, m, node, cx) }
         let inst = module_instance(module, -1, callee, cx)
         if inst < 0 { return finish_error(args, m, cx) }
-        return call_with(fn_instance(decl, inst), args, 0, m, node, cx)
+        return call_fn(decl, inst, args, m, node, cx)
     }
     // `m.T.f(…)`, `M.T.f(…)`: a static function of a module's (or alias's) type.
     let st = static_type_path(base, cx)
@@ -2820,7 +2956,7 @@ fn call_field(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I3
             return finish_error(args, m, cx)
         }
         node_decl[name] = target
-        return call_with(fn_instance(target, ty_inst(st)), args, 0, m, node, cx)
+        return call_fn(target, ty_inst(st), args, m, node, cx)
     }
     // `[…].forEach(…)`: a method native arrays lack makes the literal a JS array.
     if is_kind(base, Node.Array_expr) and first_child(base) >= 0 and has_foreign() {
@@ -2926,11 +3062,13 @@ fn call_method(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I
     // What the name means, for an editor (as a field's is recorded).
     node_decl[name] = decl
     unbounded_call(rt, word_of(name), decl, node, cx.inst)
+    let after = next_sibling(first_child(decl_node[decl]))
+    let takes_self = is_kind(after, Node.Self_param) or is_kind(after, Node.Capture)
+    if binder_count(decl) > 0 and takes_self and not via_bound { return call_template(decl, ty_inst(rt), args, rt, first_child(callee), m, node, cx) }
     // (A bound's `fn P.m` is in P's module, and checked for this T: a scalar, Str or enum is no P value.)
     let fi = if via_bound { fn_instance_on(decl, instance_for(module_of(decl), cx.inst), rt) } else { fn_instance(decl, ty_inst(rt)) }
     // A function of the type without `self` has no receiver to take: `Rect.square(value)`.
-    let after = next_sibling(first_child(decl_node[decl]))
-    if is_kind(decl_node[decl], Node.Fn_decl) and not is_kind(after, Node.Self_param) and not is_kind(after, Node.Capture) {
+    if is_kind(decl_node[decl], Node.Fn_decl) and not takes_self {
         report2(Diag.UnknownMethod, node, word_of(name), rt, 1)
         return finish_error(args, m, cx)
     }
@@ -3003,7 +3141,7 @@ fn call_type_member(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: 
             return call_with(fn_instance_on(decl, inst, rt), args, 0, m, node, cx)
         }
     }
-    return call_with(fn_instance(decl, inst), args, 0, m, node, cx)
+    return call_fn(decl, inst, args, m, node, cx)
 }
 
 /// `Ord.cmp(a, b)`, cmp a method of protocol `owner_decl`: as `a.cmp(b)`, a's
@@ -4076,7 +4214,7 @@ fn check_promoted_call(node: I32, expect: I32, cx: Cx) I32 {
     let inst = instance_of_args(module_of(decl), args_types, node, cx)
     if inst < 0 { return error_value() }
     let m = w_mark()
-    return call_with(fn_instance(decl, inst), args, 0, m, node, cx)
+    return call_fn(decl, inst, args, m, node, cx)
 }
 
 /// `M[A]` (not called): M's `fn &`, a `fun`.
@@ -4680,6 +4818,10 @@ fn reset_check(record_types: Bool) Void {
     lazy_call_path.clear()
     lazy_stub_of.clear()
     unchecked.clear()
+    unused.clear()
+    lint_node.clear()
+    lint_kind.clear()
+    lint_text.clear()
     fi_decl.clear()
     fi_inst.clear()
     fi_self.clear()
@@ -4919,6 +5061,7 @@ fn compile(target: Target) I32 {
     check_ir_types()
     start_globals()
     check_awaits()
+    report_unused()
     drop_located_repeats()
     if diag_kind.len() > 0 { return -1 }
     if target != Target.Comptime { find_unchecked() }

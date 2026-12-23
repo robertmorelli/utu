@@ -65,8 +65,8 @@ export function createLanguageServer({ utu, hostFor, toKey, toUri, send, listFil
     const host = overlay(hostFor(key), patch);
     const started = performance.now();
     // The tests' build first: the program built last is the one queried.
-    const tests = patch ? null : await compile(utu, key, { ...host, target: 'test', optimize: 'none' });
-    const normal = await compile(utu, key, { ...host, target: 'normal', optimize: 'none' });
+    const tests = patch ? null : await compile(utu, key, { ...host, target: 'test', optimize: 'none', lint: true });
+    const normal = await compile(utu, key, { ...host, target: 'normal', optimize: 'none', lint: true });
     const analysis = await compile(utu, key, { ...host, target: 'analysis', optimize: 'none' });
     const seen = new Set();
     const diagnostics = [...normal.diagnostics, ...analysis.diagnostics, ...tests?.diagnostics ?? []].filter(d => {

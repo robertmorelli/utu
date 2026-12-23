@@ -172,8 +172,12 @@ first(["a", "b"])   // first[Str]
 
 - Each T is bound in one place, its `$T`, so every T comes from an argument:
   a second `$T` is an error (`$T twice: bind it once, then write T`).
-- Arguments are matched against their parameters' types, left to right; T
-  is never inferred from the result.
+- Arguments are matched against their parameters' types, left to right, the
+  closures last, so one may leave its types out:
+  `apply(3, cl(x) { return x.str() })` with `f: cl($T) $R` reads x as an I32 and
+  gives a Str. T is never inferred from the result.
+- What no argument says is an error (`Cannot tell what T is from this call`):
+  write the closure's types.
 - Number literals alone bind T as a literal would be typed alone: the
   first of I32, U32, I64, U64 that fits them all, F32 or F64 for floats.
 - The body is checked once per binding, as a module instance is: one that
@@ -181,7 +185,8 @@ first(["a", "b"])   // first[Str]
   the call marked `as f[Point] here`.
 - A `$T` function named as a value binds T from the `fun(…)` it is given
   (`let g: fun(I32) Str = show;`); with none, it is an error.
-- In a generic module too: `mod Gen[T] { fn f(x: $T) T => x }`, called `Gen[I32].f(1)`.
+- In a generic module too, beside its own parameters, and on a method:
+  `mod Box[T] { … fn &.map |b| (f: cl(T) $R) Box[R] => … }`.
 
 `console.log(x: $T)` is one: it prints `x.str()` for any x that has one.
 

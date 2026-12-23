@@ -420,54 +420,65 @@ fn fold_canonical(x: I32) I32 {
     return -1
 }
 
+/// (What it does at a node is in functions of their own: a long `alt` is deep,
+/// and their locals would make each of its stack frames large.)
 fn fold(n: I32) Void {
-    let op = w_op[n]
-    if op == Op.RefTest.i32() {
-        let known = known_test(n)
-        if known >= 0 {
-            w_op[n] = Op.I32Const.i32()
-            w_a[n] = known
-            w_b[n] = 0
-            w_count[n] = 0
-        }
+    if w_op[n] == Op.RefTest.i32() {
+        fold_test(n)
         return
     }
-    if op == Op.If.i32() {
-        let cond = w_kid(n, 0)
-        fold(cond)
+    if w_op[n] == Op.If.i32() {
+        fold(w_kid(n, 0))
         // A test of a local holds in the then-branch.
-        let pushed = false
-        if w_op[cond] == Op.RefTest.i32() and w_count[cond] == 1 {
-            let x = w_kid(cond, 0)
-            let local = if w_op[x] == Op.LocalGet.i32() { fold_canonical(w_a[x]) } else { -1 }
-            if local >= 0 and vt_is_ref(w_a[cond]) and w_a[cond] >= vt_defined {
-                fold_local.push(local)
-                fold_heap.push(vt_heap(w_a[cond]))
-                pushed = true
-            }
-        }
+        let facts = fold_local.len()
+        fold_learn(w_kid(n, 0))
         fold(w_kid(n, 1))
-        if pushed {
-            fold_local.resize(fold_local.len() - 1)
-            fold_heap.resize(fold_heap.len() - 1)
-        }
+        fold_local.resize(facts)
+        fold_heap.resize(facts)
         if w_count[n] > 2 { fold(w_kid(n, 2)) }
-        // A known condition: the branch it takes, as a block (branches to the
-        // `if` still reach its end).
-        let known = known_i32(cond)
-        if known >= 0 {
-            let taken = if known != 0 { 1 } else { 2 }
-            if taken < w_count[n] {
-                w_kids[w_first[n]] = w_kid(n, taken)
-                w_count[n] = 1
-            } else {
-                w_count[n] = 0
-            }
-            w_op[n] = Op.Block.i32()
-        }
+        fold_known_if(n)
         return
     }
     for (0 ..< w_count[n]) |i| { fold(w_kid(n, i)) }
+}
+
+#noinline
+fn fold_test(n: I32) Void {
+    let known = known_test(n)
+    if known >= 0 {
+        w_op[n] = Op.I32Const.i32()
+        w_a[n] = known
+        w_b[n] = 0
+        w_count[n] = 0
+    }
+}
+
+/// The fact that condition `cond` gives where it is true, when it tests a local.
+#noinline
+fn fold_learn(cond: I32) Void {
+    if w_op[cond] != Op.RefTest.i32() or w_count[cond] != 1 { return }
+    let x = w_kid(cond, 0)
+    let local = if w_op[x] == Op.LocalGet.i32() { fold_canonical(w_a[x]) } else { -1 }
+    if local >= 0 and vt_is_ref(w_a[cond]) and w_a[cond] >= vt_defined {
+        fold_local.push(local)
+        fold_heap.push(vt_heap(w_a[cond]))
+    }
+}
+
+/// An `if` of a known condition: the branch it takes, as a block (branches to
+/// the `if` still reach its end).
+#noinline
+fn fold_known_if(n: I32) Void {
+    let known = known_i32(w_kid(n, 0))
+    if known < 0 { return }
+    let taken = if known != 0 { 1 } else { 2 }
+    if taken < w_count[n] {
+        w_kids[w_first[n]] = w_kid(n, taken)
+        w_count[n] = 1
+    } else {
+        w_count[n] = 0
+    }
+    w_op[n] = Op.Block.i32()
 }
 
 /// The value of an i32 node when it is a constant (seen through a block or

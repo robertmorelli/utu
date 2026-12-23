@@ -1061,6 +1061,8 @@ export function installWutuStorage(api) {
   // A non-finite F64 becomes null in JSON; keep the other stored fields.
   api.storageReviveF64 = value => value === null ? 0 : value;
   const stores = new Map();
+  // The stored text the reader last refused, given once.
+  const refused = () => { const bad = api.storageBad; api.storageBad = ''; return bad; };
   const DEBOUNCE_MS = 180;
   let timer;
 
@@ -1078,6 +1080,12 @@ export function installWutuStorage(api) {
       try {
         const value = api.quietly(store.encode);
         if (value !== store.last) {
+          // What could not be read is put aside, not lost.
+          if (store.bad) {
+            localStorage.setItem(key + ':unread', store.bad);
+            console.warn(`@stored "${key}" could not be read (${api.storageError}): kept as "${key}:unread"`);
+            store.bad = '';
+          }
           localStorage.setItem(key, value);
           store.last = value;
         }
@@ -1105,18 +1113,19 @@ export function installWutuStorage(api) {
   api.store = (key, encode, manual = false, apply = null) => {
     let last = null;
     try { last = localStorage.getItem(key); } catch { /* no store: reads '' */ }
-    stores.set(key, { encode, manual, apply, last, dirty: false });
+    stores.set(key, { encode, manual, apply, last, dirty: false, bad: refused() });
   };
   api.reload = key => {
     const store = stores.get(key);
     if (!store) return;
     try {
       const raw = localStorage.getItem(key);
+      api.storageError = '';
       api.quietly(() => store.apply?.(raw ?? ''));
       store.last = raw;
+      store.bad = refused();
       store.dirty = false;
       store.conflict = false;
-      api.storageError = '';
       api.refresh();
     } catch (cause) {
       report(cause);
@@ -1136,9 +1145,10 @@ export function installWutuStorage(api) {
         continue;
       }
       try {
+        api.storageError = '';
         api.quietly(() => store.apply?.(event.newValue ?? ''));
         store.last = event.newValue;
-        api.storageError = '';
+        store.bad = refused();
         api.refresh();
       } catch (cause) {
         report(cause);

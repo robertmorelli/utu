@@ -12,7 +12,7 @@ node cli/utu.mjs lsp
 
 | request | answer |
 |---|---|
-| diagnostics | both builds `utu check` makes (the exports' and the tests'), on every edit; an edit to an open file, or closing one, also rechecks the other open files |
+| diagnostics | both builds `utu check` makes (the exports' and the tests'), with what could be simpler (a quick fix each), on every edit; an edit to an open file, or closing one, also rechecks the other open files |
 | hover | a declaration's first line (a module's type `&` by the module's name), a local's or parameter's checked type, and its `///` doc comment |
 | go to definition | names, fields, and methods (a method by its receiver's type, as checked) |
 | find references, highlights | every name that resolves to the declaration, in the program and in the files that import its file (open or not, directly or through another); a protocol's member, the functions implementing it (`fn P[T].m`), and the fields satisfying a getter or setter (`struct S[P]: \| w: I32` for `get w`) are one name |

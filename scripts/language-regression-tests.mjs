@@ -371,7 +371,7 @@ export function registerLanguageRegressionTests({ test, assert, assertEq, assert
               for ([1, 2, 3, 4, 5]) |x| { if x == 2 { continue; }; if x == 5 { break; }; s += x; };
               return s;
           }
-          fn once() I32 { let c = Counter { n: 0 }; for (items(c)) |x| { x; }; return c.n; }
+          fn once() I32 { let c = Counter { n: 0 }; for (items(c)) |x| { let _ = x; }; return c.n; }
           fn mutate() I32 { let ps = [P { v: 1 }, P { v: 2 }]; for (ps) |p| { p.v *= 10; }; return ps[0].v + ps[1].v; }
           fn nested() I32 { let s = 0; for ([[1, 2], [3]]) |row| { for (row) |x| { s += x; }; }; return s; }
           fn empty() I32 { let xs: Array[I32] = []; let s = 7; for (xs) |x| { s = 0; }; return s; }

@@ -2039,11 +2039,17 @@ fn oc_match_call(n: I32, add: Bool) I32 {
 
 /// Count non-loop accessor and constant-argument call candidates under `n`.
 fn outline_count_walk(n: I32) Void {
+    if w_op[n] == Op.Loop.i32() { return }
+    for (0 ..< w_count[n]) |i| { outline_count_walk(w_kid(n, i)) }
+    outline_count(n)
+}
+
+/// (Apart from its walk, whose stack frame it would make large; so is @outline_rewrite.)
+#noinline
+fn outline_count(n: I32) Void {
     let op = w_op[n]
-    if op == Op.Loop.i32() { return }
     let first = w_first[n]
     let cnt = w_count[n]
-    for (first ..< first + cnt) |k| { outline_count_walk(w_kids[k]) }
     if op == Op.Call.i32() {
         oc_match_call(n, true)
     } else if op == Op.Load.i32() and cnt == 1 {
@@ -2070,11 +2076,16 @@ fn outline_count_walk(n: I32) Void {
 
 /// Rewrite matched non-loop nodes under `n` to call their outlined wrappers.
 fn outline_rewrite_walk(n: I32, has_oa: Bool, has_oc: Bool) Void {
+    if w_op[n] == Op.Loop.i32() { return }
+    for (0 ..< w_count[n]) |i| { outline_rewrite_walk(w_kid(n, i), has_oa, has_oc) }
+    outline_rewrite(n, has_oa, has_oc)
+}
+
+#noinline
+fn outline_rewrite(n: I32, has_oa: Bool, has_oc: Bool) Void {
     let op = w_op[n]
-    if op == Op.Loop.i32() { return }
     let first = w_first[n]
     let cnt = w_count[n]
-    for (first ..< first + cnt) |k| { outline_rewrite_walk(w_kids[k], has_oa, has_oc) }
     if has_oc and op == Op.Call.i32() {
         let id = oc_match_call(n, false)
         if id >= 0 and oc_wrap[id] >= 0 {
@@ -2287,7 +2298,9 @@ fn is_zero_const(n: I32) Bool {
     return op == Op.RefNull.i32()
 }
 
-fn fc_walk_count(n: I32) Void {
+/// Its own function, so that the walk's stack frame is small (a long `alt` is deep).
+#noinline
+fn fc_count(n: I32) Void {
     let op = w_op[n]
     let first = w_first[n]
     let cnt = w_count[n]
@@ -2297,7 +2310,6 @@ fn fc_walk_count(n: I32) Void {
         w_first[n] = w_kid_end()
         w_append_kid(len_node)
         w_count[n] = 1
-        fc_walk_count(len_node)
         return
     }
     if op == Op.StructNew.i32() and cnt > 0 {
@@ -2323,9 +2335,12 @@ fn fc_walk_count(n: I32) Void {
         fc_b.push(b)
         fc_cnt.push(1)
         fc_loc.push(-1)
-        return
     }
-    for (first ..< first + cnt) |k| { fc_walk_count(w_kids[k]) }
+}
+
+fn fc_walk_count(n: I32) Void {
+    fc_count(n)
+    for (0 ..< w_count[n]) |i| { fc_walk_count(w_kid(n, i)) }
 }
 
 fn fc_walk_replace(n: I32) Void {

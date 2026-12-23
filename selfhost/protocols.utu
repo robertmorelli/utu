@@ -803,7 +803,8 @@ fn has_bound(param: I32, proto: I32) Bool {
 
 /// Whether `t`, the type of expression `e`, is a type argument of instance
 /// `inst` bounded by `proto`: `e`'s parameter's bounds (see @declared_param).
-fn bound_by(t: I32, proto: I32, inst: I32, e: I32) Bool {
+fn bound_by(t: I32, proto: I32, seen_in: I32, e: I32) Bool {
+    let inst = outer_instance(seen_in)
     if inst <= 0 or not decl_is(inst_module[inst], Decl.Module) { return false }
     let declared = declared_param(e, inst)
     if declared == -1 { return false }
@@ -822,7 +823,8 @@ fn bound_by(t: I32, proto: I32, inst: I32, e: I32) Bool {
 /// declared as (`x` with `x: T`, `let y = x;`, `f()` with `fn f() T`); -1
 /// for a type named otherwise (`Pt { … }`, `p: Pt`): its type is no
 /// parameter's, whatever the instance's arguments are; -2 not known.
-fn declared_param(e: I32, inst: I32) I32 {
+fn declared_param(e: I32, seen_in: I32) I32 {
+    let inst = outer_instance(seen_in)
     if inst <= 0 { return -2 }
     if is_kind(e, Node.Paren_expr) { return declared_param(first_child(e), inst) }
     if is_kind(e, Node.Struct_init) or is_kind(e, Node.Literal) { return -1 }
@@ -854,7 +856,8 @@ fn declared_param(e: I32, inst: I32) I32 {
 }
 
 /// @declared_param of a type as written.
-fn typed_param(tn: I32, inst: I32) I32 {
+fn typed_param(tn: I32, seen_in: I32) I32 {
+    let inst = outer_instance(seen_in)
     if not decl_is(inst_module[inst], Decl.Module) { return -2 }
     let p = arg_param(tn)
     if p < 0 { return -1 }
@@ -912,7 +915,8 @@ fn bound_fix(param: I32, proto: I32) Void {
 /// `fn P[A].m`, or, with none found, a protocol has m), the parameter must
 /// be bounded by it. Whether that was reported (or, bounded but lacking m,
 /// already was where the module was instantiated).
-fn unbounded_call(rt: I32, word: I32, f: I32, at: I32, inst: I32) Bool {
+fn unbounded_call(rt: I32, word: I32, f: I32, at: I32, seen_in: I32) Bool {
+    let inst = outer_instance(seen_in)
     if inst <= 0 or not decl_is(inst_module[inst], Decl.Module) { return false }
     let proto = if f >= 0 { decl_a[f] } else { proto_with_method(word) }
     if not decl_is(proto, Decl.Proto) { return false }
@@ -942,7 +946,8 @@ fn unbounded_call(rt: I32, word: I32, f: I32, at: I32, inst: I32) Bool {
 /// `fn P.m`, as on a P (two bounds with one: reported, -2), or -1. The
 /// bounds are those of the parameter receiver `c` is declared as (see
 /// @declared_param), not of each parameter given rt: a concrete type has none.
-fn bound_default(rt: I32, word: I32, at: I32, inst: I32, c: I32) I32 {
+fn bound_default(rt: I32, word: I32, at: I32, seen_in: I32, c: I32) I32 {
+    let inst = outer_instance(seen_in)
     if inst <= 0 or not decl_is(inst_module[inst], Decl.Module) { return -1 }
     let declared = declared_param(c, inst)
     if declared == -1 { return -1 }

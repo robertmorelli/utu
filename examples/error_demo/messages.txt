@@ -277,8 +277,19 @@
 --- exit 1
 
 === utu check examples/error_demo/control/1184_discarded_negation.utu
-ok
---- exit 0
+ ERROR  Nothing uses this value
+        unused-value · examples/error_demo/control/1184_discarded_negation.utu:5:5
+
+ 3 │ main {
+ 4 │     let p0 = 3;
+ 5 │     (-(if true { p0; } else { 8; }));
+   │     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │     ╰─ dropped
+ 6 │     console.log(p0);
+ 7 │ }
+
+  note  Use it, or take the line out
+--- exit 1
 
 === utu check examples/error_demo/control/11_compare_non_nullable_to_null.utu
  ERROR  name is Str, which is never null
@@ -2840,6 +2851,32 @@ ok
 
   fix   Use true
  4 │     let ready = true;
+
+ ERROR  Nothing uses this value
+        unused-value · examples/error_demo/names/09_unknown_variable_true_case.utu:5:16
+
+ 3 │ main {
+ 4 │     let ready = True;
+ 5 │     if ready { 1; } else { 0; };
+   │                ━
+   │                ╰─ dropped
+ 6 │ }
+ 7 │ using console from std:console
+
+  note  Use it, or take the line out
+
+ ERROR  Nothing uses this value
+        unused-value · examples/error_demo/names/09_unknown_variable_true_case.utu:5:28
+
+ 3 │ main {
+ 4 │     let ready = True;
+ 5 │     if ready { 1; } else { 0; };
+   │                            ━
+   │                            ╰─ dropped
+ 6 │ }
+ 7 │ using console from std:console
+
+  note  Use it, or take the line out
 --- exit 1
 
 === utu check examples/error_demo/names/100_protocol_method_shadow.utu
@@ -3788,8 +3825,19 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/names/51_duplicate_local_nested_shadow.utu
-ok
---- exit 0
+ ERROR  Nothing uses this value
+        unused-value · examples/error_demo/names/51_duplicate_local_nested_shadow.utu:7:9
+
+ 5 │     if true {
+ 6 │         let x = 2;
+ 7 │         x;
+   │         ━
+   │         ╰─ dropped
+ 8 │     };
+ 9 │     console.log(x);
+
+  note  Use it, or take the line out
+--- exit 1
 
 === utu check examples/error_demo/names/52_duplicate_tuple_names.utu
  ERROR  Duplicate local q
@@ -6306,7 +6354,20 @@ ok
 --- exit 1
 
 === utu check examples/error_demo/platform/55_json_nullable_scalar_field.utu
-ok
+ WARNING  This promote could be a ?.
+          simpler-promote · examples/error_demo/platform/55_json_nullable_scalar_field.utu:13:17
+
+11 │
+12 │ main {
+13 │     console.log(promote load("{}") { |p| => p.name.len(), ~> 0, });
+   │                 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │                 ╰─ could be shorter
+14 │ }
+15 │ using console from std:console
+
+  fix   Write load("{}")?.name.len() orelse 0
+13 │     console.log(load("{}")?.name.len() orelse 0);
+ok, 1 could be simpler (utu check --fix)
 --- exit 0
 
 === utu check examples/error_demo/platform/56_json_unsupported_field_type.utu

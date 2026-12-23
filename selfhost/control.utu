@@ -551,13 +551,17 @@ fn check_promote(node: I32, expect: I32, cx: Cx) I32 {
     bind_local(d, bt, local)
     let t = -1
     if default_ < 0 {
-        discard(check_expr(arm, ty_void(), cx))
+        let vt = check_expr(arm, ty_void(), cx)
+        discard(vt)
         w_node(Op.Seq, vt_none, 0, 0, mt)
         w_node(Op.If, vt_none, new_label(), 0, mi)
         w_node(Op.Seq, vt_none, 0, 0, m)
+        lint_promote(node, vt, cx)
         return ty_void()
     }
-    t = first_branch(check_expr(arm, expect, cx), expect, arm)
+    let vt = check_expr(arm, expect, cx)
+    lint_promote(node, vt, cx)
+    t = first_branch(vt, expect, arm)
     w_node(Op.Seq, if t >= 0 { repr(t) } else { vt_unreachable }, 0, 0, mt)
     let me = w_mark()
     t = other_branch(t, check_expr(default_, t, cx), default_)
@@ -566,6 +570,117 @@ fn check_promote(node: I32, expect: I32, cx: Cx) I32 {
     w_node(Op.Seq, repr(t), 0, 0, m)
     return t
 }
+
+//! = Lint
+//!
+//! What could be written more simply, for `utu check` and the editor
+//! (`set_lint`): a warning, with the source that says the same. Only a
+//! `promote` so far: `orelse` and `?.` say most of the short ones.
+
+let lint_on: I32 = 0
+/// A row: the node, what it could be (@Lint), and its text then.
+vec lint_node: I32
+vec lint_kind: I32
+vec lint_text: I32
+
+enum(U8) Lint:
+    | Orelse
+    | Optional
+    | Itself
+
+fn add_lint(node: I32, kind: Lint, text: Str) Void {
+    lint_node.push(node)
+    lint_kind.push(kind.i32())
+    lint_text.push(intern_text(text))
+}
+
+/// A promote whose arm is its binding, or a chain on it, as `orelse` or `?.`.
+/// `at` is the arm's type.
+/// ```
+/// promote a { |x| => x, ~> d, }         a orelse d
+/// promote a { |x| => x, ~> null, }      a
+/// promote a { |x| => x.f(), }           a?.f()
+/// promote a { |x| => x.b, ~> null, }    a?.b
+/// promote a { |x| => x.b, ~> d, }       a?.b orelse d     (b never null: else a null b gives d)
+/// ```
+/// Not in a generic's body: what fits one instance may not fit another.
+fn lint_promote(node: I32, at: I32, cx: Cx) Void {
+    if lint_on == 0 or speculating > 0 or cx.inst > 0 or not is_own_node(node) or not tok_is_word(node_first[node], Kw.Promote) or comment_within(node) { return }
+    for (0 ..< lint_node.len()) |i| { if lint_node[i] == node { return } }
+    let e = first_child(node)
+    let binding = next_sibling(e)
+    let arm = lone_statement(next_sibling(binding))
+    let default_ = if next_sibling(next_sibling(binding)) >= 0 { lone_statement(next_sibling(next_sibling(binding))) } else { -1 }
+    // (`~> {}`: nothing, as with no arm for null.)
+    if (is_kind(default_, Node.Block) and first_child(default_) < 0) or (is_kind(default_, Node.Block_expr) and first_child(last_child(default_)) < 0) { default_ = -1 }
+    let d = node_decl[binding]
+    let none = default_ >= 0 and node_text(default_) == "null"
+    let or_text = if default_ < 0 or none { "" } else { ` orelse ${node_text(default_)}` }
+    // (An assignment is no value; nor is a block, but as the whole of the `orelse`.)
+    if is_kind(default_, Node.Assign_expr) { return }
+    if is_kind(arm, Node.Identifier) and node_decl[arm] == d and default_ >= 0 {
+        let text = if is_postfix(e) or is_kind(e, Node.Else_expr) { node_text(e) } else { `(${node_text(e)})` }
+        add_lint(node, if none { Lint.Itself } else { Lint.Orelse }, fit_orelse(node, text, or_text))
+        return
+    }
+    // The chain: `x.b.c(…)`, or `x.b = e` with nothing to do for null.
+    let chain = if is_kind(arm, Node.Assign_expr) and default_ < 0 { first_child(arm) } else { arm }
+    let link = -1
+    while (is_kind(chain, Node.Field_expr) or is_kind(chain, Node.Call_expr) or is_kind(chain, Node.Index_expr)) {
+        link = chain
+        chain = first_child(chain)
+    }
+    if not is_kind(chain, Node.Identifier) or node_decl[chain] != d or not is_kind(link, Node.Field_expr) or uses_of(arm, d) != 1 { return }
+    // (`a?.b?.c` wants a nullable b.)
+    if not is_postfix(e) or chain_optional(e) >= 0 { return }
+    if default_ >= 0 and (ty_is(at, Ty.Void) or ty_is(at, Ty.Never)) { return }
+    if or_text.len() > 0 and ty_is(at, Ty.Nullable) { return }
+    let text = `${node_text(e)}?${bytes_text(tok_end[node_last[chain] - 1], tok_end[node_last[arm] - 1])}`
+    add_lint(node, Lint.Optional, fit_orelse(node, text, or_text))
+}
+
+/// `text orelse d` where promote `node` stood: in parentheses inside an
+/// operator or a chain, which bind tighter.
+fn fit_orelse(node: I32, text: Str, or_text: Str) Str {
+    if or_text.len() == 0 { return text }
+    let k = parent_of(node)
+    let tight = is_kind(k, Node.Binary_expr) or is_kind(k, Node.Unary_expr) or is_kind(k, Node.Field_expr) or is_kind(k, Node.Optional_field_expr)
+        or is_kind(k, Node.Index_expr) or is_kind(k, Node.Slice_expr) or is_kind(k, Node.Iterator_expr) or is_kind(k, Node.Else_expr)
+        or is_kind(k, Node.Await_expr) or is_kind(k, Node.Try_result_expr) or is_kind(k, Node.Range_expr) or is_kind(k, Node.Call_expr)
+    return if tight { `(${text}${or_text})` } else { `${text}${or_text}` }
+}
+
+/// An arm of one expression in braces, as that expression.
+fn lone_statement(arm: I32) I32 {
+    if is_kind(arm, Node.Block_expr) { return lone_statement(last_child(arm)) }
+    if not is_kind(arm, Node.Block) { return arm }
+    let c = first_child(arm)
+    return if c >= 0 and next_sibling(c) < 0 and not is_kind(c, Node.Bind_expr) and not is_kind(c, Node.Defer_expr) { c } else { arm }
+}
+
+/// Whether `?.` can follow an expression as it is written.
+fn is_postfix(e: I32) Bool {
+    return is_kind(e, Node.Identifier) or is_kind(e, Node.Field_expr) or is_kind(e, Node.Optional_field_expr) or is_kind(e, Node.Call_expr)
+        or is_kind(e, Node.Index_expr) or is_kind(e, Node.Paren_expr) or is_kind(e, Node.Type_member_expr) or is_kind(e, Node.Promoted_module_call_expr)
+}
+
+fn uses_of(node: I32, d: I32) I32 {
+    let n = if is_kind(node, Node.Identifier) and node_decl[node] == d { 1 } else { 0 }
+    let c = first_child(node)
+    while (c >= 0) {
+        n += uses_of(c, d)
+        c = next_sibling(c)
+    }
+    return n
+}
+
+/// Whether a comment stands between node's tokens (a rewrite would lose it).
+fn comment_within(node: I32) Bool {
+    for (node_first[node] ..< node_last[node]) |t| { if tok_is(t, Tok.Comment) { return true } }
+    return false
+}
+
+fn tok_is_word(t: I32, w: Kw) Bool => tok_word[t] == w.i32()
 
 /// `a orelse b`: a's value when there is one, else b. A `?T` when b is one.
 fn check_orelse(node: I32, expect: I32, cx: Cx) I32 {

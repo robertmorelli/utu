@@ -547,9 +547,9 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     }
     let ret_node = child_of_kind(node, Node.Return_type)
     let kind = written_closure(node)
-    let result = if ret_node >= 0 { type_of(ret_node, cx.inst) } else if expected >= 0 { ty_b[expected] } else { -1 }
+    let result = if ret_node >= 0 { type_of(ret_node, cx.inst) } else if expected >= 0 and not ty_has_error(ty_b[expected]) { ty_b[expected] } else { -1 }
     // (Where the host takes a function that gives a promise, a pm gives its value.)
-    if ret_node < 0 and kind == Ty.Pm and expected >= 0 and ty_is(expected, Ty.Closure) { result = settled_type(result) }
+    if ret_node < 0 and result >= 0 and kind == Ty.Pm and expected >= 0 and ty_is(expected, Ty.Closure) { result = settled_type(result) }
     let body_node = last_child(node)
     // What it captures, and their types now.
     let caps = captures_of(node)

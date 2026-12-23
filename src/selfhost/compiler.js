@@ -80,7 +80,7 @@ export async function compile(utu, entry, host) {
   // (Own names only: `constructor` is no mode.)
   const chosen = host.mode && Object.hasOwn(MODES, host.mode) ? MODES[host.mode] : null;
   if (host.mode && !chosen) throw new Error(`no build mode ${host.mode}: ${Object.keys(MODES).join(', ')}`);
-  const { target = 'normal', optimize = 'size', debugNames = false, safe = false, sourceMap = false, blame = false, profile = false, run = false, luge = false, packStrings = false, externalCss = false, hostCalls = false } = { ...host, ...chosen };
+  const { target = 'normal', optimize = 'size', debugNames = false, safe = false, sourceMap = false, blame = false, profile = false, run = false, luge = false, packStrings = false, externalCss = false, hostCalls = false, lint = false } = { ...host, ...chosen };
   utu.set_optimize(OPTIMIZE[optimize] ?? OPTIMIZE.size);
   utu.set_luge?.(luge ? 1 : 0);
   utu.set_pack_strings?.(packStrings ? 1 : 0);
@@ -94,6 +94,7 @@ export async function compile(utu, entry, host) {
   // A site build ships Wutu's CSS as a file (`css`); otherwise the program installs it.
   utu.set_external_css?.(externalCss ? 1 : 0);
   utu.set_host_report?.(hostCalls ? 1 : 0);
+  utu.set_lint?.(lint ? 1 : 0);
   // utu run's: readers of an array main's result (`run:len:k`, `run:at:k`).
   utu.set_run?.(run ? 1 : 0);
   let files, size;
@@ -108,7 +109,7 @@ export async function compile(utu, entry, host) {
     return { wasm: null, spec: null, diagnostics: [tooDeep(utu, files, error)], files };
   }
   const wrongEs = esSyntax(utu, files);
-  const diagnostics = readDiagnostics(utu, files).concat(wrongEs, sourceWarnings(files), uncheckedWarnings(utu, files));
+  const diagnostics = readDiagnostics(utu, files).concat(wrongEs, sourceWarnings(files), uncheckedWarnings(utu, files), lintWarnings(utu, files));
   if (size < 0 || wrongEs.length) return { wasm: null, spec: null, diagnostics, files };
   return {
     ...builtModule(utu, size), diagnostics, files,
@@ -885,6 +886,27 @@ function uncheckedWarnings(utu, files) {
       kind: 'unchecked-generic', code: 'unchecked-generic', severity: 'warning', file: file.key, ...at,
       message: `${name} is never checked: it is generic, and nothing here uses it`,
       notes: ['call it in a test block'],
+    };
+  });
+}
+
+/** What each lint says (`Lint` in selfhost/control.utu): a short name for its fix, and its message. */
+const LINTS = [['orelse', 'This promote could be an orelse'], ['?.', 'This promote could be a ?.'], ['it', 'This promote gives back what it is given']];
+
+/**
+ * What could be written more simply (`lint_promote` in selfhost/control.utu):
+ * a warning, with the source that says the same as its fix.
+ */
+function lintWarnings(utu, files) {
+  return Array.from({ length: utu.lint_count?.() ?? 0 }, (_, i) => {
+    const file = files[utu.lint_file(i)];
+    const at = { file: file.key, ...place(file, utu.lint_start(i), utu.lint_end(i)) };
+    const text = utu.lint_new_text(i);
+    const [word, message] = LINTS[utu.lint_what(i)];
+    return {
+      kind: 'simpler-promote', code: 'simpler-promote', severity: 'warning', lint: true, ...at,
+      message, label: 'could be shorter',
+      fix: { ...at, text, label: `Write ${text.includes('\n') ? word : text}` },
     };
   });
 }

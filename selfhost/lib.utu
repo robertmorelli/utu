@@ -293,6 +293,21 @@ lib {
 
     fn unchecked_mod_end(i: I32) I32 => tok_end[node_last[name_node(first_child(decl_node[module_of(unchecked[i])]))] - 1]
 
+    /// Whether to look for what could be written more simply (@lint_promote).
+    fn set_lint(on: I32) Void { lint_on = on }
+
+    fn lint_count() I32 => lint_node.len()
+
+    fn lint_what(i: I32) I32 => lint_kind[i]
+
+    fn lint_start(i: I32) I32 => tok_start[node_first[lint_node[i]]]
+
+    fn lint_end(i: I32) I32 => tok_end[node_last[lint_node[i]] - 1]
+
+    fn lint_file(i: I32) I32 => file_of_token(node_first[lint_node[i]])
+
+    fn lint_new_text(i: I32) Str => word_text(lint_text[i])
+
     /// `@comptime`: how many mems the host evaluates (with a Comptime build,
     /// calling `__comptime_run_NAME` and reading memory `__comptime_NAME`).
     fn comptime_mems() I32 => comptime_mem.len()

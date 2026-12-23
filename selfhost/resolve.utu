@@ -275,6 +275,9 @@ enum(U8) Diag:
     | InvalidDirective    // a: @DirectiveRule broken (word: the directive's name; b: #cache's argument)
     | InvalidCache        // a: @CacheRule broken (word: the function's name; b: the type, for a type's rule)
     | GpuError            // GPU (`gp` / `pipeline`) compile-time error; word holds the message
+    | UnboundTypeParam    // a `$T` this call's arguments say nothing of (word: T)
+    | UnusedValue         // a statement whose value nothing uses, and which does nothing else
+    | UnusedResult        // a statement that drops a Result (word: the function's name, or -1)
     | LaneConstant        // a vector lane not a constant in range (a: the last lane), or a shuffle's lanes (b: how many, c: 1)
 
 /// A diagnostic: its kind, the node it is about, a word, and up to three
@@ -2286,7 +2289,9 @@ fn walk_fn(item: I32, w: Walk) Void {
     let c = next_sibling(name)
     let params = child_of_kind(item, Node.Param_list)
     if params >= 0 {
-        let count = declare_binders(params, decl, 0)
+        // (After its generic module's own: an instance of it has both.)
+        let first = if decl_is(decl, Decl.Fn) and module_of(decl) >= 0 { module_arity(module_of(decl)) } else { 0 }
+        let count = declare_binders(params, decl, first) - first
         if count > 0 and decl_is(decl, Decl.Fn) and decl_node[decl] == item and is_kind(item, Node.Fn_decl) {
             while (fn_binders.len() <= decl) { fn_binders.push(0) }
             fn_binders[decl] = count

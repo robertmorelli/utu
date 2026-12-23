@@ -161,22 +161,36 @@ fn stored_encode(type: Str, v: Str, file: I32, prefix: Str) Str {
     return `&{ ${fields} }`
 }
 
-/// Replace JSON's null for a non-finite F64, without changing other fields.
-fn stored_sanitize(type: Str, v: Str, file: I32) Str {
+/// The stored value `v`, made to fit the struct as it is now: a field it lacks
+/// (added since) takes the default state's (JS `d`), or, in an array's
+/// element, which has no default (`d` empty), a zero, "", false or []. JSON's
+/// null for a non-finite F64 is a 0. Another shape is left as it is:
+/// validation then reports the mismatch.
+fn stored_fit(type: Str, v: Str, d: Str, file: I32) Str {
     let t = trim_text(type)
     if t == "F64" { return `globalThis.__utuWutu.storageReviveF64(${v})` }
-    // (A value of the wrong shape is left as it is: validation then reports the mismatch.)
-    if text_at(t, 0, "Array[") { return `(v=>Array.isArray(v)?v.map(v=>${stored_sanitize(t.slice(6, t.len() - 1), "v", file)}):v)(${v})` }
+    if text_at(t, 0, "Array[") { return `(v=>Array.isArray(v)?v.map(v=>${stored_fit(t.slice(6, t.len() - 1), "v", "", file)}):v)(${v})` }
     if is_stored_scalar(t) { return v }
     let fields = ""
     for (children_of_kind(stored_struct(t, file), Node.Field)) |f| {
         if fields.len() > 0 { fields = `${fields},` }
         let name = js_string(field_name(f))
-        let value = stored_sanitize(field_type_text(f), `v[${name}]`, file)
-        fields = `${fields}${name}:${value}`
+        let type = trim_text(field_type_text(f))
+        let missing = if d.len() > 0 { `d[${name}]` } else { stored_zero(type) }
+        // (An F64 of null is there: it is a non-finite one.)
+        let given = if type == "F64" { `v[${name}]===undefined?${missing}:v[${name}]` } else { `v[${name}]??${missing}` }
+        fields = `${fields}${name}:${stored_fit(type, given, if d.len() > 0 { missing } else { "" }, file)}`
     }
     // (Each level binds its value once: the text stays linear in the depth.)
-    return `(v=>v!==null&&typeof v==='object'&&!Array.isArray(v)?{...v,${fields}}:v)(${v})`
+    let own = `v!==null&&typeof v==='object'&&!Array.isArray(v)?{...v,${fields}}:v`
+    return if d.len() > 0 { `((v,d)=>${own})(${v},${d})` } else { `(v=>${own})(${v})` }
+}
+
+fn stored_zero(t: Str) Str {
+    if t == "Str" { return "''" }
+    if t == "Bool" { return "false" }
+    if t == "I32" or t == "F64" { return "0" }
+    return if text_at(t, 0, "Array[") { "[]" } else { "{}" }
 }
 
 /// The expansion of a `@stored` site: its body parsed as
@@ -217,6 +231,7 @@ fn stored_code(site: I32, prefix: Str) Str {
     let manual = false
     let validator = ""
     let validator_at = 0
+    let validator_name = ""
     let more = true
     while (more) {
         more = false
@@ -233,6 +248,7 @@ fn stored_code(site: I32, prefix: Str) Str {
                 if k < raw.len() and is_space_code(raw.get(k)) {
                     validator = raw.slice(j, k)
                     validator_at = j
+                    validator_name = validator
                     i = k
                     i = skip_spaces(raw, i)
                     more = true
@@ -250,25 +266,28 @@ fn stored_code(site: I32, prefix: Str) Str {
     let apply_raw = `${prefix}decode`
     let copies = ""
     for (children_of_kind(stored_struct(type, file), Node.Field)) |f| { copies = `${copies}${state}.${field_name(f)}=candidate.${field_name(f)}; ` }
-    let check = if validator.len() > 0 { `if not ${validator}(candidate) {candidate=${fallback};};` } else { "" }
+    let check = if validator.len() > 0 { `if not ${validator}(candidate) {candidate=${fallback};let refuse:fun(Str) Void=@es/\\ raw=>{const w=globalThis.__utuWutu;w.storageBad=raw;w.storageError='Stored data refused by ${validator_name}';} \\/;refuse(raw);};` } else { "" }
     let reader = stored_json_reader(type, file)
     let decode = stored_decode(type, data, file, prefix)
     let encode = stored_encode(type, state, file, prefix)
+    let defaults = stored_encode(type, "candidate", file, prefix)
     let mode = if manual { "true" } else { "false" }
     let code = `{wutu.storage_init();let ${state}:${type}=${fallback};\n    let ${apply_raw}=cl(raw:Str) Void {\n      let `
-    code += `${prefix}check:fun(Str) Str=@es/\\ ${reader} \\/;\n      let `
-    code += `json=${prefix}check(raw);let candidate:${type}=${fallback};\n      `
+    code += `${prefix}check:fun(Str,Str) Str=@es/\\ ${reader} \\/;\n      let `
+    code += `candidate:${type}=${fallback};let json=${prefix}check(raw,Browser.JSON.stringify(${defaults}));\n      `
     code += `if json.len()>0 {let ${data}=Browser.JSON.parse(json);candidate=${decode};};\n      ${check}\n      ${trim_end(copies)}\n    };\n    `
     code += `${apply_raw}(wutu.stored_load(${key}));\n    wutu.stored_register(${key},`
     return `${code}cl() Str {return Browser.JSON.stringify(&{version:1,data:${encode}});},${mode},${apply_raw});\n    ${state};}`
 }
 
 /// The host reader checks the version and schema before exposing stored JSON.
+/// What it cannot read it keeps (`storageBad`): the store puts it aside before it
+/// writes over it.
 fn stored_json_reader(type: Str, file: I32) Str {
-    let sanitize = stored_sanitize(type, "value.data", file)
+    let sanitize = stored_fit(type, "value.data", "d", file)
     let valid = stored_validate(type, "value.data", file)
-    let code = "raw=>{try{if(!raw)return '';const value=JSON.parse(raw);"
+    let code = "(raw,defaults)=>{try{if(!raw)return '';const value=JSON.parse(raw),d=JSON.parse(defaults);"
     code += `if(value.version!==1)throw Error('Stored schema mismatch');value.data=${sanitize};`
     code += `if(!(${valid}))throw Error('Stored schema mismatch');return JSON.stringify(value.data);`
-    return code + "}catch(e){globalThis.__utuWutu.storageError=String(e.message??e);return '';}}"
+    return code + "}catch(e){const w=globalThis.__utuWutu;w.storageBad=raw;w.storageError=String(e.message??e);return '';}}"
 }

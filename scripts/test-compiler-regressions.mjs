@@ -236,6 +236,44 @@ lib { fn run() I32 {
     globalThis.addEventListener = () => {};
     await fs.mkdir(path.join(dir, 'node_modules'));
     assert.equal((await instantiateNode(persisted.wasm, persisted.spec, { root: dir })).exports.run(), 70);
+    // A field added since: the default's, or in an array's element a zero;
+    // the rest is kept. What does not fit is set aside before it is written over.
+    const grown = await compileFile(utu, await write(`using Browser from std:Browser
+using wutu from std:wutu
+struct Item:
+    | name: Str
+    | color: Str
+struct State:
+    | items: Array[Item]
+    | on: Bool
+    | n: I32
+lib {
+    fn run() Str {
+        let state = @stored/\\ State "grown" State { items: [], on: true, n: 3 } \\/
+        let names = state.items map |i| { \`\${i.name}(\${i.color})\` } collect
+        state.n += 1
+        wutu.save("grown")
+        wutu.flush()
+        return \`\${",".join(names)} \${state.on} \${state.n}\`
+    }
+}
+`));
+    assert.ok(grown.wasm, grown.diagnostics?.map(d => d.message).join('\n'));
+    const warn = console.warn;
+    for (const [stored, value, unread] of [
+      ['{"version":1,"data":{"items":[{"name":"a"},{"name":"b"}],"n":7}}', 'a(),b() true 8', false],
+      ['{"version":1,"data":{"items":"no","n":7}}', ' true 4', true],
+      ['not json', ' true 4', true],
+    ]) {
+      const kept = new Map([['grown', stored]]);
+      globalThis.localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } };
+      delete globalThis.__utuWutu;
+      console.warn = () => {};
+      try { assert.equal((await instantiateNode(grown.wasm, grown.spec, { root: dir })).exports.run(), value, stored); } finally { console.warn = warn; }
+      assert.equal(kept.get('grown:unread'), unread ? stored : undefined, stored);
+      assert.match(kept.get('grown'), /"n":[48]/);
+      checked++;
+    }
   } finally {
     for (const [key, descriptor] of savedGlobals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -1203,7 +1241,7 @@ lib { fn run() I32 { return f(${closureDepth}); } }
     // left out (JavaScriptCore: "rethrow doesn't refer to a catch block" for a try there).
     ['vec seen: I32;\ngn items() I64 { yield 1; yield 2; }\nlib { fn run() I32 { for (items()) |x| { defer seen.push(7); seen.push(1); break; }; return seen[0] * 10 + seen[1]; } }\n', 17],
     // A closure whose result is not written takes it from its first `return` (the compiler crashed: Out of bounds array.get).
-    ['fn a() I32 { let k = cl(x: I32) { if x > 1 { return x * 2; }; return x; }; return k(1) + k(5); }\nlib { fn run() I32 { cl() { return; }; return a(); } }\n', 11],
+    ['fn a() I32 { let k = cl(x: I32) { if x > 1 { return x * 2; }; return x; }; return k(1) + k(5); }\nlib { fn run() I32 { let _ = cl() { return; }; return a(); } }\n', 11],
     // A generator's `return;` runs its defers.
     ['gn g(n: I32) I32 { let k = 0; defer seen[0] = 7; for (0 ..< n) |i| { if i == 2 { return; }; yield i; }; }\nvec seen: I32 = [0];\nlib { fn run() I32 { let t = 0; for (g(5)) |v| { t += v; }; return t + seen[0] * 10; } }\n', 71],
     // A return or break out of nested expansions of one generator runs each one's defers with its own
@@ -1250,11 +1288,11 @@ lib { fn run() I32 { return f(${closureDepth}); } }
     // A computed global in a program with no `export main` (it crashed the compiler).
     ['let n: I32 = 1 + 1;\nlet k: cl() I32 = cl() { return n * 10; };\nlib { fn run() I32 { return k() + n; } }\n', 22],
     // A closure in a generator has its own try, errdefer, and return.
-    ['fn parse(s: Str) Result[I32, Str] { return if s == "x" { Result[I32, Str].err("bad"); } else { Result[I32, Str].ok(s.len()); }; }\ngn g(n: I32) I32 {\n    let f = cl(s: Str) Result[I32, Str] { errdefer { n; }; let v = try parse(s); return Result[I32, Str].ok(v + n); };\n    let r = cl(k: I32) I32 { if k > 1 { return 100; }; return k; };\n    yield f("abc").value();\n    yield r(5);\n    yield r(1);\n}\nlib { fn run() I32 { let s = 0; for (g(10)) |v| { s += v; }; return s; } }\n', 114],
+    ['fn parse(s: Str) Result[I32, Str] { return if s == "x" { Result[I32, Str].err("bad"); } else { Result[I32, Str].ok(s.len()); }; }\ngn g(n: I32) I32 {\n    let f = cl(s: Str) Result[I32, Str] { errdefer { let _ = n; }; let v = try parse(s); return Result[I32, Str].ok(v + n); };\n    let r = cl(k: I32) I32 { if k > 1 { return 100; }; return k; };\n    yield f("abc").value();\n    yield r(5);\n    yield r(1);\n}\nlib { fn run() I32 { let s = 0; for (g(10)) |v| { s += v; }; return s; } }\n', 114],
     // `&` in a protocol member's type arguments.
     ['proto Big:\n    | biggest(Array[&]) &\nstruct N[Big]:\n    | v: I32\nfn Big[N].biggest |a| (xs: Array[N]) N { let b = a; for (xs) |x| { if x.v > b.v { b = x; }; }; return b; }\nmod Pick[T[Big]] {\n    fn top(a: T, xs: Array[T]) T { return a.biggest(xs); }\n}\nlib { fn run() I32 { let xs: Array[N] = [N { v: 3 }, N { v: 9 }]; return Pick[N].top(N { v: 1 }, xs).v + Pick[N].top(N { v: 20 }, xs).v; } }\n', 29],
     // A generic mod's globals that do not depend on T; unused generators, checked and dropped.
-    ['mod Arr[T] {\n    let k: I32 = 3;\n    let s: Str = "ab" + "c";\n    fn count(xs: Array[T]) I32 { return xs.len() + k + s.len(); }\n}\nstruct P:\n    | x: I32\ngn g(n: I32, p: P) I32 { defer { n; }; let f = cl() I32 { return n + p.x; }; for (0 ..< n) |i| { if i > 3 { return; }; yield f() + i; }; }\ngn walk(n: I32) I32 { if n > 0 { for (walk(n - 1)) |v| { yield v; }; }; yield n; }\ngn P.each |q| () I32 { yield q.x; }\nlib { fn run() I32 { return Arr[I32].count([1, 2]) + Arr[F64].count([1.0]); } }\n', 15],
+    ['mod Arr[T] {\n    let k: I32 = 3;\n    let s: Str = "ab" + "c";\n    fn count(xs: Array[T]) I32 { return xs.len() + k + s.len(); }\n}\nstruct P:\n    | x: I32\ngn g(n: I32, p: P) I32 { defer { let _ = n; }; let f = cl() I32 { return n + p.x; }; for (0 ..< n) |i| { if i > 3 { return; }; yield f() + i; }; }\ngn walk(n: I32) I32 { if n > 0 { for (walk(n - 1)) |v| { yield v; }; }; yield n; }\ngn P.each |q| () I32 { yield q.x; }\nlib { fn run() I32 { return Arr[I32].count([1, 2]) + Arr[F64].count([1.0]); } }\n', 15],
     // A generic mod's globals, one per instance: `Buffer[T]`, read through each kind of alias.
     ['using Buffer from std:Buffer;\nmod Stash[T] {\n    let items: Buffer[T] = Buffer[T].new();\n    fn add(x: T) Void { items.push(x); }\n    fn size() I32 { return items.len(); }\n}\nusing Stash[I32] |S|;\nusing Stash[Str] |s|;\nlib { fn run() I32 { Stash[I32].add(1); S.add(2); Stash[Str].add("a"); return Stash[I32].size() * 100 + Stash[Str].size() * 10 + s.items.len(); } }\n', 211],
     // Per instance: `?T`, `Array[T]`, the mod's own types and functions, one global from another, and one without T.
@@ -2060,6 +2098,156 @@ main {
     const run = spawnSync(process.execPath, [path.join(ROOT, 'cli/utu.mjs'), 'run', file], { encoding: 'utf8', timeout: 60000 });
     assert.equal(run.stdout, '20\n15\ntrue\n4294967295\n4\n7\n', run.stdout + run.stderr);
     checked++;
+  }
+  // A function's own $R, in a generic mod and on a method too (it was numbered as
+  // the mod's T); a closure's unwritten types, from what the others bind; and
+  // what R is, from what the closure gives (it built invalid Wasm).
+  {
+    const file = await write(`using console from std:console
+fn apply(x: $T, f: cl(T) $R) R => f(x)
+fn last(f: cl($T) $R, x: T) R => f(x)
+fn opt(f: cl(I32) ?$R) R => f(1) orelse fatal
+fn pmy(x: I32, f: pm(I32) $R) R => f(x)
+struct P:
+    | n: I32
+fn P.m |p| (f: cl(I32) $R) R => f(p.n)
+fn P.make(f: cl() $R) R => f()
+mod Tree[T] {
+    struct &:
+        | v: T
+        | next: ?&
+    fn make(v: T) & => & { v: v, next: null }
+    fn &.map |t| (f: cl(T) $R) Tree[R] {
+        let out = Tree[R].make(f(t.v))
+        promote t.next { |n| => { out.next = n.map(f) }, }
+        return out
+    }
+    fn &.fold |t| (seed: $A, f: cl(A, T) A) A {
+        let s = f(seed, t.v)
+        return promote t.next { |n| => n.fold(s, f), ~> s, }
+    }
+    fn both(x: $U, y: T, f: cl(U, T) $R) R => f(x, y)
+    fn twice(y: T) T => both(1, y, cl(a, b) { return b })
+}
+mod Bare {
+    fn go(x: I32, f: cl(I32) $R) R => f(x)
+}
+using Tree[Str] |TS|
+main {
+    console.log(apply(3, cl(x) { return \`n\${x}\` }))
+    console.log(apply("ab", cl(s) { return s.len() + 1 }))
+    console.log(last(cl(x) { return x * 2 }, 4))
+    console.log(opt(cl(x) { return "one" }))
+    console.log(pmy(3, cl(x) { return x > 2 }))
+    console.log(P { n: 5 }.m(cl(x) { return \`p\${x}\` }))
+    console.log(P.make(cl() { return 2.5 }))
+    let t = Tree[I32].make(1)
+    t.next = Tree[I32].make(2)
+    let u = t.map(cl(x) { return \`<\${x}>\` })
+    console.log(u.v)
+    console.log((u.next orelse fatal).v)
+    console.log(t.fold("", cl(acc, x) { return \`\${acc}\${x},\` }))
+    console.log(Tree[I32].both("q", 7, cl(a, b) { return \`\${a}\${b}\` }))
+    console.log(TS.both(2, "z", cl(a, b) { return \`\${a}\${b}\` }))
+    console.log(TS.twice("tw"))
+    console.log(Bare.go(6, cl(x) { return x.f64() / 4.0 }))
+    apply(3, cl(x) { console.log(x) })
+}
+`);
+    for (const mode of ['debug', 'small', 'fast']) {
+      const run = spawnSync(process.execPath, [path.join(ROOT, 'cli/utu.mjs'), 'run', file, '-O', mode], { encoding: 'utf8', timeout: 60000 });
+      assert.equal(run.stdout, 'n3\n3\n8\none\ntrue\np5\n2.5\n<1>\n<2>\n1,2,\nq7\n2z\ntw\n1.5\n3\n', mode + run.stderr);
+      checked++;
+    }
+  }
+  // A value nothing uses, and a Result nothing reads, are mistakes; not beside
+  // a mistake that explains them, nor where the line does something.
+  {
+    const head = 'using console from std:console\nfn save() Result[Bool, Str] => Result[Bool, Str].ok(true)\nfn go(n: I32) I32 => n\nfn apply(x: I32, f: cl(I32) $R) R => f(x)\nfn both(f: cl($T) $R) I32 => 1\n';
+    const V = 'Nothing uses this value', R = 'Nothing reads the Result of save';
+    for (const [body, messages] of [
+      ['let t = 5\n- 3', [V]], ['let a = 5\na + 1', [V]], ['let a = 5\na == 6', [V]], ['let a = 5\na', [V]], ['go(1) * 2', [V]], ['"x"', [V]],
+      ['if go(1) > 0 { go(1) + 1 }', [V]], ['for (0 ..< 3) |i| { i }', [V]], ['save()', [R]], ['if go(1) > 0 { save() }', [R]],
+      ['let s: I32 = if go(1) > 0 { -1 }', ['s is I32, got Void']],
+      ['go(1)\nlet _ = save()\nlet _ = go(1) + 1\ngo(1) > 0 and save().is_ok()\nlet a = 1\na += 1\nsave().is_ok()\napply(1, cl(x) { return x })', []],
+      ['let _ = apply(1, cl(x) { return nope })', ['Unknown variable nope']], ['let _ = both(cl(x) { return 1 })', ['Cannot tell what T is from this call']],
+    ]) {
+      const { diagnostics } = await compileFile(utu, await write(`${head}main {\n${body}\n}\n`));
+      assert.deepEqual((diagnostics ?? []).map(d => d.message), messages, body);
+      checked++;
+    }
+    // Its fix ends the line before with the -, but never inside a comment.
+    const fixes = async text => (await compileFile(utu, await write(text))).diagnostics.map(d => d.fix?.text);
+    assert.deepEqual(await fixes('lib { fn f(a: I32, b: I32) I32 {\n    let t = a\n        - b\n    return t\n} }\n'), [' -\n        ']);
+    assert.deepEqual(await fixes('lib { fn f(a: I32, b: I32) I32 {\n    let t = a // c\n        - b\n    return t\n} }\n'), [undefined]);
+    checked += 2;
+  }
+  // What utu check says could be simpler: each fix means the same, a comment
+  // stays, and no other build says any.
+  {
+    const text = `using console from std:console
+struct N:
+    | v: I32
+    | name: ?Str
+    | next: ?N
+fn N.go |n| (k: I32) I32 => n.v + k
+fn N.say |n| () Void { console.log(n.v) }
+fn show(n: N) Str => "n"
+fn mk(ok: Bool) ?N => if ok { N { v: 4, name: null, next: null } } else { null }
+fn a(x: ?N) I32 {
+    let n = promote x { |n| => n, ~> { return -1 }, }
+    return n.v
+}
+fn b(x: ?N) I32 => 1 + promote x { |n| => n.go(2), ~> 7, }
+fn b2(x: ?N) I32 => (promote x { |n| => n.go(2), ~> 7, }) + 1
+fn c(x: ?N) ?Str => promote x {
+    |n| => n.name,
+    ~> null,
+}
+fn d(x: ?N) Str => (promote x { |n| => n.name, ~> "none", }) orelse "inner"
+fn e(x: ?N) Void {
+    promote x { |n| => n.say(), }
+    promote x { |n| => { n.say() }, }
+    promote x { |n| => n.v = 9, }
+}
+fn f(x: ?N) Str => promote x { |n| => show(n), ~> "absent", }
+fn g(x: ?N) I32 => promote x { |n| => n.go(n.v), ~> 0, }
+fn h(x: ?N) N => promote x {
+    // a comment
+    |n| => n,
+    ~> N { v: 0, name: null, next: null },
+}
+fn i(x: ?N) ?N => promote x { |n| => n, ~> null, }
+fn j(x: ?N) N {
+    return promote mk(false) { |n| => n, ~> {
+        console.log("two")
+        promote x { |m| => m, ~> N { v: 1, name: null, next: null }, }
+    }, }
+}
+fn k(ok: Bool) I32 => promote (if ok { mk(true) } else { null }) { |n| => n.v, ~> 0, }
+main {
+    console.log(\`\${a(null)} \${a(mk(true))} \${b(null)} \${b(mk(true))} \${b2(null)} \${c(mk(true)) orelse "nul"} \${d(null)}\`)
+    e(mk(true))
+    e(null)
+    console.log(\`\${f(null)} \${g(mk(true))} \${h(null).v} \${(i(null) orelse h(null)).v} \${j(null).v} \${k(true)} \${k(false)}\`)
+}
+test "t" { let z: ?N = null
+    let w = promote z { |q| => q.v, ~> 3, }
+    assert w == 3 }
+`;
+    const file = path.join(dir, 'lint.utu');
+    await fs.writeFile(file, text);
+    const utuCli = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'cli/utu.mjs'), ...args], { encoding: 'utf8', timeout: 60000 });
+    const before = utuCli('run', file);
+    assert.equal(before.stderr, '');
+    assert.match(utuCli('check', file).stdout, /^ok, 12 could be simpler/);
+    assert.equal(await fs.readFile(file, 'utf8'), text);
+    assert.equal(utuCli('check', file, '--fix').stdout, 'fixed 12\n');
+    const fixed = await fs.readFile(file, 'utf8');
+    for (const line of ['let n = x orelse return -1', '1 + (x?.go(2) orelse 7)', '=> x?.name\n', '    x?.v = 9\n', '// a comment', 'fn i(x: ?N) ?N => x\n', 'promote x { |n| => n.go(n.v), ~> 0, }', 'let w = z?.v orelse 3']) assert.ok(fixed.includes(line) || line === line + '\n' + fixed);
+    assert.equal(utuCli('run', file).stdout, before.stdout);
+    assert.equal(utuCli('check', file).stdout, 'ok\n');
+    checked += 5;
   }
   // A /\\ no @name opens is text (a regex's), so it opens no nested body.
   {

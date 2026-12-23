@@ -709,10 +709,17 @@ main {
 `@stored` generates native/JSON conversion and validates the full stored shape
 before accepting it. Supported schemas are acyclic local structs containing
 `Str`, `Bool`, `I32`, `F64`, and nested `Array[T]`. Arrays decode in linear time
-with a preallocated native array. Invalid or unavailable storage returns the
+with a preallocated native array. Unavailable storage returns the
 defaults. Data is stored as `{"version":1,"data":…}`; `version` is the envelope's
-format, not your schema's, so change the key when changing an incompatible schema. Imported/recursive/optional schema types and automatic
-migration are not currently supported.
+format, not your schema's. Imported/recursive/optional schema types are not
+currently supported.
+
+The struct may grow. A field the stored data lacks takes the default state's
+value, or, in an array's element, which has no default, `0`, `""`, `false` or `[]`; the
+rest is kept. A field taken out is dropped, so a renamed one starts over. Data
+that does not fit (a field's type changed, or `validate` refused it) gives the
+defaults, and is copied to `KEY:unread`, with a console warning, before the
+first save writes over it. Change the key to start afresh.
 
 Create stored state before mounting its reactive root. Automatic stores save after
 events or `wutu.refresh()`, with a 180 ms debounce and unchanged-value deduplication.

@@ -12,6 +12,7 @@
 - [Queries](language/queries.md) — segment trees and spatial indexes
 - [TypeScript ABI](language/typescript-abi.md) — `.d.ts` bindings and JS/npm interop
 - [Wutu](language/wutu.md) — typed web DSL combining markup and CSS
+- [Open issues before 1.0](language/open-issues.md) — known gripes, and what is decided about each
 
 ## Tooling
 

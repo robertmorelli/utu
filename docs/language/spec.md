@@ -717,6 +717,12 @@ A character literal is an integer literal, so it takes the type its place
 expects (`s[i] == 'a'`, `const mem m: U8 = ['a', 'z']`, `match` arms): one character, or one
 of a string's escapes (`'\''`, `'\\'`, `'\u00e9'`).
 
+A line that starts with `-` is a statement of its own (one that starts with
+another operator goes on with the line before), so end the line before with the
+`-`. A statement that only makes a value is an error, `Nothing uses this
+value`: `- discount`, `a + 1`, `a == b`. A call's value may be dropped, but a
+`Result`'s.
+
 A `\\` line is text to the end of its line, so the statement's `;` goes on
 a line of its own after the last one (a `;` on a `\\` line is text):
 

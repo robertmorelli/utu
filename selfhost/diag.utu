@@ -613,6 +613,9 @@ fn diag_text(i: I32) Str {
         Diag.DslError => "{w}",
         Diag.WatPlace => "@wat must be a function's whole body",
         Diag.AwaitInClosure => "A cl cannot await",
+        Diag.UnboundTypeParam => "Cannot tell what {w} is from this call",
+        Diag.UnusedValue => "Nothing uses this value",
+        Diag.UnusedResult => if diag_word[i] >= 0 { "Nothing reads the Result of {w}" } else { "Nothing reads this Result" },
         Diag.AwaitInGlobal => "A global's initializer cannot await",
         Diag.GenericGlobal => "A global of generic {na} cannot use {w}",
         Diag.InvalidEscape => match a {
@@ -1148,6 +1151,9 @@ fn diag_default_label(i: I32) Str {
     let x = ""
     let message = match k {
         Diag.TypeMismatch => if b >= 0 { "{tb}" } else { "wrong type" },
+        Diag.UnusedValue => "dropped",
+        Diag.UnusedResult => "dropped",
+        Diag.UnboundTypeParam => "not said here",
         Diag.NotNullable => "never null",
         Diag.NullableAccess => "may be null",
         Diag.UnknownVariable => "not defined",

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // cli/utu.mjs — the utu command line, on the self-hosted compiler.
 //
-//   utu check <file.utu>                 report what is wrong
+//   utu check <file.utu> [--fix]         report what is wrong, or could be simpler (--fix: write it so)
 //   utu <file.utu> [-O mode]                 build, then call main (`utu run <file.utu>` too)
 //   utu test <file.utu> [-O mode]            build the tests, then run each
 //   utu bench <file.utu> [-O mode]           build the benches, then time each
@@ -180,6 +180,8 @@ async function main() {
       if (command !== 'build') fail(`${arg} is only for build`, 'unknown-option', ['utu build FILE --blame writes NAME.blame.json and NAME.blame.html.']);
     } else if (arg === '--source-map') {
       if (command !== 'build') fail(`${arg} is only for build`, 'unknown-option', [`utu ${command} places traps by a map in every mode but the unsafe ones.`]);
+    } else if (arg === '--fix') {
+      if (command !== 'check') fail('--fix is only for check', 'unknown-option', ['utu check FILE --fix writes what check says could be simpler.']);
     } else if (arg === '--luge' || arg === '--pack-strings') {
       // accepted for build/run/test/wat
     } else if (arg.startsWith('-') && arg !== '-') {
@@ -206,7 +208,7 @@ async function main() {
   const asked = ours.includes('--source-map');
   if (asked && !safe) fail(`No source map in ${mode}`, 'source-map', ['The unsafe modes keep none; -O small, fast, or debug do.']);
   try {
-    await commands[command](file, { optimize, safe, out, argv, mode, title, port, noPrerender, sourceMap: mode === 'debug' || asked, blame: BLAMES, luge: ours.includes('--luge'), packStrings: ours.includes('--pack-strings'), target, profile, interval, utu: await loadNodeCompiler({ module: COMPILING }) });
+    await commands[command](file, { optimize, safe, out, argv, mode, title, port, noPrerender, sourceMap: mode === 'debug' || asked, blame: BLAMES, luge: ours.includes('--luge'), fix: ours.includes('--fix'), packStrings: ours.includes('--pack-strings'), target, profile, interval, utu: await loadNodeCompiler({ module: COMPILING }) });
   } catch (error) {
     // A place build cannot write (-o somewhere read-only, or under a file).
     if (!FS_REASONS[error?.code] || !error.path) throw error;
@@ -262,7 +264,7 @@ async function buildOrExit(utu, file, options) {
   if (deepens && result.diagnostics.some(d => d.code === 'nested-too-deeply')) throw new TooDeep();
   options.built?.(result);
   // (`quiet`: a second build of one program, whose warnings the first said.)
-  const said = options.quiet ? result.diagnostics.filter(d => d.severity !== 'warning') : result.diagnostics;
+  const said = options.quiet ? result.diagnostics.filter(d => d.severity !== 'warning') : result.diagnostics.filter(d => !d.lint);
   if (said.length) await report(utu, result, said);
   if (!result.wasm) process.exit(1);
   return result;
@@ -414,11 +416,47 @@ function written(stream, text) {
   return new Promise(resolve => stream.write(text, () => resolve()));
 }
 
-async function check(file, { utu }) {
-  // Both builds: what the program exports, and its tests.
-  await buildOrExit(utu, file, { target: 'normal' });
-  await buildOrExit(utu, file, { target: 'test', quiet: true });
-  console.log('ok');
+async function check(file, { utu, fix }) {
+  // Both builds: what the program exports, and its tests (whose lints the first had not).
+  const lints = new Map();
+  let result;
+  const note = built => { result = built; for (const d of built.diagnostics) if (d.lint) lints.set(`${d.file}\0${d.start}`, d); };
+  const build = async () => {
+    lints.clear();
+    await buildOrExit(utu, file, { target: 'normal', lint: true, built: note });
+    await buildOrExit(utu, file, { target: 'test', lint: true, quiet: true, built: note });
+  };
+  await build();
+  if (fix) {
+    // One inside another waits for the next round; a round that no longer builds is undone.
+    let fixed = 0;
+    for (let round = 0; lints.size && round < 10; round++) {
+      const were = new Map();
+      for (const key of new Set([...lints.values()].map(d => d.file))) {
+        const was = readFileSync(key, 'utf8');
+        let text = was, from = Infinity;
+        for (const d of [...lints.values()].filter(d => d.file === key).toSorted((a, b) => b.start - a.start)) {
+          if (d.end > from) continue;
+          text = text.slice(0, d.start) + d.fix.text + text.slice(d.end);
+          from = d.start;
+          fixed++;
+        }
+        were.set(key, was);
+        await fs.writeFile(key, text);
+      }
+      const compiled = await (await selfhost()).compileFile(utu, file, { target: 'test' });
+      if (!compiled.wasm) {
+        for (const [key, was] of were) await fs.writeFile(key, was);
+        await report(utu, compiled, compiled.diagnostics);
+        fail('A fix did not build, so its round was undone', 'fix-failed');
+      }
+      await build();
+    }
+    console.log(fixed ? `fixed ${fixed}` : 'nothing to fix');
+    return;
+  }
+  if (lints.size) await report(utu, result, [...lints.values()]);
+  console.log(lints.size ? `ok, ${lints.size} could be simpler (utu check --fix)` : 'ok');
 }
 
 // Only reachable runtime bindings are emitted; merely loading std:wutu is not usage.
@@ -1192,7 +1230,8 @@ function commandUsage(command) {
   process.exit(0);
 }
 
-const COMMANDS = `  check <file>                 report what is wrong with the program
+const COMMANDS = `  check <file> [--fix]         report what is wrong with the program, and what could be
+                               simpler (--fix writes that)
   <file> [-O mode] [-- args]   run main, or serve an html page (also: run <file>)
     [--port 4176] [--out dir] [--title Title]  page preview options
     [--profile [--interval ms] [-o dir]]  sampled: NAME.folded, NAME.speedscope.json, NAME.flame.html

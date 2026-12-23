@@ -36,7 +36,7 @@ main {
 }
 ```
 
-- Statements end at a line break; `;` only joins two on one line.
+- Statements end at a line break; `;` only joins two on one line. A long expression breaks after its operator (`let t = a -` then `b`): a line starting with `-` is a statement of its own, an error ("Nothing uses this value").
 - `fn f(…) T => expr` for one-expression bodies; braced bodies need `return`, and every `fn` says its result: `fn go(n: I32) Void { … }`.
 - Methods: `fn T.m |self| (args) R`. A fieldless variant of a plain `enum` is a value by its bare name: `Dot` (or `Shape.Dot`; a name two enums have needs its enum unless one is expected). An `enum(U8)`'s variants are always written with it: `Author.Bot`.
 - `main { }` returns nothing (print with `console.log`). Functions JS calls go in `lib { fn … }`. One entry file has one of `main`, `lib`, `html`.
@@ -172,6 +172,7 @@ main {
 }
 ```
 
+- `utu check` warns of a `promote` that could be shorter, and `utu check FILE --fix` rewrites it: `|x| => x, ~> d` is `a orelse d` (`d` may be `return`, `continue` or a block), `|x| => x.b, ~> d` is `a?.b orelse d`, `|x| => x.f(),` is `a?.f()`. Write those directly.
 - `x orelse fatal` when absence is a bug; `orelse default` otherwise (one that may be null too, `a orelse if c { x } else { null }`, gives a `?T`); `promote` to branch. With nothing to do for null, leave the `~>` arm out: `promote cb { |f| => f(x), }`, never `~> {}`.
 - `a?.b` is a `?B`: null when `a` is, and the rest of the chain (`a?.b.c`, `a?.m(f())`) does not run: `user.address?.city orelse "unknown"`. `a?.b = v` assigns only when `a` is present.
 - Expected failures return `Result[T, E]` (in the prelude, no `using`): `Result[I32, Str].ok(n)` / `.err(msg)`, read with `is_ok() is_err() value() error() value_or(d)` (not `orelse`: a Result is never null), propagate with `try` (docs/language/errors.md). There is no Void value: a step that only fails returns `Result[Bool, E]` (`.ok(true)`) or `?E` (null when it worked). Bugs `fatal`/`assert`: both bare (`~> fatal`, `assert x > 0`), with no message.
@@ -228,7 +229,7 @@ main {
 - `Array[T]` is fixed-length (no `.push`): `len get set slice(start, end) copy_from(at, src, start, n)`, `xs[i]`. A pipeline stage has no dot (`xs take(3)`); a method has one (`xs.slice(0, 3)`). Build with a pipeline + `collect`, a literal, `Array[T].new(n, fill)`, or `Buffer[T]` (`push pop len is_empty clear truncate`, `b[i]` to read and write, then `finish()`, a copy that leaves the buffer as it was; no `.get`). An array's element is assigned with `a[i] = v`. In Wutu state, `std:List` `append`/`remove_at` return copies.
 - `StrMap[V]`: `new`, `set`, `get(key, missing)`, `has`, `remove`, `len`, `keys`. `IntMap[V]` (I32 keys) and `Map[K, V]` (integers, Bool, Str, or a type implementing `std:Key`) have the same; `Set[K]`: `add has remove len values`.
 - Strings: template strings `` `x=${x}` `` (calls `x.str()`), `sep.join(parts)`, `s.split(sep)`, `index_of(part, from)` (-1 when absent), `slice`, `trim`, `trim_start`, `trim_end`, `len()`, `get(i)` (the code unit, an I32: `s.get(i) == ' '`), `parse_i32(fallback)`, `parse_f64()`.
-- A statement drops its value (`p.then(…)`, `m.remove(k)`); `let _ = e` also works.
+- A call's value may be dropped (`p.then(…)`, `m.remove(k)`), but not a `Result` ("Nothing reads the Result of save": `try` it, read it, or `let _ = save()`), nor a value alone (`a + 1`, `a == b`).
 - A pipeline's index (`each |x, i|`) is U64: compare with `i.i32()`. A range counter has its ends' type.
 - Searching: `for (xs) |x| { if … { return x } }` then `return null`, not a `found` variable set in a loop. Conditional list parts: build each, then `chain`.
 - `sort`, `distinct_by`, `first_where`, `min_by` end a pipeline: bind or parenthesize before continuing. `min_by`/`max_by` take a less-than: `items min_by |a, b| { a.price < b.price } orelse fatal`.
@@ -394,7 +395,7 @@ Wutu markup, components and CSS rules are in the **writing-wutu** skill; load it
 ## Tooling
 
 ```
-bun cli/utu.mjs check FILE          # errors only
+bun cli/utu.mjs check FILE          # errors, and what could be simpler (--fix rewrites that)
 bun cli/utu.mjs FILE                # run main / preview an html page (also: run FILE)
 bun cli/utu.mjs test FILE           # run test blocks, in Node when installed: each failure's line and why: both sides of a comparison, each false part of an `and` or `or`, a call's named values
 bun cli/utu.mjs bench FILE          # time bench blocks: bench "name" { setup; measure { timed } }

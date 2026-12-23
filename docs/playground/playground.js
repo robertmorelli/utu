@@ -3,10 +3,10 @@
 // builds runs in the page's sandboxed iframe (#play-preview), which loads
 // preview-runtime.js. build-docs copies this file to docs/playground/ and
 // stamps the ./vendor and ./preview-runtime.js references with content hashes.
-import { PLATFORM_SOURCES, catalogStdlib, compile, formatDiagnostics, loadCompiler } from './vendor/selfhost/utu.js?v=c22e3ffaf54f';
+import { PLATFORM_SOURCES, catalogStdlib, compile, formatDiagnostics, loadCompiler } from './vendor/selfhost/utu.js?v=835e0ad6db59';
 
 const FILENAME = 'file:///playground/main.utu';
-const RUNTIME = new URL('./preview-runtime.js?v=d321758da5b6', import.meta.url).href;
+const RUNTIME = new URL('./preview-runtime.js?v=4b26d646cf61', import.meta.url).href;
 
 // The browser's declarations, fetched as a program needs them.
 const stdlib = catalogStdlib(PLATFORM_SOURCES, name =>
@@ -21,8 +21,8 @@ let listening;
 
 async function loadUtu() {
   const [wasm, spec] = await Promise.all([
-    fetch(new URL('./vendor/utu.wasm?v=0e1f2e53d50b', import.meta.url)).then(response => response.arrayBuffer()),
-    fetch(new URL('./vendor/utu.host.json?v=02b03a7ad864', import.meta.url)).then(response => response.json()),
+    fetch(new URL('./vendor/utu.wasm?v=a9abbf71d51b', import.meta.url)).then(response => response.arrayBuffer()),
+    fetch(new URL('./vendor/utu.host.json?v=4cc33ffa9b5d', import.meta.url)).then(response => response.json()),
   ]);
   return loadCompiler(wasm, spec);
 }

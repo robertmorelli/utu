@@ -154,7 +154,23 @@ mod tooling {
                 code {
                     "utu check"
                 }
-                " makes both builds, the exports' and the tests'. A "
+                " makes both builds, the exports' and the tests'. It also says which "
+                code {
+                    "promote"
+                }
+                " could be an "
+                code {
+                    "orelse"
+                }
+                " or a "
+                code {
+                    "?."
+                }
+                ", and "
+                code {
+                    "utu check FILE --fix"
+                }
+                " writes them so. A "
                 code {
                     "compressed-source"
                 }

@@ -1106,7 +1106,7 @@ lib { fn run() I32 { ${source} } }` });
     const { instance } = await compileAndInstantiate({ ROOT, makeCompiler, assertNoErrors, name: 'module_host_void_tail.utu', source: String.raw`
       mod Host { let twice: fun(F64) F64 = @es/\ n => n * 2 \/; }
       struct Cell: | value: I32
-      fn update(cell: Cell) Void { cell.value = 42; cell.value; }
+      fn update(cell: Cell) Void { cell.value = 42; cell.value.str(); }
       lib {
         fn host() F64 { return Host.twice(F64.sqrt(441.0)); }
         fn tail() I32 { let c: Cell = Cell { value: 0 }; update(c); return c.value; }

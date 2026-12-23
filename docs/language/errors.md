@@ -40,6 +40,9 @@ Its fields start with `_`, which makes them std's own, so a program cannot
 read them or build a Result except with `ok` and `err`. Any `T` and `E` work,
 scalars included.
 
+A `Result` nothing reads is an error (`Nothing reads the Result of save`): the
+failure would go unseen. `let _ = save()` ignores it on purpose.
+
 ## try
 
 `try r` is r's value when r is ok. Otherwise the function returns r's error
