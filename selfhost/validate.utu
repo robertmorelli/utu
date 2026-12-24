@@ -383,8 +383,14 @@ fn validate_node(node: I32) Void {
         Node.Tuple_pattern => { duplicate_words(node, 3) },
         Node.Capture => { duplicate_words(node, 6) },
         Node.Alt_expr => { duplicate_alt_arms(node) },
-        Node.Tuple_type => { validate_tuple_type(node) },
+        Node.Tuple_type => { validate_tuple_type(node); validate_no_void(node) },
+        Node.Iterator_expr => { validate_no_void(node) },
         Node.Field => { validate_field_type(node) },
+        Node.Nullable_type => { validate_nullable_type(node) },
+        Node.Param => { validate_param_type(node) },
+        Node.Proto_method => { validate_proto_params(node) },
+        Node.Func_type => { validate_fun_params(node) },
+        Node.Closure_type => { validate_fun_params(node) },
         Node.Distinct_decl => { validate_distinct(node) },
         Node.Yield_expr => { validate_yield(node) },
         Node.Defer_expr => { validate_defer(node) },
@@ -646,6 +652,36 @@ fn validate_field_type(node: I32) Void {
     let t = next_sibling(first_child(node))
     // (As written: a module's `fun(T, T) Bool` has no instance here.)
     if is_kind(t, Node.Func_type) { report2(Diag.FunInField, t, intern_text(node_text(t)), -1, 0) }
+    if is_kind(t, Node.Void_type) { report(Diag.VoidLet, t, word_of(first_child(node))) }
+}
+
+/// A parameter holds a value: `f()`, not `f(x: Void)`.
+fn validate_param_type(node: I32) Void {
+    if is_kind(last_child(node), Node.Void_type) { report(Diag.VoidLet, last_child(node), word_of(first_child(node))) }
+}
+
+/// `| go(Void)`, likewise.
+fn validate_proto_params(node: I32) Void {
+    let list = child_of_kind(node, Node.Type_list)
+    if list >= 0 { validate_no_void(list) }
+}
+
+/// `fun(Void) T`: a function that takes nothing is `fun() T`.
+fn validate_fun_params(node: I32) Void {
+    let before = diag_kind.len()
+    validate_proto_params(node)
+    if diag_kind.len() > before { diag_note(`Taking nothing is ${word_text(tok_word[node_first[node]])}()`) }
+}
+
+/// The types of a tuple, a stage (`collect(Void)`) or a member's parameters.
+fn validate_no_void(node: I32) Void {
+    let at = child_of_kind(node, Node.Void_type)
+    if at >= 0 { report(Diag.VoidLet, at, intern_text("Void")) }
+}
+
+/// `?Void`: nothing, or nothing.
+fn validate_nullable_type(node: I32) Void {
+    if is_kind(first_child(node), Node.Void_type) { report(Diag.InvalidNullableType, node, intern_text("Void")) }
 }
 
 /// A global's initializer is a literal (maybe negated).
@@ -715,6 +751,8 @@ fn validate_bench(node: I32) Void {
 fn validate_global(node: I32) Void {
     let r = first_return(last_child(node))
     if r >= 0 { report(Diag.InvalidGlobalInitializer, r, word_of(first_child(node))) }
+    let t = next_sibling(first_child(node))
+    if t != last_child(node) and is_kind(t, Node.Void_type) { report(Diag.VoidLet, t, word_of(first_child(node))) }
 }
 
 /// The first `return` in the code, closures aside, or -1.

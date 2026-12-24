@@ -3887,6 +3887,291 @@ for (const [source, message] of [
   assert.equal(diagnostics[0]?.message, message, source);
   checked++;
 }
+// Functions that only call themselves, or each other: a small build of them did not end.
+{
+  const file = await write(`struct P:
+    | x: I32
+fn n(x: I32) I32 => n(x)
+fn s(x: Str) Str => s(x)
+fn a(x: I32) I32 => b(x)
+fn b(x: I32) I32 => a(x)
+fn P.str |p| () Str => p.str()
+lib {
+    fn g(k: I32) Str => \`\${n(k)}\${s("a")}\${a(k)}\${P { x: k }}\`
+}
+`);
+  for (const mode of ['debug', 'small', 'fast']) {
+    const built = spawnSync(process.execPath, [path.join(ROOT, 'cli/utu.mjs'), 'build', file, '-O', mode, '-o', path.join(dir, 'forwards')], { encoding: 'utf8', timeout: 60000 });
+    assert.equal(built.status, 0, `${mode}: ${built.signal ?? built.stderr}`);
+    checked++;
+  }
+}
+/** Build `text` in each mode, and give what each prints (its errors, when it does not build). */
+async function printed(text) {
+  const file = await write(text);
+  const out = [];
+  for (const mode of ['debug', 'small', 'fast']) {
+    const { wasm, spec, diagnostics } = await compileFile(utu, file, { mode });
+    if (!wasm) { out.push(diagnostics.map(d => d.message)); continue; }
+    const { exports } = await instantiateNode(wasm, spec);
+    const log = console.log, lines = [];
+    console.log = (...parts) => lines.push(parts.join(' '));
+    try { await exports.main(); } finally { console.log = log; }
+    out.push(lines);
+  }
+  checked += out.length;
+  return out;
+}
+const same = lines => [lines, lines, lines];
+// A closure with a scalar's `?` in its signature, given to JavaScript and called by nobody here.
+assert.deepEqual(await printed(`using console from std:console
+let both: fun(cl(?I32) ?I32, I32) Str = @es/\\ (f, v) => String(f(v)) + String(f(null)) \\/
+fn same(x: ?I32) ?I32 => x
+main {
+    console.log(both(cl(x: ?I32) ?I32 { return x }, 4))
+    console.log(both(same, 5))
+}
+`), same(['4null', '5null']));
+// … and beside closures without one.
+assert.deepEqual(await printed(`using console from std:console
+fn twice(f: cl(I32) I32, x: I32) I32 => f(f(x))
+fn maybe(f: cl(?F64) ?Bool, x: ?F64) Str => \`\${f(x) orelse false}\`
+main {
+    let k = 3
+    console.log(twice(cl(x) { return x + k }, 1))
+    console.log(maybe(cl(x) { return if (x orelse 0.0) > 1.0 { true } else { null } }, 2.5))
+}
+`), same(['7', 'true']));
+// #cache of a Result: its unset side is null.
+assert.deepEqual(await printed(`using console from std:console
+#cache
+fn val(r: Result[I32, Str]) I32 => r.value_or(-1)
+#cache
+fn why(r: Result[Str, Str]) Str => if r.is_ok() { r.value() } else { r.error() }
+main {
+    for (0 ..< 2) |_i| {
+        console.log(val(Result[I32, Str].ok(6)))
+        console.log(val(Result[I32, Str].err("x")))
+        console.log(why(Result[Str, Str].ok("a")) + why(Result[Str, Str].err("a")) + why(Result[Str, Str].err("b")))
+    }
+}
+`), same(['6', '-1', 'aab', '6', '-1', 'aab']));
+// Void is no value: nothing holds one. (`Promise[Void]` only says there is none.)
+for (const [source, ...messages] of [
+  ['struct A:\n    | y: Void\nmain { }\n', 'y would hold no value'],
+  ['struct A:\n    | y: V\nmain { }\n', 'y would hold no value'],
+  ['enum E:\n    | A { v: Void }\n    | B\nmain { }\n', 'v would hold no value'],
+  ['main { let x: Array[Void] = [] }\n', 'Array[Void] would hold no value'],
+  ['using Buffer from std:Buffer\nmain { let b = Buffer[Void].new() }\n', 'Buffer[Void] would hold no value'],
+  ['fn f() Result[Void, Str] => Result[Void, Str].err("a")\nmain { let _ = f() }\n', 'Result[Void, Str] would hold no value', 'Result[Void, Str] would hold no value'],
+  ['fn f(x: Void) I32 => 1\nmain { }\n', 'x would hold no value'],
+  ['fn f(x: ?Void) I32 => 1\nmain { }\n', 'Void cannot be nullable'],
+  ['proto P:\n    | go(Void) Void\nmain { }\n', 'Void would hold no value'],
+  ['let f: fun(Void) Void = @es/\\ () => 0 \\/\nmain { f() }\n', 'Void would hold no value'],
+  ['fn f(g: cl(Void) I32) I32 => g()\nmain { }\n', 'Void would hold no value'],
+  ['fn f(g: pm(I32, V) I32) I32 => 1\nmain { }\n', 'Void would hold no value'],
+]) {
+  const out = await printed(source);
+  assert.deepEqual(out.map(errors => [...new Set(errors)]), same([...new Set(messages)]), source);
+}
+assert.deepEqual(await printed(`using console from std:console
+let later: fun() Promise[Void] = @es/\\ () => Promise.resolve() \\/
+fn four() I32 => 4
+fn call(f: fun() I32) I32 => f()
+main {
+    await later()
+    console.log(call(four))
+}
+`), same(['4']));
+// A value a Void function returns, or an arm drops, is said, whatever holds it.
+for (const [source, ...messages] of [
+  ['fn f(x: ?I32) Void { return promote x { |v| => v, ~> 0, } }\nmain { f(1) }\n', 'f returns Void'],
+  ['fn f(x: I32) Void { return match x { 1 => 2, ~> 3, } }\nmain { f(1) }\n', 'f returns Void'],
+  ['fn f(x: ?I32) Void { promote x { |v| => v, ~> 0, } }\nmain { f(1) }\n', 'Nothing uses this value', 'Nothing uses this value'],
+  ['fn f(x: ?I32) Void { promote x { |v| => v, } }\nmain { f(1) }\n', 'Nothing uses this value'],
+  ['fn f(x: I32) Void => match x { 1 => 2, ~> {}, }\nmain { f(1) }\n', 'Nothing uses this value'],
+  ['fn f(x: ?I32) Void { x orelse 3; let _ = x }\nmain { f(1) }\n', 'Nothing uses this value'],
+  ['fn s(x: I32) Result[I32, Str] => Result[I32, Str].ok(x)\nfn f(x: I32) Void { match x { 1 => s(x), ~> {}, } }\nmain { f(1) }\n', 'Nothing reads the Result of s'],
+]) assert.deepEqual(await printed(source), same(messages), source);
+assert.deepEqual(await printed(`using console from std:console
+fn f(x: ?I32) Void { return promote x { |v| => console.log(v), ~> console.log("none"), } }
+fn g(x: ?I32) Void { x orelse return; console.log("some") }
+main {
+    f(1)
+    f(null)
+    g(null)
+    g(2)
+}
+`), same(['1', 'none', 'some']));
+// A fun a promise brings from JavaScript is a cl, as one it gives is.
+assert.deepEqual(await printed(`let mk: fun() Promise[fun(I32) I32] = @es/\\ () => Promise.resolve(x => x) \\/
+main { let _ = mk() }
+`), same(['mk gets a JS function: that is a cl, not fun(I32) I32']));
+// A mistake in a loop -O fast unrolls is reported once, as at the other levels.
+{
+  const [debug, small, fast] = await printed(`gn g(n: I32) I32 { for (0 ..< n) |i| { let v: Str = i; yield v } }
+fn total() I32 { let s = 0; for (g(3)) |t| { s += t }; return s }
+fn more() Void { for (0 ..< 9) |i| { let v: Str = i } }
+main { let _ = total(); more() }
+`);
+  assert.equal(debug.length, 2);
+  assert.deepEqual([small, fast], [debug, debug]);
+}
+// A program whose import fails, after one with warnings: the warnings read then are none of its own.
+{
+  const compiler = await loadNodeCompiler();
+  const first = await write('mod Box[T] {\n    struct &:\n        | v: T\n    fn &.bad |b| () T => b.v\n}\n'.repeat(1) + 'lib { fn f() I32 => 1 }\n' + '// …\n'.repeat(200));
+  const second = await write('using x from "./nofile.utu"\nmain { }\n');
+  assert.deepEqual((await compileFile(compiler, first)).diagnostics.map(d => d.kind), ['unchecked-generic']);
+  const after = (await compileFile(compiler, second)).diagnostics.map(d => d.message);
+  assert.deepEqual(after, (await compileFile(await loadNodeCompiler(), second)).diagnostics.map(d => d.message));
+  assert.equal(after.length, 1);
+  checked += 3;
+}
+// `check --fix` of a chain whose `.` is on a line of its own.
+{
+  const file = await write('struct P:\n    | n: I32\nfn f(p: ?P) ?I32 {\n    return promote p {\n        |q| => q\n            .n\n            .max(3),\n        ~> null,\n    }\n}\nfn I32.max |a| (b: I32) I32 => if a > b { a } else { b }\nmain { let _ = f(null) }\n');
+  const utuCli = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'cli/utu.mjs'), ...args], { encoding: 'utf8', timeout: 60000 });
+  assert.equal(utuCli('check', file, '--fix').stdout, 'fixed 1\n');
+  assert.match(await fs.readFile(file, 'utf8'), /return p\n +\?\.n\n +\.max\(3\)\n/);
+  assert.equal(utuCli('check', file).stdout, 'ok\n');
+  checked += 3;
+}
+// A power of two times a value: the shift read the value where the 2 was.
+assert.deepEqual(await printed(`using console from std:console
+fn g(k: I32) I32 {
+    let v = k
+    let c: cl(I32) I32 = cl(x) { return 2 * v + x }
+    return 8 * v + 3 * v - 0 * k + c(11)
+}
+fn one(n: I32) I32 {
+    let f: cl(I32) I32 = cl(x) { return 2 * n }
+    return 3
+}
+main {
+    console.log(g(3))
+    console.log(g(-7))
+    console.log(one(7))
+}
+`), same(['50', '-80', '3']));
+// A statement `first_where`; a closure over a name bound to fatal; a generic member as a value.
+assert.deepEqual(await printed(`using console from std:console
+mod Box[T] {
+    struct &:
+        | v: T
+    fn new(v: T) & => & { v: v }
+    fn pair(v: T, k: $K) Str => \`\${v} \${k}\`
+}
+using Box[I32] |Ints|
+mod geo { fn mk(a: $T) T => a }
+fn stop(k: I32) I32 {
+    if k > 0 { return k }
+    let base = fatal
+    let f: cl(I32) I32 = cl(x) { return x + base }
+    return f(1)
+}
+main {
+    let xs = [1, 2]
+    xs first_where |x| { x > 1 }
+    console.log(stop(4))
+    let f: fun(I32, Str) Str = Box[I32].pair
+    let g: fun(I32, Bool) Str = Ints.pair
+    let h: fun(I32) I32 = geo.mk
+    let make = Ints.new
+    console.log(f(1, "k") + g(2, true) + h(3).str() + make(5).v.str())
+}
+`), same(['4', '1 k2 true35']));
+// Mistakes that crashed the compiler, built a module that does not validate, or were not said.
+for (const [source, ...messages] of [
+  ['let value: Void = 1\nmain { }\n', 'value would hold no value'],
+  ['main { let n = [1] map |x| { x } collect(Void) }\n', 'Void would hold no value'],
+  ['main { let xs = [3, 1] sort |a, b| { break } }\n', 'break outside a loop'],
+  ['main { let xs = [3]; for (0 ..< 3) |i| { let n = xs take(break) sum } }\n', 'break outside a loop'],
+  ['main { let n = [3] fold (break) |a, b| { a } }\n', 'break outside a loop'],
+  ['struct V:\n    | x: F64\nfn V:add |a| V => a\nmain { let v = V { x: 1.0 } + V { x: 2.0 } }\n', 'Takes 2, given 1'],
+  ['fn total(lines: Str[Array]) I32 => 1\nmain { let n = 0 + total([]) }\n', 'Array takes 1 type arguments, given 0', 'Str takes 0 type arguments, given 1'],
+  ['mod duo[A, B] { fn a() I32 => 1 }\nusing duo[ints, I32] |ints|\nmain { let _ = ints.a() }\n', 'Unknown type ints'],
+  ['mod Box[T] {\n    struct &:\n        | v: T\n}\nusing Box[c] |b|\nusing Box[b] |c|\nmain { let p: b = fatal }\n', 'Unknown type b'],
+  ['mod D { type & = @ir/\\ < type \\/ }\nmain { let d: D = fatal }\n', "D's @ir is not well formed: <name attribute=\"value\"/>"],
+  ['using JS from std:JS\nfn a(x: JS[I32]) Void {}\nmain { a(fatal) }\n', 'JS is a mod with no type &'],
+  ['using JS from std:JS\nmain { let k: ?JS = null }\n', 'JS is a mod with no type &'],
+  ['using Browser from std:Browser\nmain { let r = Browser[I32] }\n', 'Browser is a module, not a value'],
+  ['main { let k: cl() I32 = cl(value) { value }("hello") }\n', 'value needs a type'],
+  ['using console from std:console\nmain { console.log(cl(v) { return v }(3)) }\n', 'v needs a type'],
+  ['struct P:\n    | x: I32\nfn P.make(f: cl() $R) Array[R] => [f()]\nmain { let p = P { x: 1 }; let n = p.make(cl() { return "" }).len() }\n', 'P.make is a function, not a method: P.make(value)'],
+  ['mod geo { fn mk(a: $T) T => a }\nmain { let f = geo.mk }\n', 'geo.mk has a $ type: call it, or name its types (let g: fun(I32) Str = geo.mk)'],
+  ['gn g(n: I32) I32 { yield n }\nfn t(n: I32) I32 { loop match n { 0 => { let v: Str = n; break }, ~> continue 0, }; return 1 }\nmain { let _ = t(1) }\n', 'v is Str, got I32'],
+]) assert.deepEqual(await printed(source), same(messages), source);
+// A test that calls a function of lib { } hears of its mistakes.
+{
+  const file = await write('lib {\n    fn wrapped() Nope => 3\n    fn other() I32 => nada\n}\ntest "calls" { let _ = wrapped() }\n');
+  for (const mode of ['debug', 'small', 'fast']) {
+    assert.deepEqual((await compileFile(utu, file, { mode, target: 'test' })).diagnostics.map(d => d.message), ['Unknown type Nope']);
+    checked++;
+  }
+}
+// `a?.b` in a program read after another of as many nodes, which had none.
+{
+  const compiler = await loadNodeCompiler();
+  const nodes = async text => { const { wasm, diagnostics } = await compileFile(compiler, await write(text)); assert.ok(wasm, diagnostics[0]?.message); checked++; return compiler.node_count(); };
+  const uses = 'struct P:\n    | x: Str\nfn f(p: ?P) ?Str => p?.x\nmain { let _ = f(null) }\n';
+  const wanted = await nodes(uses);
+  let plain = 'main { let a = 1 }\n', n = await nodes(plain);
+  for (let i = 0; n < wanted; i++) { plain = `main { let a = ${'('.repeat(i + 1)}1${')'.repeat(i + 1)} }\n`; n = await nodes(plain); }
+  assert.equal(n, wanted);
+  await nodes(uses);
+}
+// `!=` of a type with `eq` alone is not `==`, a distinct type's own included; one with `ne` keeps it.
+assert.deepEqual(await printed(`using console from std:console
+struct P:
+    | x: I32
+fn P:eq |a, b| Bool => a.x == b.x
+struct Q:
+    | x: I32
+fn Q:eq |a, b| Bool => a.x == b.x
+fn Q:ne |a, b| Bool => true
+mod Box[T] {
+    struct &:
+        | v: T
+    fn new(v: T) & => & { v: v }
+    fn &:eq |a, b| Bool => a.v == b.v
+}
+fn says(k: Str) P {
+    console.log(k)
+    return P { x: 1 }
+}
+main {
+    console.log(P { x: 1 } != P { x: 1 })
+    console.log(P { x: 1 } != P { x: 2 })
+    console.log(Q { x: 1 } != Q { x: 1 })
+    console.log(Box[Str].new("a") != Box[Str].new("b"))
+    console.log(says("l") != says("r"))
+}
+`), same(['false', 'true', 'true', 'true', 'l', 'r', 'false']));
+assert.deepEqual(await printed('struct P:\n    | x: I32\nmain { let b = P { x: 1 } != P { x: 1 } }\n'), same(['No != for P']));
+// #cache of a scalar's `?`: null is not zero.
+assert.deepEqual(await printed(`using console from std:console
+enum(U8) K:
+    | a
+    | b
+struct R:
+    | n: ?I32
+    | f: ?F64
+#cache
+fn half(n: ?I32) ?I32 => promote n { |v| => if v % 2 == 0 { v / 2 } else { null }, ~> -1, }
+#cache(0)
+fn mix(b: ?Bool, l: ?I64, k: ?K, r: R, xs: Array[?I32]) Str => \`\${b orelse false} \${l orelse -1} \${K.name(k orelse K.b)} \${r.n orelse -2} \${r.f orelse 0.5} \${xs map |x| { x orelse 9 } sum}\`
+main {
+    for (0 ..< 2) |_i| {
+        console.log(half(8) orelse -7)
+        console.log(half(7) orelse -7)
+        console.log(half(null) orelse -7)
+        console.log(half(0) orelse -7)
+        console.log(mix(null, null, null, R { n: null, f: null }, [null, 1]))
+        console.log(mix(false, 0, K.a, R { n: 0, f: 0.0 }, [0, 1]))
+    }
+}
+`), same([...Array(2)].flatMap(() => ['4', '-7', '-1', '0', 'false -1 b -2 0.5 10', 'false 0 a 0 0 1'])));
 // The projects above, each linked to its packages, leave no TypeScript program behind (each kept its own: 2 GB here).
 {
   v8.setFlagsFromString('--expose-gc');

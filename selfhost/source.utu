@@ -93,6 +93,14 @@ fn unseal() Void {
 /// files are the same tokens and nodes, its words the same ids.
 fn reset_program() Void {
     missing_import = -1
+    // (Read after a load that fails, too, where nothing is checked.)
+    unchecked.clear()
+    // (Counted once for the nodes there are: another program may have as many.)
+    optionals_looked = -1
+    closure_below.clear()
+    lint_node.clear()
+    lint_kind.clear()
+    lint_text.clear()
     simd_words = []
     if abi_kept > 0 {
         for (0 ..< view_import.len()) |v| { view_import[v] = -1 }

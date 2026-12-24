@@ -306,7 +306,7 @@ fn lu_flush() Void {
         // A line that continues a `(` or `[` opened in this block, one deeper;
         // `.f()` and a stage (`map |x|`) go on with the line before.
         let top = if lu_braces.len() > 0 { lu_braces[lu_braces.len() - 1] } else { 0 }
-        let goes_on = lu_open or starts_stage(text) or (text.starts_with(".") and not text.starts_with(".."))
+        let goes_on = lu_open or starts_stage(text) or text.starts_with("?.") or (text.starts_with(".") and not text.starts_with(".."))
         let continued = (lu_start_parens > top or goes_on) and not has_code(")]}", text.get(0))
         lu_push(indent((if lu_depth < 0 { 0 } else { lu_depth }) + (if field or continued { 1 } else { 0 })) + text + "\n")
         // (Went on with the line before: `let x =` then `promote p {`, or `filter |x| {`.)

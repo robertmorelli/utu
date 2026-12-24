@@ -1568,7 +1568,8 @@ fn kept_type(p: Pipe, node: I32, op: I32, vt: I32, cx: Cx) I32 {
     // (partition gives two arrays, in one.)
     if op == Kw.Partition.i32() { e = held_type(e) }
     if op == Kw.Collect.i32() or op == Kw.Sort.i32() or op == Kw.Partition.i32() { e = held_type(e) }
-    if e >= 0 and not is_foreign(e) { return e }
+    // (Void: a statement, which wants none.)
+    if e >= 0 and not is_foreign(e) and not ty_is(e, Ty.Void) { return e }
     if ty_is(vt, Ty.Void) or ty_is(vt, Ty.Null) or ty_is(vt, Ty.Never) {
         if not p.replay { report2(Diag.IteratorSource, node, op, vt, 9) }
         return ty_error()
@@ -1845,11 +1846,13 @@ fn check_sort(p: Pipe, k: I32, value: I32, vt: I32, cx: Cx) Void {
     let result = new_local(cur_locals[b.array])
     let m = w_mark()
     let order = scalar_order(stage_block(node), capture, et)
+    enter_loop(-1, -1, -1, -1)
     if order != 0 {
         radix_sort(p, k, b, et, result, order < 0, cx)
     } else {
         merge_sort(p, k, b, et, result, cx)
     }
+    leave_loop()
     seq_void(m)
     to_cleanup(p)
     // if result.len() == length { result } else { result.slice(0, length) }

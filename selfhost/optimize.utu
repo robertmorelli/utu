@@ -1251,25 +1251,39 @@ fn reuse_loads(f: I32) Bool {
     return true
 }
 
+/// (What a node does is in @ld_enters and @ld_leaves, so the walk's own
+/// frame holds little: it is as deep as the code.)
 fn ld_walk(n: I32) Void {
-    let op = w_op[n]
-    let count = w_count[n]
-    // (Before its kids: the second walk makes the `x.f` of `x.f.g` a local,
-    // and `.g` would be a read the first did not number.)
-    let read = ld_is_read(n)
-    if op == Op.Loop.i32() { ld_loop_writes(n) }
-    // Kids from `alone` on run each (or not) from what was known before
-    // them; a block's or loop's, in turn, forgotten after it.
-    let alone = if op == Op.If.i32() or op == Op.NullElse.i32() or op == Op.CastArms.i32() { 1 }
-        else if op == Op.Try.i32() { 0 } else { count }
+    let alone = ld_enters(n)
     let start = ld_node.len()
-    for (0 ..< count) |i| {
-        let mark = ld_node.len()
-        ld_walk(w_kid(n, i))
-        if i >= alone { ld_forget(mark) }
+    for (0 ..< w_count[n]) |i| {
+        if (alone & 3) != 3 and i >= (alone & 3) {
+            let mark = ld_node.len()
+            ld_walk(w_kid(n, i))
+            ld_forget(mark)
+        } else { ld_walk(w_kid(n, i)) }
     }
-    if op == Op.Block.i32() or op == Op.Loop.i32() { ld_forget(start) }
-    if read { ld_read(n) } else { ld_effect_write(n) }
+    ld_leaves(n, alone, start)
+}
+
+/// Before `n`'s kids. The kids from the result's low bits on (3: none) run
+/// each (or not) from what was known before them. Plus 4 when `n` is a read,
+/// which only shows before them: the second walk makes the `x.f` of `x.f.g` a
+/// local, and `.g` would be a read the first did not number.
+#noinline
+fn ld_enters(n: I32) I32 {
+    let op = w_op[n]
+    if op == Op.Loop.i32() { ld_loop_writes(n) }
+    let read = if ld_is_read(n) { 4 } else { 0 }
+    if op == Op.If.i32() or op == Op.NullElse.i32() or op == Op.CastArms.i32() { return read + 1 }
+    return if op == Op.Try.i32() { read } else { read + 3 }
+}
+
+/// After them. What a block or loop read is forgotten.
+#noinline
+fn ld_leaves(n: I32, alone: I32, start: I32) Void {
+    if w_op[n] == Op.Block.i32() or w_op[n] == Op.Loop.i32() { ld_forget(start) }
+    if alone >= 4 { ld_read(n) } else { ld_effect_write(n) }
 }
 
 fn ld_forget(mark: I32) Void {
@@ -1699,6 +1713,8 @@ fn cf_binary(n: I32) I32 {
                     else { if wide { 131 } else { 113 } }
                 let new_v = if op == 112 { v - 1 } else { s.i64() }
                 w_a[n] = new_op
+                // (The operands trade places: where a local is read has moved.)
+                if lc { cf_changed = cf_structure }
                 set_kid(n, 0, x)
                 set_kid(n, 1, c)
                 cf_set(c, vt, new_v)

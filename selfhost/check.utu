@@ -65,6 +65,11 @@ fn fi_hash(decl: I32, inst: I32, self_t: I32) I32 => (decl * -1640531535) ^ (ins
 /// a `@wat` function, is not).
 fn fn_instance(decl: I32, inst: I32) I32 => fn_instance_on(decl, inst, -1)
 
+fn list_has_error(list: I32) Bool {
+    for (0 ..< vl_len[list]) |i| { if ty_has_error(vl_item(list, i)) { return true } }
+    return false
+}
+
 /// Whether each diagnostic from `from` on repeats one before it (its kind, at its node).
 fn said_before(from: I32) Bool {
     for (from ..< diag_kind.len()) |i| {
@@ -87,7 +92,7 @@ fn fn_instance_on(decl: I32, inst: I32, self_t: I32) I32 {
             note_reach(f)
             // (`console.log(wrap(3) orelse 0)`: a guess made `wrap[I32]`, and
             // its `?T` as `?I32` is said now.)
-            if fi_spec[f] == 1 and speculating == 0 and ty_is(fi_result[f], Ty.Error) {
+            if fi_spec[f] == 1 and speculating == 0 and (ty_is(fi_result[f], Ty.Error) or list_has_error(fi_params[f])) {
                 fi_spec[f] = 0
                 // (Only to say its mistakes: the signature a caller is making stays.)
                 let params = sig_params
@@ -560,6 +565,7 @@ fn is_own_node(node: I32) Bool {
 fn only_value(node: I32) Bool {
     if is_kind(node, Node.Paren_expr) { return only_value(first_child(node)) }
     if is_kind(node, Node.Field_expr) or is_kind(node, Node.Index_expr) { return only_value(first_child(node)) }
+    if is_kind(node, Node.Else_expr) { return only_value(first_child(node)) and only_value(last_child(node)) }
     if is_kind(node, Node.Binary_expr) {
         let op = node_last[first_child(node)]
         // (`ready and start()` runs start or not.)
@@ -734,7 +740,8 @@ fn float_let_hint(site: I32, expected: I32, actual: I32) Void {
 vec decl_cause: I32
 
 fn fold_into(i: I32) Void {
-    if i < 0 or i >= diag_kind.len() { return }
+    // (What is only tried is checked again, and counted then.)
+    if i < 0 or i >= diag_kind.len() or speculating > 0 { return }
     // (A TypeMismatch's diag_c holds its reason above the count: see @want.)
     diag_c[i] = if diag_c[i] < 0 { 1 } else { diag_c[i] + 1 }
 }
@@ -866,7 +873,7 @@ fn scalar_wanted(expect: I32) I32 => if is_opt_scalar(expect) { ty_a[expect] } e
 /// @check_expr's work, by the node's kind.
 fn check_node(node: I32, expect: I32, cx: Cx) I32 {
     return match Node(node_kind[node]) {
-        Node.Identifier => if binder_count(node_decl[node]) > 0 { binder_fn_value(node_decl[node], node, expect, cx) } else { check_ident(node, cx) },
+        Node.Identifier => if binder_count(node_decl[node]) > 0 { binder_fn_value(node_decl[node], instance_for(module_of(node_decl[node]), cx.inst), node, expect) } else { check_ident(node, cx) },
         Node.Literal => check_literal(node, expect, cx),
         Node.Template_string => check_template(node, cx),
         Node.Paren_expr => check_expr(first_child(node), expect, cx),
@@ -899,7 +906,7 @@ fn check_node(node: I32, expect: I32, cx: Cx) I32 {
         Node.Slice_expr => check_index(node, expect, cx),
         Node.Array_expr => check_array_lit(node, expect, cx),
         Node.Promoted_module_call_expr => check_promoted_call(node, expect, cx),
-        Node.Instantiated_module_ref => check_promoted_value(node, cx),
+        Node.Instantiated_module_ref => check_promoted_value(node, expect, cx),
         Node.Alt_expr => check_alt(node, expect, cx),
         Node.Match_expr => check_match(node, expect, cx),
         Node.Loop_match_expr => check_match(node, expect, cx),
@@ -2421,6 +2428,15 @@ fn apply_operator(word: I32, t: I32, right: I32, at: I32, cx: Cx, m: I32) I32 {
     let decl = ty_decl(t)
     // An operator declared on the type, else (a distinct or int enum) its comparisons.
     let op = member(decl, word, Space.Operator)
+    // `a != b` of a type with `eq` alone: not `a == b`.
+    let not_eq = false
+    if op < 0 and word == known_word(Known.Ne) {
+        let eq = member(decl, known_word(Known.Eq), Space.Operator)
+        if eq >= 0 and fi_result[fn_instance(eq, ty_inst(t))] == prelude(Prelude.Bool) {
+            op = eq
+            not_eq = true
+        }
+    }
     if is_scalar_kind(decl) and op < 0 {
         let before = diag_kind.len()
         want(right, t, Why.Operand, at, word)
@@ -2441,6 +2457,11 @@ fn apply_operator(word: I32, t: I32, right: I32, at: I32, cx: Cx, m: I32) I32 {
         return error_since(m)
     }
     let fi = fn_instance(op, ty_inst(t))
+    // (An operator written with one parameter is reported where it is.)
+    if vl_len[fi_params[fi]] != 2 {
+        check_expr(right, -1, cx)
+        return error_since(m)
+    }
     let before = diag_kind.len()
     want(right, vl_item(fi_params[fi], 1), Why.Operand, at, word)
     coerce(check_expr(right, vl_item(fi_params[fi], 1), cx), vl_item(fi_params[fi], 1), right)
@@ -2448,7 +2469,9 @@ fn apply_operator(word: I32, t: I32, right: I32, at: I32, cx: Cx, m: I32) I32 {
     // Operands that do not meet have no result to check further.
     if any_mismatch_since(before) >= 0 { return error_since(m) }
     if is_comparison(word) { keep_operands(at, t, m) }
-    return finish_call(fi, m, cx)
+    let result = finish_call(fi, m, cx)
+    if not_eq { w_i32_op(i32_eqz, m) }
+    return result
 }
 
 /// A number literal, or literals under parens, `-`, `~` and arithmetic or
@@ -2722,7 +2745,7 @@ fn wider_literal(a: I32, b: I32) I32 {
 
 /// Template `decl` named as a value: its instance for the `fun(…)` expected
 /// (`let g: fun(I32) Str = show;`). With none, its types are unknown.
-fn binder_fn_value(decl: I32, node: I32, expect: I32, cx: Cx) I32 {
+fn binder_fn_value(decl: I32, outer: I32, node: I32, expect: I32) I32 {
     let n = binder_count(decl)
     if expect >= 0 and ty_is(expect, Ty.Fun) {
         let bound = Array[I32].new(n, -1)
@@ -2735,9 +2758,9 @@ fn binder_fn_value(decl: I32, node: I32, expect: I32, cx: Cx) I32 {
         }
         let complete = true
         for (0 ..< n) |i| { if bound[i] < 0 { complete = false } }
-        if complete { return fn_value_in(decl, instance(decl, template_args(decl, instance_for(module_of(decl), cx.inst), bound, bound))) }
+        if complete { return fn_value_in(decl, instance(decl, template_args(decl, outer, bound, bound))) }
     }
-    report(Diag.TemplateValue, node, decl_name[decl])
+    report(Diag.TemplateValue, node, intern_text(node_text(node)))
     return error_value()
 }
 
@@ -3065,13 +3088,13 @@ fn call_method(node: I32, callee: I32, args: I32, m: I32, expect: I32, cx: Cx) I
     let after = next_sibling(first_child(decl_node[decl]))
     let takes_self = is_kind(after, Node.Self_param) or is_kind(after, Node.Capture)
     if binder_count(decl) > 0 and takes_self and not via_bound { return call_template(decl, ty_inst(rt), args, rt, first_child(callee), m, node, cx) }
-    // (A bound's `fn P.m` is in P's module, and checked for this T: a scalar, Str or enum is no P value.)
-    let fi = if via_bound { fn_instance_on(decl, instance_for(module_of(decl), cx.inst), rt) } else { fn_instance(decl, ty_inst(rt)) }
     // A function of the type without `self` has no receiver to take: `Rect.square(value)`.
     if is_kind(decl_node[decl], Node.Fn_decl) and not takes_self {
         report2(Diag.UnknownMethod, node, word_of(name), rt, 1)
         return finish_error(args, m, cx)
     }
+    // (A bound's `fn P.m` is in P's module, and checked for this T: a scalar, Str or enum is no P value.)
+    let fi = if via_bound { fn_instance_on(decl, instance_for(module_of(decl), cx.inst), rt) } else { fn_instance(decl, ty_inst(rt)) }
     if vl_len[fi_params[fi]] == 0 {
         report2(Diag.WrongArity, node, -1, 0, 1 + if args >= 0 { child_count(args) } else { 0 })
         return finish_error(args, m, cx)
@@ -3204,6 +3227,8 @@ fn module_instance(module: I32, alias: I32, at: I32, cx: Cx) I32 {
 /// A call of any other expression: a `fun` or `cl` value.
 fn call_value(callee: I32, args: I32, m: I32, at: I32, cx: Cx) I32 {
     let t = type_only(callee, -1, cx)
+    // (`cl(v) { v }(3)`: v needs a type.)
+    if is_kind(callee, Node.Closure_expr) and ty_has_error(t) { return follow_on(callee, args, m, at, cx) }
     if ty_is(t, Ty.Fun) { return call_ref(callee, t, args, m, at, cx) }
     if is_closure(t) { return call_closure(callee, t, args, m, at, cx) }
     if foreign_callable(t) { return check_foreign_value_call(at, callee, t, args, m, -1, cx) }
@@ -3605,6 +3630,8 @@ fn check_ir_types() Void {
             let dsl = last_child(decl_node[d])
             let x = if is_kind(dsl, Node.Dsl_expr) and word_of(first_child(dsl)) == known_word(Known.Ir) { ir_tree(dsl) } else { -1 }
             let r = x_attr(x, attr_type_repr())
+            // (Read as it is laid out, before this: one with no such attribute.)
+            if x < 0 and is_kind(dsl, Node.Dsl_expr) and word_of(first_child(dsl)) == known_word(Known.Ir) { report2(Diag.IrUnknown, dsl, decl_name[module_of(d)], 5, -1) }
             if x >= 0 and r < 0 { report2(Diag.IrUnknown, dsl, x_tag[x], 2, -1) }
             else if x >= 0 and repr_named(r) < 0 {
                 let w = array_elem_word(r)
@@ -4158,7 +4185,7 @@ fn check_field(node: I32, expect: I32, cx: Cx) I32 {
         }
         if node_decl[name] < 0 { return module_member_missing(node_decl[first_child(node)], name) }
         // `m.f`: the function, as a value.
-        if decl_is(node_decl[name], Decl.Fn) { return member_fn_value(node, node_decl[name], instance_for(node_decl[first_child(node)], cx.inst)) }
+        if decl_is(node_decl[name], Decl.Fn) { return member_fn_value(node, node_decl[name], instance_for(node_decl[first_child(node)], cx.inst), expect) }
         if is_type_decl(node_decl[name]) { return not_value(node, node_decl[name]) }
         return unsupported(node)
     }
@@ -4172,18 +4199,15 @@ fn check_field(node: I32, expect: I32, cx: Cx) I32 {
         }
         if decl_is(f, Decl.Fn) {
             node_decl[last_child(node)] = f
-            return member_fn_value(node, f, alias_instance(node_decl[base]))
+            return member_fn_value(node, f, alias_instance(node_decl[base]), expect)
         }
     }
     return check_field_get(node, expect, cx)
 }
 
 /// `m.f` or `T.f` named, not called: a `fun`. A generator is not a value.
-fn member_fn_value(node: I32, decl: I32, inst: I32) I32 {
-    if binder_count(decl) > 0 {
-        report(Diag.TemplateValue, node, decl_name[decl])
-        return error_value()
-    }
+fn member_fn_value(node: I32, decl: I32, inst: I32, expect: I32) I32 {
+    if binder_count(decl) > 0 { return binder_fn_value(decl, inst, node, expect) }
     if is_generator(decl) {
         report(Diag.GeneratorCall, node, word_of(last_child(node)))
         return error_value()
@@ -4218,12 +4242,13 @@ fn check_promoted_call(node: I32, expect: I32, cx: Cx) I32 {
 }
 
 /// `M[A]` (not called): M's `fn &`, a `fun`.
-fn check_promoted_value(node: I32, cx: Cx) I32 {
+fn check_promoted_value(node: I32, expect: I32, cx: Cx) I32 {
     let name_at = first_child(node)
     let args_types = next_sibling(name_at)
     let decl = node_decl[node]
     if not decl_is(decl, Decl.Fn) {
         let module = node_decl[name_node(name_at)]
+        if decl_is(module, Decl.Foreign) { return not_value(name_at, module) }
         if not decl_is(module, Decl.Module) or reported_within(node) { return error_value() }
         // A mod promoting a type is a type here, not a value.
         if decl_a[module] >= 0 { return not_value(name_at, module) }
@@ -4233,7 +4258,7 @@ fn check_promoted_value(node: I32, cx: Cx) I32 {
     if alias_given_args(name_at, args_types) { return error_value() }
     let inst = instance_of_args(module_of(decl), args_types, node, cx)
     if inst < 0 { return error_value() }
-    return member_fn_value(node, decl, inst)
+    return member_fn_value(node, decl, inst, expect)
 }
 
 /// `T.x` (not called): a module's global, or an integer enum's variant.
@@ -4260,9 +4285,9 @@ fn check_type_member(node: I32, expect: I32, cx: Cx) I32 {
     }
     // `T.make` named, not called: the function, as a value.
     if decl_is(decl, Decl.Fn) {
-        let inst = if is_kind(base, Node.Type_ident) and decl_is(owner, Decl.Module) { instance_for(owner, cx.inst) }
+        let inst = if is_kind(base, Node.Type_ident) and decl_is(owner, Decl.Module) and node_alias[base] < 0 { instance_for(owner, cx.inst) }
             else { member_instance(node, cx) }
-        return if inst < 0 { error_value() } else { member_fn_value(node, decl, inst) }
+        return if inst < 0 { error_value() } else { member_fn_value(node, decl, inst, expect) }
     }
     if decl_is(decl, Decl.Field) {
         report2(Diag.NotValue, node, word_of(name), 2, -1)
@@ -4501,10 +4526,25 @@ fn check_while(node: I32, cx: Cx) I32 {
     return ty_void()
 }
 
+/// Whether `node` is in a stage's argument (`take(break)`), which runs
+/// before the pipeline's loop.
+fn in_stage_param(node: I32) Bool {
+    let c = node
+    let p = parent_of(c)
+    while (p >= 0 and not is_kind(p, Node.For_expr) and not is_kind(p, Node.While_expr) and not is_kind(p, Node.Loop_match_expr)
+        and not is_kind(p, Node.Closure_expr) and not is_kind(p, Node.Fn_decl)) {
+        if is_kind(p, Node.Iterator_expr) and c != first_child(p) { return c == stage_param(p) }
+        c = p
+        p = parent_of(c)
+    }
+    return false
+}
+
 fn check_break(node: I32, is_break: Bool, cx: Cx) I32 {
     if not is_break and first_child(node) >= 0 { return check_continue_state(node, cx) }
     if is_break and first_child(node) >= 0 { return check_break_label(node, cx) }
-    if loop_break.len() == 0 {
+    // (-1: a sort's comparison, which no loop of the program is around.)
+    if loop_break.len() == 0 or loop_break[loop_break.len() - 1] < 0 or in_stage_param(node) {
         report2(Diag.InvalidBreak, node, -1, if is_break { BreakRule.BreakOutside.i32() } else { BreakRule.ContinueOutside.i32() }, -1)
         return error_value()
     }
@@ -4543,7 +4583,8 @@ fn check_return(node: I32, cx: Cx) I32 {
     let value = first_child(node)
     let m = w_mark()
     if value >= 0 {
-        let t = check_expr(value, cx.result, cx)
+        // (With no type wanted where nothing is: a `promote` there would drop its value.)
+        let t = check_expr(value, if cx.result >= 0 and ty_is(cx.result, Ty.Void) { -1 } else { cx.result }, cx)
         // A closure whose result is not written: its first `return` settles it.
         if cx.result < 0 { cx.result = if ty_is(t, Ty.Never) { ty_void() } else { t } }
         if ty_is(cx.result, Ty.Void) and not ty_is(t, Ty.Void) and not ty_is(t, Ty.Never) and not ty_is(t, Ty.Error) {
@@ -5061,7 +5102,9 @@ fn compile(target: Target) I32 {
     check_ir_types()
     start_globals()
     check_awaits()
+    report_reached(target)
     report_unused()
+    report_void()
     drop_located_repeats()
     if diag_kind.len() > 0 { return -1 }
     if target != Target.Comptime { find_unchecked() }
@@ -5214,6 +5257,24 @@ fn keep_target_diagnostics(target: Target) Void {
         }
     }
     diag_truncate(kept)
+}
+
+/// What @keep_target_diagnostics dropped in a function the target uses after
+/// all (a test calls a function of `lib { }`).
+fn report_reached(target: Target) Void {
+    for (0 ..< saved_kind.len()) |i| {
+        let node = saved_node[i]
+        if node >= 0 and not in_target(node, target) and is_reached(node) { restore_diagnostic(i) }
+    }
+}
+
+/// Whether node is in a function that has been checked.
+fn is_reached(node: I32) Bool {
+    let f = node
+    while (f >= 0 and not is_kind(f, Node.Fn_decl)) { f = parent_of(f) }
+    if f < 0 { return false }
+    for (0 ..< fi_decl.len()) |k| { if decl_node[fi_decl[k]] == f { return true } }
+    return false
 }
 
 vec located_repeat: U8

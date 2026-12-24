@@ -79,6 +79,7 @@ fn x_element(at: XmlAt) I32 {
     at.pos += 1
     let name_start = at.pos
     while (at.pos < at.end and x_name_char(src[at.pos])) { at.pos += 1 }
+    if at.pos == name_start { return -1 }
     let id = x_tag.len()
     x_tag.push(src.intern(name_start, at.pos))
     x_attr_first.push(attr_name.len())
@@ -102,7 +103,8 @@ fn x_element(at: XmlAt) I32 {
         let a_start = at.pos
         while (at.pos < at.end and x_name_char(src[at.pos])) { at.pos += 1 }
         if at.pos == a_start { return -1 }
-        attr_name.push(src.intern(a_start, at.pos))
+        // (The rows of `attr_*` together, once it is well formed.)
+        let name = src.intern(a_start, at.pos)
         x_space(at)
         if at.pos >= at.end or src[at.pos] != 61 { return -1 }
         at.pos += 1   // =
@@ -112,6 +114,7 @@ fn x_element(at: XmlAt) I32 {
         let v_start = at.pos
         while (at.pos < at.end and src[at.pos] != 34) { at.pos += 1 }
         if at.pos >= at.end { return -1 }
+        attr_name.push(name)
         attr_start.push(v_start)
         attr_end.push(at.pos)
         at.pos += 1

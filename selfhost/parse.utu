@@ -601,7 +601,7 @@ const vec validated_kinds: U8 = @comptime/\ build_validated_kinds() \/
 fn build_validated_kinds() Array[I32] {
     let kinds = Array[I32].new(Node.count(), 0)
     for ([Node.Param_list, Node.Struct_decl, Node.Field_list, Node.Enum_decl, Node.Block, Node.Closure_param_list, Node.Tuple_pattern,
-        Node.Capture, Node.Alt_expr, Node.Nullable_type, Node.Tuple_type, Node.Field, Node.Distinct_decl, Node.Yield_expr,
+        Node.Capture, Node.Alt_expr, Node.Nullable_type, Node.Tuple_type, Node.Field, Node.Param, Node.Proto_method, Node.Func_type, Node.Closure_type, Node.Iterator_expr, Node.Distinct_decl, Node.Yield_expr,
         Node.Defer_expr, Node.Errdefer_expr, Node.Await_expr, Node.Global_decl, Node.Bench_decl, Node.Module_type_param_list]) |k| { kinds[k.i32()] = 1 }
     return kinds
 }
@@ -1633,7 +1633,8 @@ fn continues_line(i: I32) Bool {
     let prev = pkind[i - 1]
     if k == Tok.MultilineLine.i32() and prev == Tok.MultilineLine.i32() { return true }
     let previous = if prev == Tok.Word.i32() { parse_word_flags(tok_word[ptok[i - 1]]) } else { parse_flags[prev] }
-    if (previous & continues_to_line) != 0 { return true }
+    // (`Box.new`: a member's name.)
+    if (previous & continues_to_line) != 0 and not (prev == Tok.Word.i32() and i > 1 and pkind[i - 2] == Tok.Dot.i32()) { return true }
     // `.f()` goes on; `.{a, b}` is a tuple.
     if k == Tok.Dot.i32() { return pkind[i + 1] != Tok.LBrace.i32() }
     if (parse_flags[k] & continues_from_line) != 0 { return true }

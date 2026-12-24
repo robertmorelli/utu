@@ -209,6 +209,7 @@ fn T1:bnot |a|    T1 { ... }     // unary ~
 
 When the compiler sees `a + b` where `a : T1`, it desugars to `T1:add(a, b)`.  
 If no operator overload exists for the type, it is a compile error.  
+With `eq` alone, `a != b` is `not (a == b)`.  
 Scalars (`I32`, `F32`, etc.) provide built-in operator implementations via their std modules.
 
 ---
@@ -266,6 +267,12 @@ Braced function and closure bodies require `return` to produce a result.
 Falling through produces `Void`, and is an error when a non-`Void` result is
 required. A closure can infer its result type from an explicit `return`.
 Functions may also use `=> expression` as an explicit expression body.
+
+`Void` is no value: a field, a global, an array or a type argument of it is an
+error (`x would hold no value`), except in `Promise[Void]` and `Stream[Void]`.
+It is no argument either: a function that takes nothing is a `fun() T` or a
+`cl() T`, not a `fun(Void) T`.
+
 Expression blocks, including blocks used by `if`, `match`, and iterator
 operators, still yield their final expression.
 
@@ -721,7 +728,8 @@ A line that starts with `-` is a statement of its own (one that starts with
 another operator goes on with the line before), so end the line before with the
 `-`. A statement that only makes a value is an error, `Nothing uses this
 value`: `- discount`, `a + 1`, `a == b`. A call's value may be dropped, but a
-`Result`'s.
+`Result`'s. So too for an arm of a `match`, `alt` or `promote` that is a
+statement: `promote p { |v| => v.x, ~> {}, }`.
 
 A `\\` line is text to the end of its line, so the statement's `;` goes on
 a line of its own after the last one (a `;` on a `\\` line is text):

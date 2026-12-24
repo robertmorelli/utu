@@ -1693,18 +1693,22 @@ fn save_diagnostics() Void {
 }
 
 fn restore_diagnostics() Void {
-    let n = saved_kind.len()
-    diag_truncate(n)
-    for (0 ..< n) |i| {
-        diag_kind[i] = saved_kind[i]
-        diag_node[i] = saved_node[i]
-        diag_word[i] = saved_word[i]
-        diag_a[i] = saved_a[i]
-        diag_b[i] = saved_b[i]
-        diag_c[i] = saved_c[i]
-        diag_extra[i] = saved_extra[i]
-        diag_extra_n[i] = saved_extra_n[i]
-    }
+    diag_truncate(0)
+    for (0 ..< saved_kind.len()) |i| { restore_diagnostic(i) }
+}
+
+/// Saved diagnostic i, after those there are.
+fn restore_diagnostic(i: I32) Void {
+    let to = diag_kind.len()
+    diag_truncate(to + 1)
+    diag_kind[to] = saved_kind[i]
+    diag_node[to] = saved_node[i]
+    diag_word[to] = saved_word[i]
+    diag_a[to] = saved_a[i]
+    diag_b[to] = saved_b[i]
+    diag_c[to] = saved_c[i]
+    diag_extra[to] = saved_extra[i]
+    diag_extra_n[to] = saved_extra_n[i]
 }
 
 /// Each file's items, prelude first, in its scope: modules with their

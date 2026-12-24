@@ -732,6 +732,7 @@ fn diag_text(i: I32) Str {
             2 => "@ir <{w}> is written wrong here",
             3 => "No @ir type-repr {w}",
             4 => "@ir array element {w} is not its mod's parameter or a standard type",
+            5 => "{w}'s @ir is not well formed: <name attribute=\"value\"/>",
             ~> "No @ir element <{w}>",
         },
         Diag.IrInvalid => "@ir in {w} does not make valid Wasm: {wa}",

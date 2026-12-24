@@ -87,6 +87,8 @@ try {
   // Hover: a local's type, a function's signature and doc comment.
   const local = await ask('textDocument/hover', at(MAIN, 'total * 2'));
   assert.match(local.contents.value, /total: I32/);
+  assert.match(local.contents.value, /Wasm: `i32`/);
+  assert.match((await ask('textDocument/hover', at(MAIN, 'total = p.sum'))).contents.value, /total: I32[^]*Wasm: `i32`/, "at a let's own name, the name's type, not the statement's");
   const fn = await ask('textDocument/hover', at(MAIN, 'twice(Point'));
   assert.match(fn.contents.value, /fn twice\(p: Point\) I32/);
   assert.match(fn.contents.value, /Twice the \*\*sum\*\*\nof a point's coordinates\./);

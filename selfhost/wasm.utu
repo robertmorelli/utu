@@ -2025,11 +2025,13 @@ fn live_kids(node: I32) I32 {
 }
 
 /// Whether a node surely never completes: a branch, return, throw or
-/// `unreachable`, or a sequence that ends in one.
+/// `unreachable`, or a sequence with one. (Each kid once: twice a level is
+/// without end in deep code.)
 fn never_ends(k: I32) Bool {
     let op = w_op[k]
     if op == Op.Seq.i32() or ((op == Op.Block.i32() or op == Op.Loop.i32()) and not targeted(w_a[k])) {
-        return w_count[k] > 0 and never_ends(w_kid(k, live_kids(k) - 1))
+        for (0 ..< w_count[k]) |i| { if never_ends(w_kid(k, i)) { return true } }
+        return false
     }
     return w_type[k] == vt_unreachable and (op == Op.Unreachable.i32() or op == Op.Br.i32() or op == Op.Return.i32() or op == Op.Throw.i32() or op == Op.Rethrow.i32())
 }

@@ -53,8 +53,10 @@ fn reset_cache() Void {
 
 /// What the cache does with a value of type `t` (@cache_norm'd): 0 nothing
 /// (it cannot), 1 an i32, 2 an i64, 3 an f32, 4 an f64 (by their bits), 5 a
-/// Str, 6 a ?Str, 7 an array, 8 a struct (or variant), 9 an enum.
+/// Str, 6 a ?Str, 7 an array, 8 a struct (or variant), 9 an enum, 10 the
+/// `?` of a scalar (null, or its box, which nothing writes into).
 fn cache_kind(t: I32) I32 {
+    if is_opt_scalar(t) { return if cache_kind(cache_norm(ty_a[t])) > 0 { 10 } else { 0 } }
     if ty_is(t, Ty.Nullable) { return if cache_kind(ty_a[t]) == 5 { 6 } else { 0 } }
     let d = ty_decl(t)
     if d < 0 { return 0 }
@@ -76,13 +78,16 @@ fn cache_kind(t: I32) I32 {
 /// struct, enum, or array (their helpers take null too).
 fn cache_norm(t: I32) I32 {
     while (ty_decl(t) >= 0 and decl_is(ty_decl(t), Decl.Distinct)) { t = distinct_base(ty_decl(t)) }
-    if not ty_is(t, Ty.Nullable) { return t }
+    if not ty_is(t, Ty.Nullable) or is_opt_scalar(t) { return t }
     let inner = cache_norm(ty_a[t])
     return if cache_kind(inner) >= 7 { inner } else { nullable(inner) }
 }
 
 /// Whether a value of type `t` is copied going in and out (it can be written into).
-fn cache_copies(t: I32) Bool => cache_kind(cache_norm(t)) >= 7
+fn cache_copies(t: I32) Bool {
+    let k = cache_kind(cache_norm(t))
+    return k >= 7 and k != 10
+}
 
 /// An array type's element type.
 fn cache_elem(t: I32) I32 => inst_arg(ty_inst(t), 0)
@@ -116,7 +121,7 @@ fn cache_bad(t: I32) I32 {
     let n = cache_norm(t)
     let k = cache_kind(n)
     if k == 0 { return t }
-    if k < 7 { return -1 }
+    if k < 7 or k == 10 { return -1 }
     for (0 ..< cache_path.len()) |i| { if cache_path[i] == n { return -1 } }
     cache_path.push(n)
     let bad = -1
@@ -411,7 +416,7 @@ fn cg_eq(t: I32, m: I32) Void {
 /// The value of type t since `m` as a copy of it, when it can be written into.
 fn cg_copy(t: I32, m: I32) Void {
     let n = cache_norm(t)
-    if cache_kind(n) >= 7 { w_node(Op.Call, repr(n), cache_helper(2, n), 0, m) }
+    if cache_copies(n) { w_node(Op.Call, repr(n), cache_helper(2, n), 0, m) }
 }
 
 /// The helper `what` (0 hash, 1 equality, 2 copy) of type t (@cache_norm'd).
@@ -518,6 +523,13 @@ fn hash_body(t: I32, k: I32) Void {
         return
     }
     if k >= 7 { cg_null_return(0, cache_null_hash) }
+    if k == 10 {
+        let mc = w_mark()
+        cg_get(0)
+        opt_unwrap(t, mc)
+        cg_hash(ty_a[t], mc)
+        return
+    }
     if k == 5 or k == 7 {
         // The length, then each code unit or element.
         let n = cg_local(vt_i32)
@@ -573,7 +585,9 @@ fn hash_fields(decl: I32, inst: I32, heap: I32, l: I32, h: I32) Void {
         let mf = w_mark()
         cg_get(l)
         w_node(Op.StructGet, field_storage(heap, j), heap, j, mf)
-        cg_hash(vl_item(fields, j), mf)
+        // (A Str field may be unset: a Result's other side.)
+        let ft = vl_item(fields, j)
+        cg_hash(if cache_kind(cache_norm(ft)) == 5 { nullable(ft) } else { ft }, mf)
         cg_mix(h, mf)
     }
 }
@@ -623,6 +637,16 @@ fn eq_body(t: I32, k: I32) Void {
     w_node(Op.RefIsNull, vt_i32, 0, 0, mn + 1)
     w_i32_op(i32_or, mn)
     cg_return_if(mn, 0, -1)
+    if k == 10 {
+        let me = w_mark()
+        for (0 ..< 2) |side| {
+            let ms = w_mark()
+            cg_get(side)
+            opt_unwrap(t, ms)
+        }
+        cg_eq(ty_a[t], me)
+        return
+    }
     if k == 7 {
         let n = cg_local(vt_i32)
         let i = cg_local(vt_i32)

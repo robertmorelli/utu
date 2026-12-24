@@ -184,7 +184,7 @@ export function registerCodegenHeapTests({ test, assert, assertEq, assertNoError
         | x : F64
       lib {
         fn branch(flag: Bool) F64 { if flag { F64.sqrt(1.0); } else { }; return 2.0; }
-        fn option(p: ?Point) Void { promote p { |v| => v.x, ~> {}, }; }
+        fn option(p: ?Point) Void { promote p { |v| => F64.sqrt(v.x), ~> {}, }; }
         fn binding() Void { let unused: F64 = 3.0; }
       }
     ` });

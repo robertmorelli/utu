@@ -191,4 +191,12 @@ html {
   assert.equal(await formatUtuSource(tools, text), text);
 }
 
+// A `?.` that starts a line goes on with the one before, as a `.` does.
+{
+  const source = 'fn f(p: ?N) ?I32 {\n    let q = p\n    ?.x\n    .n\n    return q\n}\n';
+  const text = await formatUtuSource(tools, source);
+  assert.match(text, /let q = p\n {8}\?\.x\n {8}\.n\n/);
+  assert.equal(await formatUtuSource(tools, text), text);
+}
+
 console.log(`formatter: ${files.length} programs (${formatted} reformatted) keep their tree and are stable; targeted layout, CLI, and compilation checks passed`);

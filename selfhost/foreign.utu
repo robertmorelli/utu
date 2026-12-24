@@ -1167,6 +1167,8 @@ fn unknown_member(at: I32, view: I32, owner: I32, key: I32) I32 {
 /// erases host values: every one is `?any`.
 fn erased(t: I32, view: I32) I32 {
     if is_foreign(t) or ty_is(t, Ty.Nullable) and is_foreign(ty_a[t]) { return nullable(foreign_any(view)) }
+    // (`f(fatal)`: there is no value to pass.)
+    if ty_is(t, Ty.Never) { return nullable(foreign_any(view)) }
     return t
 }
 

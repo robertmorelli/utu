@@ -287,7 +287,10 @@ fn dispatch(s: I32, st: I32, first: I32, last: I32, default_: I32, expect: I32, 
     // (Labels are numbered in order: arm p's is labels[0] + p.)
     let lm = loop_matches.len()
     if in_loop { for ([s, lo.i32(), span, n, copies, def, labels[0], first, -1]) |x| { loop_matches.push(x) } }
+    let diags = diag_kind.len()
     for (0 ..< total) |p| {
+        // (Arms with a mistake are not laid out twice, nor is it said twice.)
+        if p == n and diag_kind.len() > diags { break }
         // (An arm's later patterns take its first one's block.)
         if arm_head(first + p % n, first) != first + p % n { continue }
         // Close arm p's block, then its code.
@@ -320,7 +323,9 @@ fn arm_head(k: I32, first: I32) I32 {
 fn arm_body(arm: I32, t: I32, cx: Cx, in_loop: Bool, show_call: I32) I32 {
     let e = last_child(arm)
     if in_loop {
-        discard(check_expr(e, ty_void(), cx))
+        let actual = check_expr(e, ty_void(), cx)
+        check_unused(e, actual)
+        discard(actual)
         return t
     }
     if show_call >= 0 {
@@ -331,6 +336,7 @@ fn arm_body(arm: I32, t: I32, cx: Cx, in_loop: Bool, show_call: I32) I32 {
     let actual = check_expr(e, t, cx)
     if ty_is(actual, Ty.Never) and t >= 0 and ty_is(t, Ty.Void) { return -1 }
     if t >= 0 {
+        if ty_is(t, Ty.Void) { check_unused(e, actual) }
         coerce(actual, t, e)
         return t
     }
@@ -552,6 +558,7 @@ fn check_promote(node: I32, expect: I32, cx: Cx) I32 {
     let t = -1
     if default_ < 0 {
         let vt = check_expr(arm, ty_void(), cx)
+        check_unused(arm, vt)
         discard(vt)
         w_node(Op.Seq, vt_none, 0, 0, mt)
         w_node(Op.If, vt_none, new_label(), 0, mi)
@@ -561,10 +568,14 @@ fn check_promote(node: I32, expect: I32, cx: Cx) I32 {
     }
     let vt = check_expr(arm, expect, cx)
     lint_promote(node, vt, cx)
+    let dropped = expect >= 0 and ty_is(expect, Ty.Void)
+    if dropped { check_unused(arm, vt) }
     t = first_branch(vt, expect, arm)
     w_node(Op.Seq, if t >= 0 { repr(t) } else { vt_unreachable }, 0, 0, mt)
     let me = w_mark()
-    t = other_branch(t, check_expr(default_, t, cx), default_)
+    let dt = check_expr(default_, t, cx)
+    if dropped { check_unused(default_, dt) }
+    t = other_branch(t, dt, default_)
     w_node(Op.Seq, repr(t), 0, 0, me)
     w_node(Op.If, repr(t), new_label(), 0, mi)
     w_node(Op.Seq, repr(t), 0, 0, m)
@@ -635,7 +646,9 @@ fn lint_promote(node: I32, at: I32, cx: Cx) Void {
     if not is_postfix(e) or chain_optional(e) >= 0 { return }
     if default_ >= 0 and (ty_is(at, Ty.Void) or ty_is(at, Ty.Never)) { return }
     if or_text.len() > 0 and ty_is(at, Ty.Nullable) { return }
-    let text = `${node_text(e)}?${bytes_text(tok_end[node_last[chain] - 1], tok_end[node_last[arm] - 1])}`
+    // (The `.` may be on a line of its own.)
+    let dot = node_last[chain]
+    let text = `${node_text(e)}${bytes_text(tok_end[dot - 1], tok_start[dot])}?${bytes_text(tok_start[dot], tok_end[node_last[arm] - 1])}`
     add_lint(node, Lint.Optional, fit_orelse(node, text, or_text))
 }
 
@@ -1327,7 +1340,8 @@ fn unroll_fits(block: I32, d: I32, ty: I32, counter: I32, brk: I32, cx: Cx) Bool
     discard(check_block(block, ty_void(), cx))
     leave_loop()
     speculating -= 1
-    let total = 0
+    // (One with a mistake is checked once more, not five times.)
+    let total = if diag_kind.len() > diags { unroll_max_ir + 1 } else { 0 }
     for (m ..< w_mark()) |i| { total += unroll_weight(w_stack[i], 0) }
     w_resize_stack(m)
     diag_truncate(diags)

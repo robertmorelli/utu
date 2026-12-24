@@ -486,7 +486,9 @@ fn q_render_hover(f: I32, offset: I32, signature: Str, kind: Str, where: Str, do
         let target = q_call_target(f, offset)
         let effects = if declaration >= 0 { q_effects(declaration) } else if target >= 0 { q_effects(target) } else { 0 }
         if effects != 0 { facts = q_join(facts, " · ", "Effects: " + q_effect_words(effects)) }
-        let wasm = node_wasm_type(node)
+        // (At a name's own declaration, the name's, not the statement's.)
+        let bound = declaration >= 0 and q_local(q_kind(declaration)) and decl_checked_type(declaration) != ""
+        let wasm = if bound { wasm_type_text(repr(decl_ty[declaration])) } else { node_wasm_type(node) }
         if wasm != "" { facts = q_join(facts, " · ", "Wasm: `" + wasm + "`") }
     }
     return heading + label + (if facts != "" { "\n\n" + facts } else { "" }) + (if docs != "" { "\n\n---\n\n" + docs } else { "" })

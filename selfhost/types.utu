@@ -332,7 +332,7 @@ fn type_of(node: I32, inst: I32) I32 {
                 let t = first_child(c)
                 while (t >= 0) {
                     let pt = type_of(t, inst)
-                    if not (kind == Node.Closure_type.i32() and ty_is(pt, Ty.Void)) { vl_add(pt) }
+                    if not ty_is(pt, Ty.Void) { vl_add(pt) }
                     t = next_sibling(t)
                 }
             } else {
@@ -365,6 +365,8 @@ fn type_path(node: I32, inst: I32) I32 {
         let decl = if decl_is(module, Decl.Module) { decl_a[module] } else { node_decl[name_node(first_child(node))] }
         if decl < 0 { return ty_error() }
         let owner = module_of(decl)
+        // (`JS[I32]`: a view of host declarations is no type.)
+        if owner < 0 { return type_path(first_child(node), inst) }
         let args = type_args(next_sibling(first_child(node)), inst)
         if vl_len[args] != module_arity(owner) {
             report2(Diag.InvalidModuleArity, node, decl_name[owner], module_arity(owner), vl_len[args])
@@ -426,8 +428,25 @@ fn type_path(node: I32, inst: I32) I32 {
     }
     // `bi` with `using B[I32] |bi|`: B's type in B[I32].
     let alias = if kind == Node.Promoted_type.i32() { -1 } else { node_alias[n] }
+    // (One named before its `using` is resolved, as in its own arguments: `using M[a] |a|`.)
+    let by = if decl_is(node_decl[n], Decl.Alias) { node_decl[n] } else { alias }
+    for (0 ..< alias_open.len()) |i| {
+        if alias_open[i] == by {
+            if not reported_within(n) { report(Diag.UnknownType, n, word_of(n)) }
+            return ty_error()
+        }
+    }
+    if decl_is(by, Decl.Alias) and decl_is(decl_a[by], Decl.Module) and decl_a[decl_a[by]] < 0 {
+        if not reported_within(n) { report2(Diag.ModNoType, n, word_of(n), decl_a[by], -1) }
+        return ty_error()
+    }
     if decl_is(alias, Decl.Alias) and is_generic(decl_a[alias]) { return alias_type(alias) }
     let d = node_decl[n]
+    // `x: JS`: a view of host declarations, whose types are `JS.Name`.
+    if decl_is(d, Decl.Foreign) and decl_a[d] >= 0 {
+        if not reported_within(n) { report2(Diag.ModNoType, n, word_of(n), d, -1) }
+        return ty_error()
+    }
     if d >= 0 and not decl_is(d, Decl.Alias) and not decl_is(d, Decl.ModuleParam) {
         let owner = module_of(if decl_is(d, Decl.Module) { decl_a[d] } else { d })
         if is_generic(owner) and instance_for(owner, inst) == 0 { return no_instance(node, owner) }
@@ -511,12 +530,18 @@ fn alias_type(alias: I32) I32 {
     return named(decl_a[module], alias_instance(alias))
 }
 
+/// The aliases whose type arguments are being read: one of them there names nothing yet.
+vec alias_open: I32
+
 fn alias_instance(alias: I32) I32 {
     let module = decl_a[alias]
     let using = decl_node[alias]
     let args = next_sibling(first_child(using))
     if not is_kind(args, Node.Module_type_arg_list) { return 0 }
-    return instance(module, fit_args(args, module_arity(module)))
+    alias_open.push(alias)
+    let given = fit_args(args, module_arity(module))
+    alias_open.resize(alias_open.len() - 1)
+    return instance(module, given)
 }
 
 /// `using M[A]; using M[B];`: M's names would mean either instance.
@@ -714,10 +739,53 @@ fn type_decl_repr(decl: I32, inst: I32) I32 {
     if named_vt >= 0 { return named_vt }
     // wasm-array:elem=T1:mut=true
     let elem = type_decl_elem(decl, inst)
+    if elem >= 0 and ty_is(elem, Ty.Void) { note_void(inst) }
     // (An instance's element of a type already reported: as an i32's.)
     if elem >= 0 and (inst > 0 or not ty_is(elem, Ty.Error)) { return vt_ref(array_type(storage(repr(elem)), true), true) }
     // (Another is reported where it is declared: check_ir_types.)
     return vt_i32
+}
+
+/// Instances laid out with a Void in them (`Array[Void]`), each with the
+/// node being checked then. Reported at the end: a type is laid out once,
+/// maybe in a check whose diagnostics are dropped.
+vec void_held: I32
+
+fn note_void(inst: I32) Void {
+    if inst <= 0 { return }
+    void_held.push(inst)
+    void_held.push(cur_src)
+}
+
+/// Report each `M[Void]` written, or, with none (`[f()] `, f giving Void), the first made.
+fn report_void() Void {
+    if void_held.len() == 0 { return }
+    let said = false
+    for (1 ..< inst_module.len()) |i| {
+        let site = inst_site[i]
+        if site >= 0 and is_own_node(site) and not void_carrier(inst_module[i]) {
+            let at = child_of_kind(site, Node.Void_type)
+            if at >= 0 {
+                say_void(i, at)
+                said = true
+            }
+        }
+    }
+    if not said { say_void(void_held[0], void_held[1]) }
+    void_held.clear()
+}
+
+fn say_void(inst: I32, at: I32) Void {
+    let args = inst_args[inst]
+    let text = `${word_text(decl_name[inst_module[inst]])}[`
+    for (0 ..< vl_len[args]) |k| { text = `${text}${if k > 0 { ", " } else { "" }}${type_text(vl_item(args, k))}` }
+    report(Diag.VoidLet, at, intern_text(`${text}]`))
+}
+
+/// Whether a module only says what it gives: `Promise[Void]`.
+fn void_carrier(module: I32) Bool {
+    let name = word_text(decl_name[module])
+    return name == "Promise" or name == "Stream"
 }
 
 /// The value type a `type-repr` names (all but an array's), or -1.
@@ -805,7 +873,9 @@ fn struct_heap_of(decl: I32, inst: I32) I32 {
     c = if holder >= 0 and not decl_is(decl, Decl.Enum) { first_child(holder) } else { -1 }
     while (c >= 0) {
         if is_kind(c, Node.Field) {
-            vts[i] = storage(repr(type_of(next_sibling(first_child(c)), inst)))
+            let ft = type_of(next_sibling(first_child(c)), inst)
+            if ty_is(ft, Ty.Void) { note_void(inst) }
+            vts[i] = storage(repr(ft))
             i += 1
         }
         c = next_sibling(c)
@@ -818,6 +888,8 @@ fn struct_heap_of(decl: I32, inst: I32) I32 {
 fn reset_types() Void {
     reset_foreign()
     ty_kind.clear()
+    void_held.clear()
+    alias_open.clear()
     repr_memo.clear()
     opt_boxes.clear()
     ty_a.clear()

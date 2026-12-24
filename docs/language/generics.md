@@ -184,7 +184,8 @@ first(["a", "b"])   // first[Str]
   does not fit (`x.str()` for a struct with none) is a mistake there, with
   the call marked `as f[Point] here`.
 - A `$T` function named as a value binds T from the `fun(…)` it is given
-  (`let g: fun(I32) Str = show;`); with none, it is an error.
+  (`let g: fun(I32) Str = show;`), a mod's or a type's too
+  (`Box[I32].pair`); with none, it is an error.
 - In a generic module too, beside its own parameters, and on a method:
   `mod Box[T] { … fn &.map |b| (f: cl(T) $R) Box[R] => … }`.
 

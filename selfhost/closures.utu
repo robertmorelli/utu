@@ -569,7 +569,8 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     for (0 ..< ncap) |k| {
         let d = vl_item(caps, k)
         let vt = repr(cap_types[k])
-        env_vts[k] = if decl_boxed[d] == 1 { vt_ref(box_type(vt), true) } else { storage(vt) }
+        // (A name bound to `fatal` holds nothing: any type will do.)
+        env_vts[k] = if vt == vt_unreachable { vt_i32 } else if decl_boxed[d] == 1 { vt_ref(box_type(vt), true) } else { storage(vt) }
     }
     // One captured GC reference is the environment itself: no struct.
     let single = ncap == 1 and gc_ref(env_vts[0])
@@ -652,7 +653,7 @@ fn check_closure(node: I32, expect: I32, cx: Cx) I32 {
     let me = w_mark()
     for (0 ..< ncap) |k| {
         let d = vl_item(caps, k)
-        if decl_boxed[d] == 1 { w_leaf(Op.LocalGet, env_vts[k], decl_local[d], 0) }
+        if decl_boxed[d] == 1 and not ty_is(cap_types[k], Ty.Never) { w_leaf(Op.LocalGet, env_vts[k], decl_local[d], 0) }
         else { read_value(d, cap_types[k]) }
     }
     if not single { w_node(Op.StructNew, vt_ref(env, false), env, 0, me) }
@@ -805,6 +806,16 @@ fn calls_pm() Bool {
     let i = 0
     while (i < closure_calls.len()) {
         if closure_calls[i] & pm_key != 0 { return true }
+        i += 2
+    }
+    return false
+}
+
+/// Whether the program calls a closure with a scalar's `?` in its signature.
+fn calls_opt() Bool {
+    let i = 0
+    while (i < closure_invokers.len()) {
+        if closure_invokers[i] < 0 { return true }
         i += 2
     }
     return false
@@ -1149,6 +1160,8 @@ fn is_await(call: I32) Bool {
 fn lean_closures() Void {
     // (With no call of a closure in utu, nothing reads the records, at any level.)
     if (optimize_level != 1 or await_types.len() > 0 or calls_pm()) and closure_invokers.len() > 0 { return }
+    // A scalar's `?` is another type in JS: its closures need their records' helpers.
+    if closure_parts[3] >= 0 or closure_parts[4] >= 0 or calls_opt() { return }
     // (By function, once: a scan of the invokers at every call is slow.)
     lean_invoker.resize(func_kind.len())
     for (0 ..< func_kind.len()) |f| { lean_invoker[f] = 0 }

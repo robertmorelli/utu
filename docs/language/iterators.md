@@ -94,7 +94,8 @@ The source and auxiliary arguments are evaluated once, left to right, before
 traversal. Bodies are inlined, preserving normal Utu lexical scopes and effects.
 `return` returns from the containing function, not from an implicit closure.
 Use a block's final expression for its value. Prefer `take` / `take_while` to
-`break`, which targets the nearest actual traversal loop.
+`break`, which targets the nearest actual traversal loop. A `sort` comparison
+and a stage's argument (`take(n)`) run outside it, so neither can `break`.
 
 Map/filter/fold and similar pipelines emit one Wasm loop with scalar locals.
 Flat-map and repeat inherently add nested loops; chain adds sequential loops.
