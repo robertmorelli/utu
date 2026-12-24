@@ -1,11 +1,11 @@
 {
-  "commit": "588045e0e4a00a7c9a4ceb444627a192d628fdd0",
-  "selfhostTree": "2d6b608719f036ff803012e50d7f2da75e41e9cb",
-  "sourcesHash": "4633bd8ce5622c3446491817eae7b684fee500e09bed0b50a0837e7f7749ddc5",
-  "sha256": "ae6930e8ae0fcd30a61846897c4a16daeb430cc5f5f4821ac022432c561d6989",
-  "bytes": 432916,
-  "builtBy": "4639cc83fc673b22071bf33f74a4c1d4e09e1129be8fdad3a6a70c2ba52dca76",
+  "commit": "a15941a45a46866866df1e016d27a831f8e87614",
+  "selfhostTree": "c4d7666f13187ac3a6bef73c87944d4e5f2d476b",
+  "sourcesHash": "157af574efdde237267086f65d785c02c254b114bbcd3f7b1292361a02fa636a",
+  "sha256": "6c3bc0694c258e728bb543da25df0d90d0be91ed389188b13be3fa58192729c8",
+  "bytes": 549100,
+  "builtBy": "ae6930e8ae0fcd30a61846897c4a16daeb430cc5f5f4821ac022432c561d6989",
   "node": "v25.8.1",
-  "date": "2026-11-21T22:18:27.290Z",
-  "reason": "#inline, #noinline, and #cache directives"
+  "date": "2026-12-24T05:49:36.877Z",
+  "reason": "match arms of several values, pm closures, nullable scalars; before any newer syntax in selfhost"
 }
