@@ -35,6 +35,30 @@ const example = await build(path.join(ROOT, 'examples', 'streams.utu'));
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'utu-streams-'));
 try {
+  // `map`, `filter` and `generate` take a closure that awaits, or a fun that does, and wait for it in order.
+  {
+    const file = path.join(dir, 'awaits.utu');
+    await fs.writeFile(file, `let later: fun(I32) Promise[I32] = @es/\\ (n) => new Promise(r => setTimeout(() => r(n * 10), 4 - n)) \\/
+fn slow(n: I32) I32 => await later(n)
+fn all(s: Stream[I32]) Str {
+    let t = ""
+    await for (s) |v| { t = t + v.str() + " " }
+    return t
+}
+lib {
+    fn mapped() Str => all(Stream[I32].of([1, 2, 3]).map(pm(v) { return await later(v) }))
+    fn kept() Str => all(Stream[I32].of([1, 2, 3]).filter(pm(v) { return await later(v) > 10 }))
+    fn made() Str => all(Stream[I32].generate(3, pm(i) { return await later(i) }))
+    fn named() Str => all(Stream[I32].of([1, 2, 3]).map(slow))
+    fn plain() Str => all(Stream[I32].of([1, 2, 3]).map(cl(v) { return v + 1 }).filter(cl(v) { return v > 2 }))
+}
+`);
+    const { exports, errors } = await build(file);
+    assert.ok(exports, String(errors));
+    const got = [];
+    for (const name of ['mapped', 'kept', 'made', 'named', 'plain']) got.push(await exports[name]());
+    assert.deepEqual(got, ['10 20 30 ', '2 3 ', '0 10 20 ', '10 20 30 ', '3 4 ']);
+  }
   // Each case: the body and its diagnostic.
   const cases = [
     ['fn f() I32 { let t = 0; await for (5) |v| { t += v; }; return t; }', 'No method I32.iterator'],

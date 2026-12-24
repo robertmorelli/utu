@@ -2380,11 +2380,11 @@ mod Promise[T1] {
     // On rejection: with a \`catch\` on the same promise, attached before it
     // settles, only that \`catch\` runs. Without one, the rejection is reported
     // as unhandled, as JS's \`p.then(f)\` would. A trap in \`on_value\` is reported.
-    fn &.then |self| (on_value: cl(T1) Void) Void => @ir/\\ <ir-promise-then><ir-ident name="self"/><ir-ident name="on_value"/></ir-promise-then> \\/;
+    fn &.then |self| (on_value: pm(T1) Void) Void => @ir/\\ <ir-promise-then><ir-ident name="self"/><ir-ident name="on_value"/></ir-promise-then> \\/;
 
     // Subscribe to rejection. The reason is an opaque host value. Marks the
     // promise handled, so a \`then\` on it no longer reports the rejection.
-    fn &.catch |self| (on_error: cl(Externref) Void) Void => @ir/\\ <ir-promise-catch><ir-ident name="self"/><ir-ident name="on_error"/></ir-promise-catch> \\/;
+    fn &.catch |self| (on_error: pm(Externref) Void) Void => @ir/\\ <ir-promise-catch><ir-ident name="self"/><ir-ident name="on_error"/></ir-promise-catch> \\/;
 }
 `.replaceAll("@@IR_WASM@@",_)],["std:Random",`//! Seeded random numbers: \`using Random from std:Random;\`.
 //!
@@ -3638,13 +3638,14 @@ mod Stream[T1] {
     }
 
     /// \`count\` values, each \`make(i)\` for i from 0, made as they are read.
-    fn generate(count: I32, make: cl(I32) T1) & {
-        let gen: fun(I32, cl(I32) T1) & = @es/\\ (n, at) => (async function* () { for (let i = 0; i < n; i++) yield at(i); })() \\/
+    fn generate(count: I32, make: pm(I32) T1) & {
+        let gen: fun(I32, pm(I32) T1) & = @es/\\ (n, at) => (async function* () { for (let i = 0; i < n; i++) yield at(i); })() \\/
         return gen(count, make)
     }
 
     // \u2500\u2500 Transforming \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-    // Each is a new stream that reads this one as it is read.
+    // Each is a new stream that reads this one as it is read. \`keep\` and \`f\` may
+    // await: the next value waits for them.
 
     /// The first \`n\` values.
     fn &.take |self| (n: I32) & {
@@ -3659,14 +3660,14 @@ mod Stream[T1] {
     }
 
     /// The values \`keep\` is true of.
-    fn &.filter |self| (keep: cl(T1) Bool) & {
-        let f: fun(&, cl(T1) Bool) & = @es/\\ (s, keep) => (async function* () { for await (const v of s) if (keep(v)) yield v; })() \\/
+    fn &.filter |self| (keep: pm(T1) Bool) & {
+        let f: fun(&, pm(T1) Bool) & = @es/\\ (s, keep) => (async function* () { for await (const v of s) if (await keep(v)) yield v; })() \\/
         return f(self, keep)
     }
 
     /// Each value, changed by \`f\` (to a value of the same type).
-    fn &.map |self| (f: cl(T1) T1) & {
-        let m: fun(&, cl(T1) T1) & = @es/\\ (s, f) => (async function* () { for await (const v of s) yield f(v); })() \\/
+    fn &.map |self| (f: pm(T1) T1) & {
+        let m: fun(&, pm(T1) T1) & = @es/\\ (s, f) => (async function* () { for await (const v of s) yield f(v); })() \\/
         return m(self, f)
     }
 
@@ -4753,7 +4754,10 @@ mod wutu {
       const entry = { callback, id: 0, node };
       entry.id = setInterval(() => {
         if (node && !node.isConnected) { clearInterval(entry.id); effects.delete(key); return; }
-        quietly(entry.callback); autoSave(); schedule(view);
+        const result = quietly(entry.callback);
+        autoSave(); schedule(view);
+        // (One that awaits: again as it settles.)
+        result?.then?.(() => { autoSave(); schedule(view); }, error => { autoSave(); schedule(view); setTimeout(() => { throw error; }); });
       }, Math.max(16, milliseconds));
       effects.set(key, entry);
     },
@@ -4962,12 +4966,12 @@ mod wutu {
         let call: fun(Str) Void = @es/\\ (id)=>globalThis.__utuWutu?.focus(id) \\/;
         call(id);
     }
-    fn after_render(callback: cl() Void) Void {
-        let call: fun(cl() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.after(callback) \\/;
+    fn after_render(callback: pm() Void) Void {
+        let call: fun(pm() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.after(callback) \\/;
         call(callback);
     }
-    fn on_cleanup(callback: cl() Void) Void {
-        let call: fun(cl() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.cleanup(callback) \\/;
+    fn on_cleanup(callback: pm() Void) Void {
+        let call: fun(pm() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.cleanup(callback) \\/;
         call(callback);
     }
     /// A template's text hole (\`= x;\`): a number or a Bool shows as its
@@ -5025,8 +5029,8 @@ mod wutu {
         let reload: fun(Str) Void = @es/\\ key=>globalThis.__utuWutu?.reload?.(key) \\/;
         reload(key);
     }
-    fn interval(key: Str, milliseconds: F64, callback: cl() Void) Void {
-        let start: fun(Str, F64, cl() Void) Void = @es/\\ (key,ms,callback)=>globalThis.__utuWutu?.interval(key,ms,callback) \\/;
+    fn interval(key: Str, milliseconds: F64, callback: pm() Void) Void {
+        let start: fun(Str, F64, pm() Void) Void = @es/\\ (key,ms,callback)=>globalThis.__utuWutu?.interval(key,ms,callback) \\/;
         start(key,milliseconds,callback);
     }
     fn storage_error() Str {

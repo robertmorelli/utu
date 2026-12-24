@@ -832,7 +832,8 @@ produce runtime diagnostics. Unkeyed loops receive positional identities.
 
 `wutu.after_render(callback)` and `wutu.focus(id)` run after the update.
 `wutu.on_cleanup(callback)` registers cleanup for the current view;
-`wutu.interval(key, milliseconds, callback)` updates its owner after each tick;
+`wutu.interval(key, milliseconds, callback)` updates its owner after each tick
+(and, if the callback awaits, as it settles);
 one key runs one timer. Started during a render, it belongs to that render, like
 `on_cleanup`: a render that does not start it again (its component left) stops it.
 Started from `on mount` or an event handler, it belongs to that element: it stops

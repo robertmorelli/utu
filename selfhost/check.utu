@@ -654,7 +654,10 @@ fn coerce(actual: I32, expected: I32, at: I32) I32 {
         return note_coercion(at, actual, expected, 4)
     }
     // A cl is a pm that never awaits; the host takes a pm where it takes its promise.
-    if ty_is(target, Ty.Pm) and ty_is(actual, Ty.Closure) and ty_a[actual] == ty_a[target] and ty_b[actual] == ty_b[target] { return note_coercion(at, actual, expected, 4) }
+    if ty_is(target, Ty.Pm) and ty_is(actual, Ty.Closure) and ty_a[actual] == ty_a[target] and ty_b[actual] == ty_b[target] {
+        // (Nothing changes: no conversion for the editor to show.)
+        return if expected == target { expected } else { note_coercion(at, actual, expected, 4) }
+    }
     if ty_is(actual, Ty.Pm) and ty_is(target, Ty.Closure) and at_host(at) and pm_fits(actual, target) { return note_coercion(at, actual, expected, 4) }
     if ty_is(expected, Ty.Nullable) and is_variant_of(actual, ty_a[expected]) { return note_coercion(at, actual, expected, 2) }
     // ?V to ?E, ?T to ?P: the same reference, as V to E and T to P.

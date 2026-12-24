@@ -54,12 +54,12 @@ mod wutu {
         let call: fun(Str) Void = @es/\\ (id)=>globalThis.__utuWutu?.focus(id) \\/;
         call(id);
     }
-    fn after_render(callback: cl() Void) Void {
-        let call: fun(cl() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.after(callback) \\/;
+    fn after_render(callback: pm() Void) Void {
+        let call: fun(pm() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.after(callback) \\/;
         call(callback);
     }
-    fn on_cleanup(callback: cl() Void) Void {
-        let call: fun(cl() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.cleanup(callback) \\/;
+    fn on_cleanup(callback: pm() Void) Void {
+        let call: fun(pm() Void) Void = @es/\\ (callback)=>globalThis.__utuWutu?.cleanup(callback) \\/;
         call(callback);
     }
     /// A template's text hole (\`= x;\`): a number or a Bool shows as its
@@ -117,8 +117,8 @@ mod wutu {
         let reload: fun(Str) Void = @es/\\ key=>globalThis.__utuWutu?.reload?.(key) \\/;
         reload(key);
     }
-    fn interval(key: Str, milliseconds: F64, callback: cl() Void) Void {
-        let start: fun(Str, F64, cl() Void) Void = @es/\\ (key,ms,callback)=>globalThis.__utuWutu?.interval(key,ms,callback) \\/;
+    fn interval(key: Str, milliseconds: F64, callback: pm() Void) Void {
+        let start: fun(Str, F64, pm() Void) Void = @es/\\ (key,ms,callback)=>globalThis.__utuWutu?.interval(key,ms,callback) \\/;
         start(key,milliseconds,callback);
     }
     fn storage_error() Str {

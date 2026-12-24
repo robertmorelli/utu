@@ -457,6 +457,9 @@ s.take(n)  s.skip(n)  s.filter(cl(v) { … })  s.map(cl(v) { … })  s.chain(oth
 Stream[Str].from_js(lines)                  // a host async iterable, its values typed
 ```
 
+What `map`, `filter` and `generate` take may await (a `pm`, or a `fun`): the
+next value waits for it.
+
 A stream utu returns to JS is the async iterable itself (`for await (const v
 of exports.numbers())`). A host value that is async iterable (an async
 generator, a `ReadableStream`, a Node stream) is adopted with `from_js`, which

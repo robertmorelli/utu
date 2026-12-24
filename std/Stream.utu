@@ -35,13 +35,14 @@ mod Stream[T1] {
     }
 
     /// `count` values, each `make(i)` for i from 0, made as they are read.
-    fn generate(count: I32, make: cl(I32) T1) & {
-        let gen: fun(I32, cl(I32) T1) & = @es/\ (n, at) => (async function* () { for (let i = 0; i < n; i++) yield at(i); })() \/
+    fn generate(count: I32, make: pm(I32) T1) & {
+        let gen: fun(I32, pm(I32) T1) & = @es/\ (n, at) => (async function* () { for (let i = 0; i < n; i++) yield at(i); })() \/
         return gen(count, make)
     }
 
     // ── Transforming ─────────────────────────────────────────────────────────
-    // Each is a new stream that reads this one as it is read.
+    // Each is a new stream that reads this one as it is read. `keep` and `f` may
+    // await: the next value waits for them.
 
     /// The first `n` values.
     fn &.take |self| (n: I32) & {
@@ -56,14 +57,14 @@ mod Stream[T1] {
     }
 
     /// The values `keep` is true of.
-    fn &.filter |self| (keep: cl(T1) Bool) & {
-        let f: fun(&, cl(T1) Bool) & = @es/\ (s, keep) => (async function* () { for await (const v of s) if (keep(v)) yield v; })() \/
+    fn &.filter |self| (keep: pm(T1) Bool) & {
+        let f: fun(&, pm(T1) Bool) & = @es/\ (s, keep) => (async function* () { for await (const v of s) if (await keep(v)) yield v; })() \/
         return f(self, keep)
     }
 
     /// Each value, changed by `f` (to a value of the same type).
-    fn &.map |self| (f: cl(T1) T1) & {
-        let m: fun(&, cl(T1) T1) & = @es/\ (s, f) => (async function* () { for await (const v of s) yield f(v); })() \/
+    fn &.map |self| (f: pm(T1) T1) & {
+        let m: fun(&, pm(T1) T1) & = @es/\ (s, f) => (async function* () { for await (const v of s) yield f(v); })() \/
         return m(self, f)
     }
 

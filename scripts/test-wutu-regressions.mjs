@@ -101,6 +101,15 @@ try {
     template: 'ab;', multiStart: [[true, false], '1'], multiNone: [[false, false], '0'], multiEmpty: [[true, false], '1'], beatsStill: true, chartAfter: 'drawn;',
     clicks: 'AB', checks: [true, true, 'true b 2'], mounts: '1;',
   });
+  // A tick that awaits redraws as it settles, not at the next tick. (Its own page: nothing else redraws.)
+  const ticking = await browser.newPage();
+  await ticking.goto(`http://127.0.0.1:${server.address().port}`);
+  await ticking.waitForFunction(() => document.documentElement.hasAttribute('data-utu-ready'));
+  await ticking.evaluate(() => document.querySelector('#stop').click());
+  if (await ticking.evaluate(() => 'promising' in WebAssembly)) {
+    await ticking.waitForFunction(() => document.querySelector('#late').textContent === '7', null, { timeout: 2700, polling: 10 });
+  }
+  await ticking.close();
   // A password manager sets a field with no event: a redraw keeps it, and the state reads it.
   const login = await browser.newPage();
   login.on('pageerror', e => errors.push(e.message));

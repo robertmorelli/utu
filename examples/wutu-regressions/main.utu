@@ -5,6 +5,8 @@ using time from std:time
 
 mem ticks: I32
 
+let soon: fun(I32) Promise[I32] = @es/\ (n) => new Promise(r => setTimeout(() => r(n), 30)) \/
+
 struct Reader:
     | k: I32
 
@@ -38,6 +40,7 @@ struct State:
     | pass: Str
     | digits: Str
     | level: Str
+    | late: I32
 
 fn cell(label: Str) Browser.HTMLElement {
     return @wutu/\
@@ -101,7 +104,7 @@ main {
         rows: [Row { id: "a", cells: ["b|c"] }, Row { id: "a|b", cells: ["c"] }],
         number: 2.5, capped: 5.0, pick: "c", options: ["a", "b", "c"],
         timer: true, beats: 0, hidden: true, width: "40%", twice: 0, picks: [""],
-        open: false, clicks: "", on: false, radio: "a", outer: 0, gen: 0, mounts: "", mail: "", pass: "", digits: "", level: "20",
+        open: false, clicks: "", on: false, radio: "a", outer: 0, gen: 0, mounts: "", mail: "", pass: "", digits: "", level: "20", late: 0,
     }
     let app = @wutu/\
     @reactive
@@ -173,6 +176,7 @@ main {
             input#level { bind:value = state.level; type = "range"; max = "50" }
             button#clear { type = "button"; "clear"; on click { state.mail = ""; state.pass = ""; state.level = "30" } }
         }
+        p#late { | state.late; on mount { wutu.interval("late", 1500.0, pm() Void { state.late = await soon(7) }) } }
         p#filled { | state.mail + ":" + state.pass }
         div#nested {
             |> framed(cell(state.n.str()))

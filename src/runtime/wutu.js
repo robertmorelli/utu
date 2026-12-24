@@ -903,7 +903,10 @@ export function createWutuRuntime() {
       const entry = { callback, id: 0, node };
       entry.id = setInterval(() => {
         if (node && !node.isConnected) { clearInterval(entry.id); effects.delete(key); return; }
-        quietly(entry.callback); autoSave(); schedule(view);
+        const result = quietly(entry.callback);
+        autoSave(); schedule(view);
+        // (One that awaits: again as it settles.)
+        result?.then?.(() => { autoSave(); schedule(view); }, error => { autoSave(); schedule(view); setTimeout(() => { throw error; }); });
       }, Math.max(16, milliseconds));
       effects.set(key, entry);
     },
