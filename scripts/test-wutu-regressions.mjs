@@ -101,6 +101,36 @@ try {
     template: 'ab;', multiStart: [[true, false], '1'], multiNone: [[false, false], '0'], multiEmpty: [[true, false], '1'], beatsStill: true, chartAfter: 'drawn;',
     clicks: 'AB', checks: [true, true, 'true b 2'], mounts: '1;',
   });
+  // A password manager sets a field with no event: a redraw keeps it, and the state reads it.
+  const login = await browser.newPage();
+  login.on('pageerror', e => errors.push(e.message));
+  const shown = () => login.evaluate(() => ['mail', 'pass', 'digits', 'level'].map(id => document.getElementById(id).value).concat(document.querySelector('#filled').textContent));
+  const fill = values => login.evaluate(values => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    for (const [id, value, event] of values) { const field = document.getElementById(id); set.call(field, value); if (event) field.dispatchEvent(new Event(event, { bubbles: true })); }
+  }, values);
+  const press = async id => { await login.evaluate(id => document.getElementById(id).click(), id); await login.waitForTimeout(40); };
+  await login.goto(`http://127.0.0.1:${server.address().port}`);
+  await login.waitForFunction(() => document.documentElement.hasAttribute('data-utu-ready'));
+  await fill([['mail', 'a@b.c'], ['pass', 'secret']]); await press('bump');
+  assert.deepEqual(await shown(), ['a@b.c', 'secret', '', '20', 'a@b.c:secret'], 'both filled, then a redraw');
+  await login.evaluate(() => document.querySelector('#login').reset()); await press('bump');
+  assert.deepEqual((await shown()).slice(0, 2), ['a@b.c', 'secret'], 'a reset form shows the state');
+  await press('clear');
+  assert.deepEqual(await shown(), ['', '', '', '30', ':'], 'the state still clears a filled field');
+  await fill([['pass', 'other'], ['mail', 'd@e.f', 'input']]); await login.waitForTimeout(40);
+  assert.deepEqual(await shown(), ['d@e.f', 'other', '', '30', 'd@e.f:other'], 'both filled, an event on one');
+  await fill([['digits', '1x', 'input']]); await login.waitForTimeout(40);
+  assert.equal((await shown())[2], '1', 'a handler that corrects what is typed');
+  await fill([['digits', '1x', 'input']]); await login.waitForTimeout(40);
+  assert.equal((await shown())[2], '1', 'and corrects it to what the state already was');
+  await login.addInitScript(() => new MutationObserver((_, seen) => {
+    const mail = document.getElementById('mail'), pass = document.getElementById('pass');
+    if (mail && pass) { seen.disconnect(); mail.value = 'g@h.i'; pass.value = 'early'; }
+  }).observe(document, { childList: true, subtree: true }));
+  await login.reload();
+  await login.waitForFunction(() => document.documentElement.hasAttribute('data-utu-ready')); await press('bump');
+  assert.deepEqual(await shown(), ['g@h.i', 'early', '', '20', 'g@h.i:early'], 'filled as the page loads');
   assert.deepEqual(errors, []);
   console.log(`${engine.name()}: Wutu regressions (hydration, reuse, bindings, timers, @unmanaged, custom elements, SVG roots) passed`);
 } finally {

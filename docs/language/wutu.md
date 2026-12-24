@@ -677,7 +677,9 @@ and closure parameters take precedence over aliases.
 
 - `bind:value = state.text;` binds strings on inputs, textareas, and selects (a
   select's value is set again once its options are in place, so an option
-  added in the same render can be chosen).
+  added in the same render can be chosen). A text field that a browser or a
+  password manager fills with no event keeps what it was given, and the next
+  redraw reads it into the state.
 - `bind:checked = state.enabled;` binds a checkbox boolean.
 - `bind:number = state.amount;` binds a number through `valueAsNumber` (an F64;
   any other number type converts, an I32 as `.i32()` does). Invalid

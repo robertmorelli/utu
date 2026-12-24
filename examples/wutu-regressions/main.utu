@@ -34,6 +34,10 @@ struct State:
     | outer: I32
     | gen: I32
     | mounts: Str
+    | mail: Str
+    | pass: Str
+    | digits: Str
+    | level: Str
 
 fn cell(label: Str) Browser.HTMLElement {
     return @wutu/\
@@ -97,7 +101,7 @@ main {
         rows: [Row { id: "a", cells: ["b|c"] }, Row { id: "a|b", cells: ["c"] }],
         number: 2.5, capped: 5.0, pick: "c", options: ["a", "b", "c"],
         timer: true, beats: 0, hidden: true, width: "40%", twice: 0, picks: [""],
-        open: false, clicks: "", on: false, radio: "a", outer: 0, gen: 0, mounts: "",
+        open: false, clicks: "", on: false, radio: "a", outer: 0, gen: 0, mounts: "", mail: "", pass: "", digits: "", level: "20",
     }
     let app = @wutu/\
     @reactive
@@ -162,6 +166,14 @@ main {
         |> starter(state)
         for [state.gen] |gen| key gen.str() { |> probe(state, gen) }
         p#mounts { | state.mounts }
+        form#login {
+            input#mail { type = "email"; bind:value = state.mail }
+            input#pass { type = "password"; bind:value = state.pass }
+            input#digits { bind:value = state.digits; on input { if state.digits.index_of("x", 0) >= 0 { state.digits = "1" } } }
+            input#level { bind:value = state.level; type = "range"; max = "50" }
+            button#clear { type = "button"; "clear"; on click { state.mail = ""; state.pass = ""; state.level = "30" } }
+        }
+        p#filled { | state.mail + ":" + state.pass }
         div#nested {
             |> framed(cell(state.n.str()))
             for state.rows |row| key row.id { |> framed(cell(row.id)) }
